@@ -2343,6 +2343,24 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     output.finishDistribution = [&] {
       observe(nullptr);
       distLog->finish();
+#ifdef MDIR_ENABLE_MPI
+      MDRTMPIRunCounts counts;
+      if (control->distribution->transport == "mpi" &&
+          mdrtMPICollectRunCounts(&counts)) {
+        if (counts.reportTuples)
+          output.log.print("MDIR: bonded tuple schedules: %llu reused, %llu routed\n",
+                           static_cast<unsigned long long>(counts.reused),
+                           static_cast<unsigned long long>(counts.routed));
+        if (counts.reportFilter)
+          output.log.print("MDIR: midpoint filter: %llu calls, %llu rebuilds, "
+                           "%llu prune refreshes, %llu stable and %llu uncertain candidates tested\n",
+                           static_cast<unsigned long long>(counts.filterCalls),
+                           static_cast<unsigned long long>(counts.candidateRebuilds),
+                           static_cast<unsigned long long>(counts.pruneRefreshes),
+                           static_cast<unsigned long long>(counts.stable),
+                           static_cast<unsigned long long>(counts.uncertain));
+      }
+#endif
     };
   }
   begin = std::chrono::steady_clock::now();

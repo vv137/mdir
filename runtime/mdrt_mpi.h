@@ -14,6 +14,19 @@ int mdrtMPIRank(void);
 int mdrtMPISize(void);
 int mdrtMPINodeSize(void);
 int mdrtMPIReuseTupleSchedules(void);
+void mdrtMPICountTupleSchedule(int reused);
+int mdrtMPIFilterCountsEnabled(void);
+void mdrtMPICountMidpointFilter(int rebuild, int refresh, uint64_t stable,
+                               uint64_t uncertain);
+
+struct MDRTMPIRunCounts {
+  int reportTuples, reportFilter;
+  uint64_t reused, routed;
+  uint64_t filterCalls, candidateRebuilds, pruneRefreshes, stable, uncertain;
+};
+/* Collect and reset the per-run counts if enabled. Returns 1 on rank 0
+   when the results are available. */
+int mdrtMPICollectRunCounts(struct MDRTMPIRunCounts *counts);
 void mdrtMPIRowsToRoot(double *values, int64_t count, int owner);
 void mdrtMPIBroadcastIndices(int64_t *values, int64_t count, int root);
 void mdrtMPIBroadcastWords(void *values, int64_t count, int root);

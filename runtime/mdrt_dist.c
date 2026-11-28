@@ -199,7 +199,7 @@ struct DomainMatrix {
   uint64_t exclusionVersion;
   int candidatesValid, midpointList;
   int buffered;
-  struct BufferedRow { int32_t stable, selected; } *bufferedRows;
+  struct MidpointRow { int32_t stable, selected; } *midpointRows;
   double *pruneReference;
   int32_t maxRawCount;
 };
@@ -813,6 +813,11 @@ int64_t _mlir_ciface_mdrtDistFilterMatrix(int64_t handle, int64_t matrix,
   struct DomainMatrix *m = (struct DomainMatrix *)(intptr_t)matrix;
   struct Halo *h = (struct Halo *)(intptr_t)handle;
   struct Layout *l = h->layout;
+#ifdef MDIR_ENABLE_MPI
+  const int countFilter = rule == 2 && l->mpi && mdrtMPIFilterCountsEnabled();
+#else
+  const int countFilter = 0;
+#endif
   int64_t d = m->domain, n = l->rows[d];
   struct HostBuffer2 src, dst;
   _mlir_ciface_mdrtHostMatrixEntries(&src,m->raw);
@@ -848,10 +853,13 @@ int64_t _mlir_ciface_mdrtDistFilterMatrix(int64_t handle, int64_t matrix,
   int buffered = rule == 2 && prune && innerSkin > 0 && isfinite(buffered2);
   int rebuild = !m->candidatesValid || m->candidateRule != rule ||
                 version != m->exclusionVersion || buffered != m->buffered;
-  if (buffered && !m->bufferedRows) {
-    m->bufferedRows = calloc(m->centers ? m->centers : 1,sizeof *m->bufferedRows);
+  if ((buffered || countFilter) && !m->midpointRows) {
+    m->midpointRows = calloc(m->centers ? m->centers : 1,sizeof *m->midpointRows);
+    if (!m->midpointRows) fail("out of memory buffering midpoint neighbors");
+  }
+  if (buffered && !m->pruneReference) {
     m->pruneReference = calloc(m->rows ? m->rows : 1,3*sizeof *m->pruneReference);
-    if (!m->bufferedRows || !m->pruneReference) fail("out of memory buffering midpoint neighbors");
+    if (!m->pruneReference) fail("out of memory buffering midpoint neighbors");
   }
   double coordinateBound = 1.0;
   struct MidpointRange common[3][3];
@@ -914,7 +922,7 @@ int64_t _mlir_ciface_mdrtDistFilterMatrix(int64_t handle, int64_t matrix,
         const int64_t *image = i<n ? primaryImage : h->image+3*(ghostOffset+i-n);
         rowRanges(l,cell,common,image,ranges);
       }
-      int32_t count = 0, uncertain = 0;
+      int32_t count = 0, uncertain = 0, taggedStable = 0;
       const int32_t *rawRow = (const int32_t *)src.aligned+i*src.strides[0];
       int32_t *candidateRow = (int32_t *)candidates.aligned+i*candidates.strides[0];
       int32_t *scratch = (int32_t *)dst.aligned+i*dst.strides[0];
@@ -937,13 +945,19 @@ int64_t _mlir_ciface_mdrtDistFilterMatrix(int64_t handle, int64_t matrix,
             scratch[uncertain++] = j;
             continue;
           }
-          if (membership > 0 && !buffered) j = ~j;
+          if (membership > 0 && !buffered) {
+            j = ~j;
+            taggedStable += countFilter;
+          }
         }
         candidateRow[count++] = j;
       }
       if (buffered) {
-        m->bufferedRows[i].stable = count;
+        m->midpointRows[i].stable = count;
         memcpy(candidateRow+count,scratch,uncertain*sizeof *scratch);
+      } else if (countFilter) {
+        /* Unbuffered rows tag stable candidates in place. */
+        m->midpointRows[i].stable = taggedStable;
       }
       counts[i] = count+uncertain;
     }
@@ -967,15 +981,28 @@ int64_t _mlir_ciface_mdrtDistFilterMatrix(int64_t handle, int64_t matrix,
   const int64_t ownedStride = n ? owned->strides[2] : 0;
   const int64_t ghostStride = images ? ghost->strides[2] : 0;
   const int64_t primaryImage[3] = {0,0,0};
+#ifdef MDIR_ENABLE_MPI
+  uint64_t stableTested = 0, uncertainTested = 0;
+  #pragma omp parallel for schedule(static,8) if(m->centers > 256) reduction(+:stableTested,uncertainTested)
+#else
   #pragma omp parallel for schedule(static,8) if(m->centers > 256)
+#endif
   for (int64_t i = 0; i < m->centers; ++i) {
+#ifdef MDIR_ENABLE_MPI
+    if (countFilter) {
+      int32_t stable = m->midpointRows[i].stable;
+      /* A cached stable selection skips the stable prefix. */
+      if (!buffered || refresh) stableTested += stable;
+      uncertainTested += counts[i]-stable;
+    }
+#endif
     int32_t *selected = (int32_t *)dst.aligned+i*dst.strides[0];
     const int32_t *neighbors = (int32_t *)candidates.aligned+i*candidates.strides[0];
     double center[3];
     for (int c = 0; c < 3; ++c) center[c] = *at2(packed,i,c);
     int32_t begin = 0, count = 0;
     if (buffered) {
-      begin = m->bufferedRows[i].stable;
+      begin = m->midpointRows[i].stable;
       if (refresh) {
         /* Test a batch of neighbors before compacting it, so the distance
            loop has no dependence on the number of accepted neighbors. */
@@ -1005,9 +1032,9 @@ int64_t _mlir_ciface_mdrtDistFilterMatrix(int64_t handle, int64_t matrix,
           selected[count] = neighbors[k];
           count += !(distanceToRow(center,packed,neighbors[k]) > buffered2);
         }
-        m->bufferedRows[i].selected = count;
+        m->midpointRows[i].selected = count;
       } else {
-        count = m->bufferedRows[i].selected;
+        count = m->midpointRows[i].selected;
       }
       if (begin == counts[i]) {
         m->selectedCounts[i] = count;
@@ -1053,6 +1080,10 @@ int64_t _mlir_ciface_mdrtDistFilterMatrix(int64_t handle, int64_t matrix,
     }
     m->selectedCounts[i] = count;
   }
+#ifdef MDIR_ENABLE_MPI
+  if (countFilter)
+    mdrtMPICountMidpointFilter(rebuild, refresh, stableTested, uncertainTested);
+#endif
   return 1;
 }
 
@@ -3533,6 +3564,7 @@ int64_t _mlir_ciface_mdrtDistScheduleTuples(int64_t handle, int64_t groups, int6
     /* Routing (including the shared geometry reply) is collective, so
        reconcile every rank's cache and members view before returning. */
     if (peers > 1) hit = mdrtMPIAllTrue(hit);
+    mdrtMPICountTupleSchedule(hit);
     if (hit) {
       ++p->schedule->references;
       return (int64_t)(intptr_t)p->schedule;
@@ -4212,7 +4244,7 @@ void mdrtDistReleaseHalo(int64_t handle) {
     free(m->reference);
     free(m->shifts);
     free(m->bounds);
-    free(m->bufferedRows);
+    free(m->midpointRows);
     free(m->pruneReference);
     free(m);
   }

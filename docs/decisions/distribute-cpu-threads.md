@@ -339,17 +339,39 @@ check batches contiguous coordinate differences while keeping the
 three-component sum order. Compact tuple packets recover remote member
 identities from the topology row and column strides.
 
+With `MDIR_DIST_FILTER_COUNTS=1` on every rank, the run log reports midpoint
+filter calls, candidate rebuilds, prune refreshes (including those triggered
+by a rebuild), and stable and uncertain candidates tested, summed across
+MPI ranks at the end of the run. Each call covers one domain matrix, and
+reuse of a cached stable selection adds no stable candidate tests.
+
 With `MDIR_DIST_REUSE_TUPLE_SCHEDULES=1` on every rank, the MPI runtime
 retains the last bonded schedule for each registered immutable relation.
 All ranks must match the member view and the halo and owned-row
 generations, including the directory's ownership generation. The kernels
 read the current coordinates at the retained rows and apply the minimum
 image. Reuse changes which domain evaluates a tuple, so image arithmetic
-and summation can differ by rounding in floating-point modes. Fixed-point
-addition is independent of placement for identical contribution words,
-though image rounding can change a word before accumulation. The
-topology coordinate directory is still refreshed each step. Timing is
-pending.
+and summation can differ by rounding in floating-point modes. The
+topology coordinate directory is still refreshed each step. The
+fixed-point driver also passes this directory and can register the same
+tuple plans. Its force evaluations bypass the MATRIX trajectory cache
+and rebuild the owned rows and halo. Each new halo generation misses
+the reuse check.
+Retaining a route could change image rounding before fixed-point
+quantization and change a contribution word. The log reports reused and
+routed bonded schedules summed across ranks at the end of an opt-in run.
+
+In the eight-step, two-rank alanine run with eight domains, reuse occurred
+on 36 of 61 calls per rank in both double and mixed floating-point
+precision. The energy files were byte-identical to the unset runs, the
+checkpoint positions were identical, and velocities differed by at most
+one ulp ($5 \times 10^{-16}$). With `deterministic=true`, reuse occurred on
+0 of 61 calls per rank in both precisions. The energy files and all 28
+checkpoint objects were bitwise identical to the unset runs. In the
+96-step, four-rank Cellulose run with 16 domains in mixed floating-point
+precision, reuse occurred on 360 of 491 calls per rank. The relative
+conserved-energy drift was $1.720 \times 10^{-5}$ in both runs, and the
+final total energies differed by $10^{-9}$ relative. Timing is pending.
 
 The filter rebuild reads identities from a contiguous array in owned
 then ghost row order. The midpoint bounds store only the lower and upper

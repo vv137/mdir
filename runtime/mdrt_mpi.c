@@ -10,10 +10,17 @@ static MPI_Comm comm = MPI_COMM_NULL;
 static MPI_Comm nodeComm = MPI_COMM_NULL;
 static MPI_Comm pencilComm[] = {MPI_COMM_NULL,MPI_COMM_NULL,MPI_COMM_NULL};
 static int pencilPx, pencilPy, pencilGx, pencilGy, pencilRankBase;
-static int nodeSize, *nodeRanks, *rankNodes;
+static int nodeSize, *nodeRanks;
+static int (*rankInfo)[2]; /* Node leader and runtime option bits. */
 static MPI_Datatype wideWord = MPI_DATATYPE_NULL;
 static int initializedHere, rank, size;
-static int reuseTupleSchedules;
+enum { ReuseTupleSchedules = 1, FilterCounts = 2 };
+static int runOptions;
+enum RunCounter {
+  Routed, Reused, FilterCalls, CandidateRebuilds, PruneRefreshes,
+  StableTested, UncertainTested, NumRunCounters
+};
+static uint64_t runCounts[NumRunCounters];
 
 static void freePencilCommunicators(void) {
   for (int i = 0; i < 3; ++i)
@@ -26,7 +33,7 @@ static void finish(void) {
   if (!done) {
     MPI_Type_free(&wideWord);
     free(nodeRanks);
-    free(rankNodes);
+    free(rankInfo);
     freePencilCommunicators();
     MPI_Comm_free(&nodeComm);
     MPI_Comm_free(&comm);
@@ -93,25 +100,61 @@ static void initialize(void) {
   MPI_Comm_split_type(comm, MPI_COMM_TYPE_SHARED, rank, MPI_INFO_NULL, &nodeComm);
   MPI_Comm_size(nodeComm, &nodeSize);
   nodeRanks = malloc(nodeSize*sizeof *nodeRanks);
-  rankNodes = malloc(size*sizeof *rankNodes);
-  if (!nodeRanks || !rankNodes) mdrtMPIAbort("out of memory indexing shared-memory ranks");
+  rankInfo = malloc(size*sizeof *rankInfo);
+  if (!nodeRanks || !rankInfo) mdrtMPIAbort("out of memory indexing shared-memory ranks");
   MPI_Allgather(&rank, 1, MPI_INT, nodeRanks, 1, MPI_INT, nodeComm);
-  /* Use the sign of the node leader rank to agree on the runtime option
-     in the existing startup exchange. Every rank must opt in. */
-  const char *setting = getenv("MDIR_DIST_REUSE_TUPLE_SCHEDULES");
-  int leader = setting && strcmp(setting,"1") == 0 ? ~nodeRanks[0] : nodeRanks[0];
-  MPI_Allgather(&leader, 1, MPI_INT, rankNodes, 1, MPI_INT, comm);
-  reuseTupleSchedules = 1;
+  /* Agree on runtime options in the node-leader exchange. Every rank
+     must opt in for an option to take effect. */
+  const char *reuse = getenv("MDIR_DIST_REUSE_TUPLE_SCHEDULES");
+  const char *counts = getenv("MDIR_DIST_FILTER_COUNTS");
+  int local[2] = {nodeRanks[0], 0};
+  if (reuse && strcmp(reuse,"1") == 0) local[1] |= ReuseTupleSchedules;
+  if (counts && strcmp(counts,"1") == 0) local[1] |= FilterCounts;
+  MPI_Allgather(local, 2, MPI_INT, rankInfo, 2, MPI_INT, comm);
+  runOptions = local[1];
   for (int i = 0; i < size; ++i)
-    if (rankNodes[i] < 0) rankNodes[i] = ~rankNodes[i];
-    else reuseTupleSchedules = 0;
+    runOptions &= rankInfo[i][1];
   atexit(finish);
 }
 
 int mdrtMPIRank(void) { initialize(); return rank; }
 int mdrtMPISize(void) { initialize(); return size; }
 int mdrtMPINodeSize(void) { initialize(); return nodeSize; }
-int mdrtMPIReuseTupleSchedules(void) { initialize(); return reuseTupleSchedules; }
+int mdrtMPIReuseTupleSchedules(void) {
+  initialize();
+  return (runOptions & ReuseTupleSchedules) != 0;
+}
+
+int mdrtMPIFilterCountsEnabled(void) { return (runOptions & FilterCounts) != 0; }
+
+void mdrtMPICountTupleSchedule(int reused) {
+  ++runCounts[reused ? Reused : Routed];
+}
+
+void mdrtMPICountMidpointFilter(int rebuild, int refresh, uint64_t stable,
+                               uint64_t uncertain) {
+  ++runCounts[FilterCalls];
+  runCounts[CandidateRebuilds] += rebuild;
+  runCounts[PruneRefreshes] += refresh;
+  runCounts[StableTested] += stable;
+  runCounts[UncertainTested] += uncertain;
+}
+
+int mdrtMPICollectRunCounts(struct MDRTMPIRunCounts *counts) {
+  if (!runOptions) return 0;
+  uint64_t totals[NumRunCounters];
+  MPI_Reduce(runCounts, totals, NumRunCounters, MPI_UINT64_T, MPI_SUM, 0, comm);
+  memset(runCounts, 0, sizeof runCounts);
+  if (rank != 0) return 0;
+  *counts = (struct MDRTMPIRunCounts){
+      .reportTuples = (runOptions & ReuseTupleSchedules) != 0,
+      .reportFilter = (runOptions & FilterCounts) != 0,
+      .reused = totals[Reused], .routed = totals[Routed],
+      .filterCalls = totals[FilterCalls], .candidateRebuilds = totals[CandidateRebuilds],
+      .pruneRefreshes = totals[PruneRefreshes],
+      .stable = totals[StableTested], .uncertain = totals[UncertainTested]};
+  return 1;
+}
 
 int64_t mdrtMPIDomainBound(int64_t domains, int64_t end) {
   initialize();
@@ -310,7 +353,7 @@ void mdrtMPIShareDomainCounts(int64_t *rows, int64_t domains) {
     mdrtMPIBroadcastIndices(rows + p*q + (p < rem ? p : rem), q + (p < rem), p);
 }
 
-int mdrtMPISameNode(int peer) { return rankNodes[peer] == rankNodes[rank]; }
+int mdrtMPISameNode(int peer) { return rankInfo[peer][0] == rankInfo[rank][0]; }
 
 /* A halo invocation owns its request set until all peers finish. Only
    nonempty streams participate; forward and transpose use separate tags. */

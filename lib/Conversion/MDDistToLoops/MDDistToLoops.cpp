@@ -695,6 +695,10 @@ LogicalResult Lowering::lowerPartition(PartitionOp op) {
   // The native constrained integrator materializes global coordinates. Keep
   // its pair epoch across iterations with the same particle numbering.
   // Relation operands after a spatial permutation bound the cache lifetime.
+  // Fixed-point lowering disables matrixPairs and rebuilds the force halo
+  // on each evaluation. Even a registered bonded tuple plan misses on the
+  // new halo generation. Retaining tuple placement can change image
+  // roundoff before quantization into fixed-point contribution words.
   Value cache;
   if (matrixPairs && matrixSkin > 0 && module->hasAttr("md_dist.driver")) {
     HaloOp pairHalo;
