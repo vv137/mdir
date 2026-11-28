@@ -32,10 +32,12 @@ struct TowersLayout {
                        diagonal = 13, support = 16;
   static constexpr int activeBins = 3;
   int rawColumns() const { return triclinic ? 18 : adaptiveCutoff ? 4 : 3; }
+  int cellInputWords() const { return triclinic ? 6 : 3; }
   int boxSize() const { return triclinic ? 9 : 3; }
+  int stencilFields() const { return 5 + 2 * reach; }
   // A packed triclinic force geometry ends with the two diagonal lateral axes
   // and the four supports of the cross-section, rounded up to binary32.
-  int lateralAxesOffset() const { return 22 + 3 * (5 + 2 * reach); }
+  int lateralAxesOffset() const { return 22 + 3 * stencilFields(); }
   static constexpr int lateralAxesWords = 10;
   int packedGeometrySize() const {
     return triclinic ? lateralAxesOffset() + lateralAxesWords : 7;

@@ -1,5 +1,4 @@
 #include "TowersSpecialization.h"
-#include "TowersCell.h"
 #include "mdir/Compiler/Compile.h"
 #include "mdir/Conversion/MDExecKernels.h"
 #include "mdir/Conversion/TowersForce.h"
@@ -14,7 +13,7 @@
 #include "mlir/Pass/PassManager.h"
 #include "mlir/Pass/PassRegistry.h"
 #include "mlir/Transforms/RegionUtils.h"
-#include <cmath>
+#include <algorithm>
 
 using namespace mlir;
 using namespace mdir;
@@ -33,9 +32,11 @@ bool lower(ModuleOp module, StringRef pipeline) {
   return succeeded(parsePassPipeline(pipeline, pm)) &&
          succeeded(pm.run(module));
 }
+} // namespace
+
 // The production schedule fuses these operations into its particle loop.
-void emitTrialInputs(ModuleOp module, kernels::TowersLayout g,
-                     md_exec::PairForOp term) {
+void mdir::tool::emitTowersTrialInputs(ModuleOp module, kernels::TowersLayout g,
+                                     md_exec::PairForOp term) {
   auto device = module.lookupSymbol<gpu::GPUModuleOp>("towers");
   OpBuilder b = OpBuilder::atBlockEnd(device.getBody());
   auto loc = term ? term.getLoc() : module.getLoc();
@@ -45,7 +46,7 @@ void emitTrialInputs(ModuleOp module, kernels::TowersLayout g,
     return MemRefType::get(dims, t);
   };
   bool cartesian = !g.triclinic && g.cells() <= g.atoms;
-  int edges = g.triclinic ? 6 : 3;
+  int edges = g.cellInputWords();
   SmallVector<Type> args{mem({g.atoms, 3}, dbl),
                          mem({edges}, dbl),
                          mem({3, g.atoms}, dbl),
@@ -64,7 +65,7 @@ void emitTrialInputs(ModuleOp module, kernels::TowersLayout g,
   if (term)
     llvm::append_range(args, term.getIns().getTypes());
   if (g.adaptiveCutoff)
-    args.push_back(mem({g.cells(), 5 + 2 * g.reach}, narrow));
+    args.push_back(mem({g.cells(), g.stencilFields()}, narrow));
   kernels::emitTowersEntry(
       b, loc, false, "towers_trial_inputs", args, g.atoms,
       [&](Value i, ValueRange a) {
@@ -82,6 +83,8 @@ void emitTrialInputs(ModuleOp module, kernels::TowersLayout g,
                  fields);
       });
 }
+
+namespace {
 llvm::Expected<std::string> compileTrialImage(ModuleOp image,
                                               const std::string &options,
                                               const std::string &diagnostic) {
@@ -98,9 +101,9 @@ llvm::Expected<std::string> compileTrialImage(ModuleOp image,
 
 llvm::Expected<mdir::tool::TowersEmitter>
 mdir::tool::prepareTowersSpecialization(const Control &control,
-                                        const System &system, int reach,
-                                        int capacity, int device,
-                                        std::string *rebuildOnly) {
+                                       const System &system,
+                                       kernels::TowersLayout layout,
+                                       int device, std::string *rebuildOnly) {
   // Construct the direct term through the normal force-field front end.
   // Its traversal is replaced after precision specialization.
   Control source = control;
@@ -159,29 +162,11 @@ mdir::tool::prepareTowersSpecialization(const Control &control,
   auto options = compiler::getGpuOptions(source, device);
   if (!options)
     return options.takeError();
-  double rc = control.cutoffDistance * units::length;
-  TowersCell geometry(system);
-  bool adaptive = control.barostat &&
-                  geometry.adaptiveGrid(reach, rc, system.getNumParticles());
-  bool reserve = control.barostat && !adaptive;
-  kernels::TowersLayout layout{
-      int(system.getNumParticles()),
-      int(geometry.bins(0, reach, rc, reserve)),
-      int(geometry.bins(1, reach, rc, reserve)),
-      int(geometry.bins(2, reach, rc, reserve)),
-      reach,
-      capacity,
-      false,
-      true,
-      geometry.triclinic,
-      true};
-  if (adaptive)
-    layout.adaptiveCutoff = rc;
   if (!term) {
     OwningOpRef<ModuleOp> image(ModuleOp::create(module->getLoc()));
     if (failed(kernels::emitTowersBuild(*image, layout)))
       return fail("could not emit setup rebuild");
-    emitTrialInputs(*image, layout, {});
+    emitTowersTrialInputs(*image, layout, {});
     auto binary = compileTrialImage(*image, *options, diagnostic);
     if (!binary)
       return binary.takeError();
@@ -342,7 +327,7 @@ mdir::tool::prepareTowersSpecialization(const Control &control,
           return llvm::createStringError(
               "towers_shape: could not compile rebuild: %s",
               diagnostic.c_str());
-        emitTrialInputs(*image, layout, term);
+        emitTowersTrialInputs(*image, layout, term);
         if (failed(kernels::emitTowersForce(*image, layout, term, launch, false,
                                             correction)))
           return llvm::createStringError(

@@ -101,7 +101,7 @@ struct Dispatch {
     });
   }
   void allocate() {
-    int n = g.atoms, c = g.cells(), f = 5 + 2 * g.reach;
+    int n = g.atoms, c = g.cells(), f = g.stencilFields();
     if (!shape.cartesianPositions)
       raw = buffer("coordinates", mem({3, n}, dbl));
     box = buffer("box", mem({g.boxSize()}, dbl));

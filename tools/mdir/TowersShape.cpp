@@ -358,10 +358,9 @@ std::string resolvePack(const TowersShape &given, mdir::tool::TowersPopulation p
 }
 llvm::Expected<TowersShape>
 timeCandidates(const Control &control, const System &system,
-               const Limits &limits, const FrameSpans &spans,
+               const Limits &limits, const mdir::kernels::TowersLayout &layout,
                const mdir::tool::TowersEmitter &emit,
-               std::vector<TowersShape> &candidates, Object &report,
-               bool adaptiveGrid) {
+               std::vector<TowersShape> &candidates, Object &report) {
   using namespace mdir;
   using namespace mdir::tool;
   auto start = std::chrono::steady_clock::now();
@@ -373,9 +372,7 @@ timeCandidates(const Control &control, const System &system,
   if (!firstImage)
     return firstImage.takeError();
   double cutoff = control.cutoffDistance * units::length;
-  int reach = first.cellHeight == "HALF" ? 2 : 1;
-  auto frame = createTowersTrial(limits.device, system, spans.cells, reach,
-                                 spans.capacity, parameters, adaptiveGrid);
+  auto frame = createTowersTrial(limits.device, system, layout, parameters);
   if (!frame)
     return frame.takeError();
   auto population = readTowersPopulation(**frame, *firstImage);
@@ -406,7 +403,7 @@ timeCandidates(const Control &control, const System &system,
   llvm::raw_string_ostream os(key);
   os << "\ntowers-moving-split-timing-v2 " << limits.uuid << " "
      << limits.driver << " " << compiler::getCacheEntryName(*firstImage, "")
-     << " " << spans.cells << " "
+     << " " << layout.cells() << " "
      << llvm::format_hex(llvm::bit_cast<uint64_t>(cutoff), 18);
   for (double length : system.box)
     os << " " << llvm::format_hex(llvm::bit_cast<uint64_t>(length), 18);
@@ -628,9 +625,12 @@ mdir::tool::checkTowersShape(const Control &control, const System &system,
   bool adaptiveGrid = control.barostat &&
                       geometry.adaptiveGrid(reach, cutoff, system.getNumParticles());
   bool reserve = control.barostat && !adaptiveGrid;
+  std::array<int, 3> dims;
   llvm::json::Array gridBins;
-  for (int axis = 0; axis < 3; ++axis)
-    gridBins.push_back(int(geometry.bins(axis, reach, cutoff, reserve)));
+  for (int axis = 0; axis < 3; ++axis) {
+    dims[axis] = int(geometry.bins(axis, reach, cutoff, reserve));
+    gridBins.push_back(dims[axis]);
+  }
   result["grid_bins"] = std::move(gridBins);
   result["adaptive_grid"] = adaptiveGrid;
   if (!*limits) {
@@ -669,16 +669,20 @@ mdir::tool::checkTowersShape(const Control &control, const System &system,
     result["register_check"] = "register check runs at setup";
     return result;
   }
+  kernels::TowersLayout layout{
+      int(system.getNumParticles()), dims[0], dims[1], dims[2], reach,
+      maximum->capacity, false, true, geometry.triclinic, true};
+  if (adaptiveGrid)
+    layout.adaptiveCutoff = cutoff;
   std::string rebuildOnly;
-  auto emit = prepareTowersSpecialization(control, system, reach,
-                                          maximum->capacity, (*limits)->device,
+  auto emit = prepareTowersSpecialization(control, system, layout,
+                                          (*limits)->device,
                                           setup ? &rebuildOnly : nullptr);
   if (!emit)
     return emit.takeError();
   if (!*emit) {
     if (setup) {
-      auto frame = createTowersTrial((*limits)->device, system, maximum->cells,
-                                     reach, maximum->capacity, {}, adaptiveGrid);
+      auto frame = createTowersTrial((*limits)->device, system, layout, {});
       if (!frame)
         return frame.takeError();
       auto population = readTowersPopulation(**frame, rebuildOnly);
@@ -692,8 +696,8 @@ mdir::tool::checkTowersShape(const Control &control, const System &system,
     result["force_kernel"] =
         control.barostat ? "towers_force_virial" : "towers_force";
     if (setup) {
-      shape = timeCandidates(control, system, **limits, *maximum, *emit,
-                             candidates, result, adaptiveGrid);
+      shape = timeCandidates(control, system, **limits, layout, *emit,
+                             candidates, result);
       if (!shape)
         return shape.takeError();
     } else {
@@ -714,7 +718,7 @@ mdir::tool::checkTowersShape(const Control &control, const System &system,
     resolved->capacity = maximum->capacity;
     resolved->adaptiveGrid = adaptiveGrid;
     for (int a = 0; a < 3; ++a)
-      resolved->bins[a] = int(geometry.bins(a, reach, cutoff, reserve));
+      resolved->bins[a] = dims[a];
   }
 #endif
   result["effective"] = fields(*shape, false);

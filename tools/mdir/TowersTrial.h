@@ -1,6 +1,7 @@
 // Private rebuilt frame for timing compiled launch variants on one CUDA grid.
 #pragma once
 #include "TowersTrialInputs.h"
+#include "mdir/Conversion/TowersBuild.h"
 
 namespace mdir::tool {
 struct TowersTrial;
@@ -8,11 +9,9 @@ struct DropTowersTrial {
   void operator()(TowersTrial *) const;
 };
 using TrialFrame = std::unique_ptr<TowersTrial, DropTowersTrial>;
-llvm::Expected<TrialFrame> createTowersTrial(int device,
-                                             const driver::System &system,
-                                             int cells, int reach, int capacity,
-                                             const TowersBuffers &parameters,
-                                             bool adaptive);
+llvm::Expected<TrialFrame>
+createTowersTrial(int device, const driver::System &system,
+                  kernels::TowersLayout layout, const TowersBuffers &parameters);
 struct TowersPopulation {
   int maximum;
   double mean;
