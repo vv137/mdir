@@ -1,0 +1,3 @@
+### Changed
+
+- The per-atom input kernel of TOWERS recomputes the cell geometry only when the cell changes: thread 0 compares the lattice words with those of the last geometry and skips its serial chain of divisions and square roots when they are equal. On RTX 4090, in NVT, the kernel's median went from 9.4 to 4.7 µs on Trp-cage ff19SB+OPC and from 10.2 to 4.6 µs on Trp-cage ff14SB+TIP3P (triclinic cells), and the step from 159.4 to 154.6 µs and from 120.0 to 114.5 µs; rectangular cells change by at most 0.25 µs in the kernel and not measurably in the step. The trajectory is unchanged (D[towers-input-geometry], #1050).
