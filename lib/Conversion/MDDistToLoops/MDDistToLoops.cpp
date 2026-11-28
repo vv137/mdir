@@ -1730,6 +1730,10 @@ LogicalResult Lowering::lowerTupleRows(TupleRowsOp op) {
     auto key = std::make_pair(op->getBlock(),op.getPositions());
     Value &shard = topologyShards[key];
     if (!op.getGroup() && !shard) {
+      // The shard can borrow the owned positions and layout until the
+      // last schedule call. Schedules in this block use the same SSA
+      // positions, whose owned rows remain live and unchanged through
+      // those calls. Release the shard at the block end.
       auto gather = declare("mdrtDistTopologyShard",
           b.getFunctionType({i64,positions.getType()}, {i64}), true);
       shard = func::CallOp::create(b, loc, gather,

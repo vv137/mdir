@@ -1586,7 +1586,10 @@ $j'_{t,k}$ and receives its current coordinate at the stored periodic
 translation. The kernel takes minimum-image displacements at those
 coordinates. The reach and skin bound the halo construction and renewal.
 Every row used by the schedule stays present until renewal. All ranks
-agree on reuse before omitting the routing exchange.
+agree on reuse before omitting the routing exchange. The first collective
+schedule miss populates the topology coordinate directory for the force
+evaluation. If all schedules are reused, there is no directory exchange.
+Timing is pending.
 
 The candidate and selected neighbor matrices use the maximum occupied
 raw row as their initial stride. A Cellulose snapshot needed at most 431

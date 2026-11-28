@@ -3179,20 +3179,14 @@ static _Atomic uint64_t lastTopologySnapshot;
 struct TopologyShard {
   int64_t first, count;
   uint64_t snapshot, layoutVersion;
+  struct Layout *pendingLayout;
+  struct Memref3D positions;
   struct TopologySite sites[];
 };
-int64_t _mlir_ciface_mdrtDistTopologyShard(int64_t layout, struct Memref3D *x) {
-  struct Layout *l = (struct Layout *)(intptr_t)layout;
-  int peers = mdrtMPISize(), rank = mdrtMPIRank();
-  if (peers == 1) return 0;
-  int64_t q = l->count/peers, rem = l->count%peers, n = q+(rank < rem);
-  struct TopologyShard *shard = malloc(sizeof *shard+n*sizeof *shard->sites);
-  if (!shard) fail("out of memory storing topology sites");
-  shard->first = rank*q+(rank < rem ? rank : rem);
-  shard->count = n;
-  shard->layoutVersion = l->rowVersion;
-  shard->snapshot = atomic_fetch_add_explicit(&lastTopologySnapshot,1,memory_order_relaxed)+1;
-  if (!shard->snapshot) fail("topology snapshot version exhausted");
+
+static void populateTopologyShard(struct TopologyShard *shard, int rank) {
+  struct Layout *l = shard->pendingLayout;
+  struct Memref3D *x = &shard->positions;
   struct Route route = beginRoute();
   int64_t first = mdrtMPIDomainBound(l->domains,0), past = mdrtMPIDomainBound(l->domains,1);
   for (int64_t d = first; d < past; ++d)
@@ -3216,6 +3210,27 @@ int64_t _mlir_ciface_mdrtDistTopologyShard(int64_t layout, struct Memref3D *x) {
   mdrtMPIExchangeRecords(send,route.send,route.sendOffset,recv,route.recv,route.recvOffset,sizeof *recv);
   for (int i = 0; i < route.receives; ++i) shard->sites[recv[i].id-shard->first] = recv[i].site;
   free(recv); free(send); free(route.send);
+  shard->pendingLayout = NULL;
+}
+
+int64_t _mlir_ciface_mdrtDistTopologyShard(int64_t layout, struct Memref3D *x) {
+  struct Layout *l = (struct Layout *)(intptr_t)layout;
+  int peers = mdrtMPISize(), rank = mdrtMPIRank();
+  if (peers == 1) return 0;
+  int64_t q = l->count/peers, rem = l->count%peers, n = q+(rank < rem);
+  struct TopologyShard *shard = malloc(sizeof *shard+n*sizeof *shard->sites);
+  if (!shard) fail("out of memory storing topology sites");
+  shard->first = rank*q+(rank < rem ? rank : rem);
+  shard->count = n;
+  shard->layoutVersion = l->rowVersion;
+  shard->snapshot = atomic_fetch_add_explicit(&lastTopologySnapshot,1,memory_order_relaxed)+1;
+  if (!shard->snapshot) fail("topology snapshot version exhausted");
+  /* The lowering keeps the owned rows and their coordinates live and
+     unchanged through the last schedule call in this block. The C
+     interface descriptor itself is only borrowed for this call. */
+  shard->pendingLayout = l;
+  shard->positions = *x;
+  if (!mdrtMPIReuseTupleSchedules()) populateTopologyShard(shard,rank);
   return (int64_t)(intptr_t)shard;
 }
 
@@ -3648,6 +3663,10 @@ int64_t _mlir_ciface_mdrtDistScheduleTuples(int64_t handle, int64_t groups, int6
   struct TupleGeometry geometry;
   struct TopologySite *remote = NULL;
   if (directory) {
+    /* With reuse enabled, every rank reaches the first miss together,
+       even when a rank has no registered cache. Populate before the
+       shared site requests read the directory or its snapshot. */
+    if (shard->pendingLayout) populateTopologyShard(shard,rank);
     const struct TopologySite *sites = readRemoteSites(p,shard,&slice,l->count,&remote);
     geometry = (struct TupleGeometry){p->slots,shard->sites,sites};
   }

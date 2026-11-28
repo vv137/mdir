@@ -363,9 +363,13 @@ All ranks must match the member view and the halo and owned-row
 generations, including the directory's ownership generation. The kernels
 read the current coordinates at the retained rows and apply the minimum
 image. Reuse changes which domain evaluates a tuple, so image arithmetic
-and summation can differ by rounding in floating-point modes. The
-topology coordinate directory is still refreshed each step. The
-fixed-point driver also passes this directory and can register the same
+and summation can differ by rounding in floating-point modes. The first
+collective schedule miss populates the topology coordinate directory for
+the force evaluation. If every schedule is reused, the directory exchange
+is skipped. With the option unset, the runtime populates the directory
+eagerly. Timing for deferred population is pending.
+
+The fixed-point driver also passes this directory and can register the same
 tuple plans. Its force evaluations bypass the MATRIX trajectory cache
 and rebuild the owned rows and halo. Each new halo generation misses
 the reuse check.
