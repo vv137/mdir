@@ -10,12 +10,12 @@
 # RUN: FileCheck %s --check-prefix=INVALID < %t/invalid/out
 # INVALID: MDIR_DIST_PRUNE_INNER_SKIN must be a finite fraction in (0, 1]
 #
-# RUN: cd %t/unset && env -u MDIR_DIST_PRUNE_INNER_SKIN -u MDIR_DIST_REUSE_TUPLE_SCHEDULES -u MDIR_DIST_MIDPOINT_RECLASSIFY %mpiexec -n 2 mdir run run.toml > out 2>&1
-# RUN: cd %t/opt-in && env -u MDIR_DIST_REUSE_TUPLE_SCHEDULES -u MDIR_DIST_MIDPOINT_RECLASSIFY MDIR_DIST_PRUNE_INNER_SKIN=0.5 MDIR_DIST_FILTER_COUNTS=1 %mpiexec -n 2 mdir run run.toml > out 2>&1
+# RUN: cd %t/unset && env -u MDIR_DIST_PRUNE_INNER_SKIN -u MDIR_DIST_MIDPOINT_RECLASSIFY MDIR_DIST_REUSE_TUPLE_SCHEDULES=0 %mpiexec -n 2 mdir run run.toml > out 2>&1
+# RUN: cd %t/opt-in && env -u MDIR_DIST_MIDPOINT_RECLASSIFY MDIR_DIST_REUSE_TUPLE_SCHEDULES=0 MDIR_DIST_PRUNE_INNER_SKIN=0.5 MDIR_DIST_FILTER_COUNTS=1 %mpiexec -n 2 mdir run run.toml > out 2>&1
 # RUN: FileCheck %s --check-prefix=COUNTS < %t/opt-in/out
-# RUN: cd %t/reclassify && env -u MDIR_DIST_REUSE_TUPLE_SCHEDULES -u MDIR_DIST_PRUNE_INNER_SKIN MDIR_DIST_MIDPOINT_RECLASSIFY=1 MDIR_DIST_FILTER_COUNTS=1 %mpiexec -n 2 mdir run run.toml > out 2>&1
+# RUN: cd %t/reclassify && env -u MDIR_DIST_PRUNE_INNER_SKIN MDIR_DIST_REUSE_TUPLE_SCHEDULES=0 MDIR_DIST_MIDPOINT_RECLASSIFY=1 MDIR_DIST_FILTER_COUNTS=1 %mpiexec -n 2 mdir run run.toml > out 2>&1
 # RUN: FileCheck %s --check-prefix=COUNTS < %t/reclassify/out
-# RUN: cd %t/combined && env -u MDIR_DIST_REUSE_TUPLE_SCHEDULES MDIR_DIST_PRUNE_INNER_SKIN=0.5 MDIR_DIST_MIDPOINT_RECLASSIFY=1 MDIR_DIST_FILTER_COUNTS=1 %mpiexec -n 2 mdir run run.toml > out 2>&1
+# RUN: cd %t/combined && env MDIR_DIST_REUSE_TUPLE_SCHEDULES=0 MDIR_DIST_PRUNE_INNER_SKIN=0.5 MDIR_DIST_MIDPOINT_RECLASSIFY=1 MDIR_DIST_FILTER_COUNTS=1 %mpiexec -n 2 mdir run run.toml > out 2>&1
 # RUN: FileCheck %s --check-prefix=COUNTS < %t/combined/out
 # COUNTS: {{^}}MDIR: midpoint filter: {{[1-9][0-9]*}} calls, {{[1-9][0-9]*}} rebuilds, {{[1-9][0-9]*}} prune refreshes, {{[0-9]+}} stable and {{[0-9]+}} uncertain candidates tested{{$}}
 #

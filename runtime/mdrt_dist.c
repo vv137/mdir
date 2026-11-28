@@ -153,7 +153,7 @@ double mdrtDistPruneInnerSkinFraction(void) {
 
 #ifdef MDIR_ENABLE_MPI
 /* Assign versions at MPI layout numbering and halo construction events.
-   Zero marks tables outside the opt-in path. */
+   Zero marks tables for which reuse is disabled. */
 static uint64_t lastTupleEpoch;
 
 static uint64_t nextTupleEpoch(void) {

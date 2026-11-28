@@ -1559,14 +1559,18 @@ binary32 multiply sites and the same binary64 image subtractions.
 
 The distributed neighbor filter bounds midpoint motion at the coordinate
 extrema. During a rebuild it reads particle identities in a contiguous
-row-indexed array and classifies pairs using compact coordinate bounds
-and image shifts. The affine expression contains each coordinate once.
+row-indexed array and classifies pairs using a 72-byte `MidpointBounds`
+record that stores coordinate bounds and image shifts. The affine
+expression contains each coordinate once.
 A margin of 32 machine epsilons times the largest coordinate or image-shift
 magnitude (with a lower bound of one) covers roundoff in the original
 midpoint arithmetic. If that magnitude exceeds one sixteenth of the
 largest finite binary64 number, the filter checks current coordinates.
 In a paired Cellulose measurement this reduced mixed step time by
-2.52 ms and double step time by 2.98 ms.
+2.52 ms and double step time by 2.98 ms. Rebuild time per call fell
+from 47.1 to 43.7 ms for Cellulose mixed, from 47.0 to 43.7 ms for
+Cellulose double, and from 104.9 to 99.0 ms for STMV mixed. Calls without
+rebuilds stayed at 7.8 ms for Cellulose and 15.5 ms for STMV.
 
 The five bonded relations can request the same particle from the identity
 directory. Sharing their requests reduced the Cellulose coordinate reply
@@ -1574,17 +1578,33 @@ from 29.82 to 18.43 MB per step in a one-node trace. Across the same
 eight-step measurement window, each rank made 48 tuple-schedule record
 exchanges, down from 80. That run still routed rows for each relation.
 
-With tuple schedule reuse enabled, the domain and member rows for tuple
-$t$ persist while the relation, directory ownership, and owned and halo
-rows are unchanged. Each ghost row keeps the identity of member
-$j'_{t,k}$ and receives its current coordinate at the stored periodic
-translation. The kernel takes minimum-image displacements at those
-coordinates. The reach and skin bound the halo construction and renewal.
+Distributed MPI CPU runs reuse bonded tuple schedules by default. The
+domain and member rows for tuple $t$ persist while the relation,
+directory ownership, and owned and halo rows are unchanged. Each ghost
+row keeps the identity of member $j'_{t,k}$ and receives its current
+coordinate at the stored periodic translation. The kernel takes
+minimum-image displacements at those coordinates. The reach and skin
+bound the halo construction and renewal.
 Every row used by the schedule stays present until renewal. All ranks
 agree on reuse before omitting the routing exchange. The first collective
 schedule miss populates the topology coordinate directory for the force
 evaluation. If all schedules are reused, there is no directory exchange.
-Timing is pending.
+Each fixed-point evaluation constructs a new halo and routes its
+schedules. Setting `MDIR_DIST_REUSE_TUPLE_SCHEDULES=0` on any rank
+restores routing on every call and eager directory population for all
+ranks.
+
+On one EPYC 7543 node with 16 MPI ranks, four threads per rank, and 16
+domains, reuse with deferred directory population reduced the mean of
+two interleaved repeats from 95.57 to 89.52 ms/step for mixed-precision
+Cellulose and from 216.25 to 202.14 ms/step for mixed-precision STMV.
+Cellulose double went from 126.52 to 123.55 ms/step, with repeat ranges
+that touch. Relative to an ordinary run with one rank and 64 threads,
+the distributed step-time ratios went from 1.720 to 1.611 for Cellulose
+mixed, from 1.932 to 1.806 for STMV mixed, and from 0.824 to 0.805 for
+Cellulose double. Over steps 49–96, the mixed-precision bonded schedule
+clock per rank fell from 0.52 to 0.29 s for Cellulose and from 1.10 to
+0.65 s for STMV.
 
 The candidate and selected neighbor matrices use the maximum occupied
 raw row as their initial stride. A Cellulose snapshot needed at most 431

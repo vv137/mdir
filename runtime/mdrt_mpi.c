@@ -104,17 +104,20 @@ static void initialize(void) {
   rankInfo = malloc(size*sizeof *rankInfo);
   if (!nodeRanks || !rankInfo) mdrtMPIAbort("out of memory indexing shared-memory ranks");
   MPI_Allgather(&rank, 1, MPI_INT, nodeRanks, 1, MPI_INT, nodeComm);
-  /* Agree on runtime options in the node-leader exchange. The switches
-     require every rank to opt in, and the pruning fraction must match. */
+  /* Agree on runtime options in the node-leader exchange. Every rank
+     must enable a switch for it to take effect, and the pruning fraction
+     must match. */
   const char *reuse = getenv("MDIR_DIST_REUSE_TUPLE_SCHEDULES");
   const char *counts = getenv("MDIR_DIST_FILTER_COUNTS");
   const char *reclassify = getenv("MDIR_DIST_MIDPOINT_RECLASSIFY");
-  double innerFraction = mdrtDistPruneInnerSkinFraction();
   uint64_t local[3] = {nodeRanks[0], 0, 0};
-  memcpy(&local[2],&innerFraction,sizeof innerFraction);
-  if (reuse && strcmp(reuse,"1") == 0) local[1] |= ReuseTupleSchedules;
+  if (!reuse || strcmp(reuse,"1") == 0) local[1] |= ReuseTupleSchedules;
+  else if (strcmp(reuse,"0") != 0)
+    mdrtMPIAbort("MDIR_DIST_REUSE_TUPLE_SCHEDULES must be unset, 0, or 1");
   if (counts && strcmp(counts,"1") == 0) local[1] |= FilterCounts;
   if (reclassify && strcmp(reclassify,"1") == 0) local[1] |= MidpointReclassify;
+  double innerFraction = mdrtDistPruneInnerSkinFraction();
+  memcpy(&local[2],&innerFraction,sizeof innerFraction);
   MPI_Allgather(local, 3, MPI_UINT64_T, rankInfo, 3, MPI_UINT64_T, comm);
   runOptions = local[1];
   for (int i = 0; i < size; ++i) {

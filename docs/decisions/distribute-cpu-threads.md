@@ -159,6 +159,12 @@ The force kernel applies its physical cutoff to every
 retained pair. Both radial tests include the binary32 roundoff guard.
 Deterministic execution preserves the original row and lane order.
 
+The scalar-loop runtime change reduced the filter clock per call from
+16.8 to 13.6 ms for Cellulose and from 35.6 to 26.9 ms for STMV. Whole-step
+times fell from 101.74 to 98.84 ms for Cellulose mixed, from 130.92 to
+127.37 ms for Cellulose double, and from 217.86 to 207.45 ms for STMV
+mixed.
+
 Inside an MPI native integration loop, the particle state uses a separate
 particle set for the rank's contiguous interval of identities. Kicks, drifts,
 constraint updates, and their loop-carried copies use that extent. The layout
@@ -338,6 +344,8 @@ neighbors and compacts their indices in row order. The Verlet coverage
 check batches contiguous coordinate differences while keeping the
 three-component sum order. Compact tuple packets recover remote member
 identities from the topology row and column strides.
+With these changes, STMV mixed step time fell from 229.08 to 216.05 ms.
+The ratio to the ordinary run fell from 2.08 to 1.96.
 
 With `MDIR_DIST_FILTER_COUNTS=1` on every rank, the run log reports midpoint
 filter calls, candidate rebuilds, prune refreshes (including those triggered
@@ -355,7 +363,7 @@ the sum of the two largest displacements bounds the approach of every
 pair by the triangle inequality. Endpoints occupy distinct explicit rows,
 so equal displacements of periodic images count separately. The runtime
 rounds the displacement bound conservatively. A wider buffer can reduce
-refreshes while increasing the work in the pair loop. Timing is pending.
+refreshes while increasing the work in the pair loop.
 
 The same run tested about 1.05 million uncertain candidates per domain
 on every call and about 3.8 million stable candidates per non-rebuild
@@ -370,19 +378,51 @@ distance test, since the pair can close by at most one inner skin before
 the next refresh. The other candidates keep their per-call midpoint and
 distance checks, and the pair kernel applies its cutoff to the entire
 selection. This preserves the set of active pairs at the same coordinates.
-Pair order and floating-point summation can change. Timing is pending.
+Pair order and floating-point summation can change.
 
-With `MDIR_DIST_REUSE_TUPLE_SCHEDULES=1` on every rank, the MPI runtime
-retains the last bonded schedule for each registered immutable relation.
-All ranks must match the member view and the halo and owned-row
-generations, including the directory's ownership generation. The kernels
+The following mixed-precision timings use bonded schedule reuse as the
+baseline. The distributed runs used one EPYC 7543 node with 16 MPI ranks,
+four threads per rank, and 16 domains. Times are means in ms/step, with
+both repeats in parentheses.
+
+| Filter settings with reuse | Cellulose mixed | STMV mixed |
+|---|---:|---:|
+| Default | 89.52 (89.20, 89.84) | 202.14 (198.67, 205.61) |
+| Inner skin fraction 0.5 | 91.58 (90.71, 92.45) | 197.50 (197.31, 197.70) |
+| Reclassification | 103.96 (91.96, 115.96) | 194.56 (194.39, 194.72) |
+| Both | 91.18 (89.70, 92.66) | 198.94 (198.42, 199.46) |
+
+One Cellulose mixed repeat with reclassification was slow. For Cellulose
+double, combining both settings took 127.40 ms/step (126.34, 128.46),
+compared with 123.55 ms/step with reuse alone.
+
+An inner skin fraction of 0.5 roughly halved prune refreshes, from 832
+to 448 for Cellulose and from 1,632 to 849 for STMV. Stable candidate
+tests fell from $4.13 \times 10^9$ to $2.22 \times 10^9$ and from
+$2.10 \times 10^{10}$ to $1.09 \times 10^{10}$, respectively. The filter
+clock per call fell from 13.8 to 12.5 ms for Cellulose and from 26.7 to
+23.3 ms for STMV. Reclassification cut uncertain candidate tests by
+about 36%, from $1.66 \times 10^9$ to $1.07 \times 10^9$ for Cellulose
+and from $6.07 \times 10^9$ to $3.90 \times 10^9$ for STMV. Its filter
+clock per call rose from 13.8 to 14.1–14.4 ms for Cellulose and from
+26.7 to 27.7 ms for STMV. Neither setting lowered step time for both
+mixed-precision systems beyond the repeat ranges with reuse alone, so
+`MDIR_DIST_PRUNE_INNER_SKIN=0.5` and `MDIR_DIST_MIDPOINT_RECLASSIFY=1`
+remain opt-in.
+
+By default, the MPI runtime retains the last bonded schedule for each
+registered immutable relation. Reuse requires an unchanged member view
+and unchanged halo, owned-row, and directory ownership generations on
+every rank. The kernels
 read the current coordinates at the retained rows and apply the minimum
 image. Reuse changes which domain evaluates a tuple, so image arithmetic
 and summation can differ by rounding in floating-point modes. The first
 collective schedule miss populates the topology coordinate directory for
 the force evaluation. If every schedule is reused, the directory exchange
-is skipped. With the option unset, the runtime populates the directory
-eagerly. Timing for deferred population is pending.
+is skipped. Unset and `1` enable reuse on a rank.
+`MDIR_DIST_REUSE_TUPLE_SCHEDULES=0` on any rank restores routing on
+every call and eager directory population for all ranks. Any other
+value aborts MPI startup.
 
 The fixed-point driver also passes this directory and can register the same
 tuple plans. Its force evaluations bypass the MATRIX trajectory cache
@@ -390,23 +430,50 @@ and rebuild the owned rows and halo. Each new halo generation misses
 the reuse check.
 Retaining a route could change image rounding before fixed-point
 quantization and change a contribution word. The log reports reused and
-routed bonded schedules summed across ranks at the end of an opt-in run.
+routed bonded schedules summed across ranks at the end of a run with
+reuse enabled.
 
 In the eight-step, two-rank alanine run with eight domains, reuse occurred
 on 36 of 61 calls per rank in both double and mixed floating-point
-precision. The energy files were byte-identical to the unset runs, the
+precision. The energy files were byte-identical to the routing runs, the
 checkpoint positions were identical, and velocities differed by at most
 one ulp ($5 \times 10^{-16}$). With `deterministic=true`, reuse occurred on
 0 of 61 calls per rank in both precisions. The energy files and all 28
-checkpoint objects were bitwise identical to the unset runs. In the
+checkpoint objects were bitwise identical to the routing runs. In the
 96-step, four-rank Cellulose run with 16 domains in mixed floating-point
 precision, reuse occurred on 360 of 491 calls per rank. The relative
 conserved-energy drift was $1.720 \times 10^{-5}$ in both runs, and the
-final total energies differed by $10^{-9}$ relative. Timing is pending.
+final total energies differed by $10^{-9}$ relative.
+
+The default was chosen from two interleaved repeats per setting on one
+EPYC 7543 node. Distributed runs used 16 MPI ranks with four threads per
+rank and 16 domains. The ordinary reference used one rank with 64
+threads. The reuse measurements include deferred directory population.
+Times are means in ms/step, with both distributed repeats in parentheses.
+
+| System and precision | Routing | Reuse | Ordinary | Distributed / ordinary, routing to reuse |
+|---|---:|---:|---:|---:|
+| Cellulose mixed | 95.57 (95.28, 95.86) | 89.52 (89.20, 89.84) | 55.55 | 1.720 to 1.611 |
+| STMV mixed | 216.25 (215.37, 217.12) | 202.14 (198.67, 205.61) | 111.94 | 1.932 to 1.806 |
+| Cellulose double | 126.52 (125.45, 127.58) | 123.55 (121.63, 125.48) | 153.57 | 0.824 to 0.805 |
+
+The Cellulose double repeat ranges touch. Over steps 49–96, the
+mixed-precision bonded schedule clock per rank fell from 0.52 to 0.29 s
+for Cellulose and from 1.10 to 0.65 s for STMV. Summed across ranks,
+Cellulose reused 5,760 schedules and routed 2,096. STMV reused 11,440
+and routed 4,096.
 
 The filter rebuild reads identities from a contiguous array in owned
-then ghost row order. The midpoint bounds store only the lower and upper
-coordinates and image shifts. The filter reads each center's image
-separately and skips the scan for centers with an empty exclusion range.
+then ghost row order. The 72-byte `MidpointBounds` stores the lower
+and upper coordinates and image shifts. The filter reads each center's
+image separately and skips the scan for centers with an empty exclusion
+range.
 The candidate rows, stable counts, and index encodings remain bitwise
-identical. Timing is pending.
+identical. Rebuild time per call fell from 47.1 to 43.7 ms for Cellulose
+mixed, from 47.0 to 43.7 ms for Cellulose double, and from 104.9 to
+99.0 ms for STMV mixed. Calls without rebuilds stayed at 7.8 ms for
+Cellulose and 15.5 ms for STMV.
+
+Fixed-point pair image staging was dropped after mixed-precision step
+times went from 101.23 to 101.35 ms for Cellulose and from 215.37 to
+214.27 ms for STMV.
