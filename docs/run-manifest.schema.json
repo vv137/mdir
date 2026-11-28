@@ -448,11 +448,11 @@
               "properties": {
                 "threads": {
                   "type": "integer",
-                  "minimum": 1
+                  "minimum": 32
                 },
                 "panel": {
                   "type": "integer",
-                  "minimum": 1
+                  "minimum": 32
                 },
                 "blocks_per_sm": {
                   "type": "integer",
@@ -464,13 +464,11 @@
                 },
                 "stripe": {
                   "type": "integer",
-                  "minimum": 1
+                  "minimum": 32
                 },
-                "split": {
-                  "type": "integer",
-                  "minimum": 1
-                },
+                "split": {"enum": [1, 2]},
                 "pack": {"enum": ["COMPACT", "WIDE", "AUTO"]},
+                "screen": {"enum": ["MMA", "SCALAR"]},
                 "cell_height": {
                   "enum": [
                     "FULL",
@@ -510,10 +508,79 @@
                 "effective": {"type": "object"},
                 "grid_bins": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "integer", "minimum": 3}},
                 "adaptive_grid": {"type": "boolean"},
-                "candidate_cells": {"type": "array"},
-                "launch_candidates": {"type": "array"},
+                "candidate_cells": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "cell_height": {"enum": ["FULL", "HALF"]},
+                      "split": {"enum": [1, 2]}
+                    }
+                  }
+                },
+                "launch_candidates": {"type": "array", "items": {"type": "object"}},
                 "screen_reason": {"type": "string"},
-                "register_check": {"type": ["object", "string"]}
+                "register_check": {
+                  "type": ["object", "string"],
+                  "properties": {
+                    "registers_per_thread": {"type": "integer", "minimum": 0},
+                    "resident_blocks": {"type": "integer", "minimum": 0}
+                  }
+                },
+                "force_kernel": {"enum": ["towers_force", "towers_force_virial"]},
+                "population_source": {"type": "string"},
+                "maximum_population": {"type": "integer", "minimum": 0},
+                "mean_population": {"type": "number", "minimum": 0},
+                "pack_rule": {"type": "string"},
+                "cells": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "shape": {"type": "object"},
+                      "median_us": {"type": ["number", "null"]},
+                      "rebuild_us": {"type": "number", "minimum": 0},
+                      "pair_us": {"type": "number", "minimum": 0},
+                      "stripe_retries": {"type": "integer", "minimum": 0},
+                      "spread_us": {"type": "number", "minimum": 0},
+                      "candidates": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "shape": {"type": "object"},
+                            "initial_us": {"type": "number", "minimum": 0},
+                            "rebuild_us": {"type": "number", "minimum": 0},
+                            "pair_us": {"type": "number", "minimum": 0},
+                            "stripe_retries": {"type": "integer", "minimum": 0}
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "finalists": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "shape": {"type": "object"},
+                      "median_us": {"type": "number", "minimum": 0},
+                      "rebuild_us": {"type": "number", "minimum": 0},
+                      "pair_us": {"type": "number", "minimum": 0},
+                      "stripe_retries": {"type": "integer", "minimum": 0}
+                    }
+                  }
+                },
+                "timed_candidates": {"type": "integer", "minimum": 1},
+                "winner": {"type": "object"},
+                "winner_cell": {"type": "integer", "minimum": 0},
+                "winner_index": {"type": "integer", "minimum": 0},
+                "margin_us": {"type": ["number", "null"]},
+                "below_noise": {"type": ["boolean", "null"]},
+                "trial_cost_ms": {"type": "number", "minimum": 0},
+                "recorded_trial_cost_ms": {"type": "number", "minimum": 0},
+                "cache_error": {"type": "string"}
               }
             },
             "towers_cell_height": {"enum": ["FULL", "HALF"]},
@@ -979,8 +1046,8 @@
                       "type": "number",
                       "minimum": 0
                     },
-                    "continuity": {"type": "integer", "minimum": 0, "maximum": 3},
-                    "basis_terms": {"type": "integer", "minimum": 2, "maximum": 40},
+                    "continuity": {"type": "integer", "minimum": 0},
+                    "basis_terms": {"type": "integer", "minimum": 2},
                     "window": {"enum": ["BSPLINE", "PROLATE"]},
                     "window_bandwidth": {
                       "type": "number",
