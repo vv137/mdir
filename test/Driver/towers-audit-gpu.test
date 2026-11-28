@@ -1,19 +1,24 @@
 # A TOWERS run with `rebuild_interval` warns that the key has no effect,
 # not that pairs may be missed, and its manifest pins the resolved screen
-# (D[towers-audit], #1060). The pinned keys run.
+# (D[towers-audit], #1060). The interval changes nothing: the state is that
+# of the run without it. The pinned keys run.
 # REQUIRES: cuda, towers-mma
 # RUN: rm -rf %t && mkdir %t
 # RUN: cp %S/../../examples/argon/argon.pdb %t/
-# RUN: sed -e '/^trajectory/d' -e '/^\[output\]/a manifest = "choices.jsonl"' -e 's/^energy_interval.*/energy_interval = 5/' -e 's/^steps .*/steps = 10/' -e 's/"CPU"/"GPU"/' -e 's/"DOUBLE"/"MIXED"/' -e '/^\[energy\]/a rebuild_interval = 5' %S/../../examples/argon/argon.toml > %t/control.toml
+# RUN: sed -e '/^trajectory/d' -e '/^\[output\]/a manifest = "choices.jsonl"\ncheckpoint = "interval.h5"\ncheckpoint_interval = 10' -e 's/^energy_interval.*/energy_interval = 5/' -e 's/^steps .*/steps = 10/' -e 's/"CPU"/"GPU"/' -e 's/"DOUBLE"/"MIXED"/' -e '/^\[energy\]/a rebuild_interval = 5' %S/../../examples/argon/argon.toml > %t/control.toml
 # RUN: echo 'neighbor_structure = "TOWERS"' >> %t/control.toml
 # RUN: cd %t && mdir run control.toml > run.log 2> run.err
+# RUN: sed -e '/^rebuild_interval/d' -e 's/"interval.h5"/"plain.h5"/' -e 's/"choices.jsonl"/"plain.jsonl"/' %t/control.toml > %t/plain.toml
+# RUN: cd %t && mdir run plain.toml > plain.log
+# RUN: mdir checkpoint %t/interval.h5 %t/plain.h5 | FileCheck %s --check-prefix=SAME
 # RUN: FileCheck %s --check-prefix=WARN --implicit-check-not="may miss" < %t/run.err
 # RUN: FileCheck %s --check-prefix=LOG --implicit-check-not="rebuilt every" < %t/run.log
 # RUN: mdir pin %t/choices.jsonl | FileCheck %s --check-prefix=PIN
-# RUN: sed -e '/^\[execution\]/,$d' -e 's/"choices.jsonl"/"pinned.jsonl"/' %t/control.toml > %t/pinned.toml
+# RUN: sed -e '/^\[execution\]/,$d' -e 's/"choices.jsonl"/"pinned.jsonl"/' -e 's/"interval.h5"/"pinned.h5"/' %t/control.toml > %t/pinned.toml
 # RUN: mdir pin %t/choices.jsonl >> %t/pinned.toml
 # RUN: sed -n '/^\[execution\]/,$p' %t/control.toml | sed -e '1d' -e '/^neighbor_structure/d' >> %t/pinned.toml
 # RUN: cd %t && mdir run pinned.toml | FileCheck %s --check-prefix=LOG
 # WARN: 'rebuild_interval = 5' has no effect: TOWERS rebuilds its grid at each force evaluation
+# SAME: the states are identical
 # LOG: INFO: 10
 # PIN: towers_shape = {{.*}}screen = "MMA", cell_height =
