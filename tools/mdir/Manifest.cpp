@@ -67,6 +67,12 @@ llvm::Expected<std::string> mdir::tool::getExecutionPins(StringRef path) {
         return llvm::createStringError("invalid TOWERS pack");
       os << "pack = \"" << *pack << "\", ";
     }
+    // The screen resolved for the device (D442), which AUTO may choose
+    // differently on another one (D[towers-audit]).
+    auto screen = shape->getString("screen");
+    if (screen != "MMA" && screen != "SCALAR")
+      return llvm::createStringError("incomplete TOWERS screen");
+    os << "screen = \"" << *screen << "\", ";
     auto height = shape->getString("cell_height");
     if (height != "FULL" && height != "HALF")
       return llvm::createStringError("incomplete TOWERS cell height");

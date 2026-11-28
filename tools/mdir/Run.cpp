@@ -609,7 +609,15 @@ static int runControlImpl(StringRef controlFile, Emit emit,
   // default: the structures are not tested between builds and may leave out
   // pairs within the cutoff, whose forces are then missing (D88). Warn at
   // the start, always, on the standard error.
-  if (control->rebuildPeriod > 0)
+  // TOWERS rebuilds and certifies its grid at each direct evaluation and
+  // takes no interval (D[towers-audit]).
+  if (control->rebuildPeriod > 0 &&
+      control->neighborStructure == NeighborStructure::Towers)
+    warn(llvm::formatv(
+        "'rebuild_interval = {0}' has no effect: TOWERS rebuilds its grid "
+        "at each force evaluation; remove the key",
+        control->rebuildPeriod));
+  else if (control->rebuildPeriod > 0)
     warn(llvm::formatv(
         "'rebuild_interval = {0}': the neighbor structures are rebuilt every "
         "{0} steps and not tested in between; they may miss pairs within "
@@ -2100,7 +2108,8 @@ static int runControlImpl(StringRef controlFile, Emit emit,
                  (system->box[0] - output.listReach) / units::length,
                  (system->box[1] - output.listReach) / units::length,
                  (system->box[2] - output.listReach) / units::length);
-  if (control->rebuildPeriod > 0)
+  if (control->rebuildPeriod > 0 &&
+      control->neighborStructure != NeighborStructure::Towers)
     output.log.print(
                  "MDIR: warning: the neighbor structures are rebuilt every "
                  "%lld steps and not tested in between (rebuild_interval, "
@@ -2474,7 +2483,8 @@ static int runControlImpl(StringRef controlFile, Emit emit,
   }
   // At a fixed interval, the builds that found a structure no longer valid:
   // pairs within the cutoff may have been missed before each (D88).
-  if (control->rebuildPeriod > 0) {
+  if (control->rebuildPeriod > 0 &&
+      control->neighborStructure != NeighborStructure::Towers) {
     if (auto count = compiled.lookup("mdrtGetLateBuildCount")) {
       int64_t late = reinterpret_cast<int64_t (*)()>(*count)();
       output.log.print(
