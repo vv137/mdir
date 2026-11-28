@@ -2,7 +2,7 @@
 
 Recorded 2026-11-29.
 
-**The primary capacity of a TOWERS cell is the least multiple of 8 that is at least $m + \lceil 3\sqrt{m}\,\rceil$ and at least 32, where $m$ is the largest cell population of the starting frame. It was $m$ rounded up to a multiple of 8. The overflow chain stays the exact fallback, and the pack choice (D434) does not change.** Issue #1056, after D428 (TOWERS) and D434 (the pack specialization).
+**The primary capacity of a TOWERS cell is the least multiple of 8 that is at least $\bar p + 2\sqrt{\bar p}$, the largest cell population $m$ of the starting frame, and 32, where $\bar p$ is the mean starting population of the occupied cells. It was $m$ rounded up to a multiple of 8. The overflow chain stays the exact fallback, and the pack choice (D434) does not change.** Issue #1056, after D428 (TOWERS) and D434 (the pack specialization).
 
 ## 1. The cause
 
@@ -25,42 +25,43 @@ Setup set the capacity to the largest starting population rounded up to a multip
 3. [measured] On main the input kernel of a triclinic cell lasts as long as thread 0's geometry (#1050, PR #1053). That hides the split there, and #1053 exposes it.
 4. [measured] With 24 more slots (capacity 232 and 184, through a variable of the probe build), no evaluation overflowed in 4,000 steps. The pack kernel was unimodal. Without the probe, its median fell from 7.07 to 4.58 µs on ff19SB+OPC and from 6.21 to 4.42 µs on ff14SB+TIP3P (#1053 head). On the same base the input kernel's median went from 5.12 to 3.55 µs and from 4.77 to 3.46 µs.
 5. [measured] The sort class does not change. On the Trp-cage cells every cell stays between 129 and 256 atoms, in the eight-keys-per-lane network of the WIDE pack (D434). On TIP3P 10k every cell stays at or below 64.
-6. [derived] A run of TIP3P 10k overflows in about 4% of its evaluations (item 1, and 4,138 of 100,002 below). Its pack kernel spans 250 cells, so the serial walk of one warp is mostly hidden by the others. The 45-cell Trp-cage grid has too few warps for that.
+6. [derived] An overflowing evaluation of TIP3P 10k costs about as much as one of Trp-cage (item 1), but only 1–4% of its evaluations overflow (§2), against 73–85% on the Trp-cage cells. The expected cost a step is therefore about 0.1 µs there and about 3 µs on the Trp-cage cells.
 
 ## 2. The rule
 
 The population $p$ of a cell fluctuates. In an open subvolume of a fluid that is large compared with the range of the correlations, the number of molecules fluctuates by $\langle\delta N_\mathrm{mol}^2\rangle = \langle N_\mathrm{mol}\rangle\rho_\mathrm{mol}k_BT\kappa_T$. For rigid molecules of $n_\mathrm{site}$ sites that lie whole in the cell, $p = n_\mathrm{site}N_\mathrm{mol}$ and $\sigma_p^2 = n_\mathrm{site}\langle p\rangle\rho_\mathrm{mol}k_BT\kappa_T$.
 
-1. [derived] For water at 300 K, $\rho_\mathrm{mol}k_BT\kappa_T = 0.062$ ($\rho_\mathrm{mol} = 3.33\times10^{28}$ m$^{-3}$, $\kappa_T = 4.5\times10^{-10}$ Pa$^{-1}$). Then $\sigma_p^2 < \langle p\rangle$ for up to 16 sites a molecule. Since the starting maximum $m$ is above the mean, $\sigma_p < \sqrt m$.
-2. [derived] Molecules cut by a cell face (the cells are 6–12 Å) and the solute add to $\sigma_p$, so item 1 bounds only the bulk part. The headroom is therefore three times the bound, $\lceil 3\sqrt m\,\rceil$, and the measurement below checks it.
-3. [measured] Probe build, main, RTX 4090, 100,000 steps each (100,002 evaluations). The largest population of any cell in any evaluation:
+1. [derived] For water at 300 K, $\rho_\mathrm{mol}k_BT\kappa_T = 0.062$ ($\rho_\mathrm{mol} = 3.33\times10^{28}$ m$^{-3}$, $\kappa_T = 4.5\times10^{-10}$ Pa$^{-1}$). Then $\sigma_p^2 < \langle p\rangle$ for up to 16 sites a molecule: $\sqrt{\bar p}$ bounds the bulk standard deviation, and $\bar p + 2\sqrt{\bar p}$ is at least two of them above the mean.
+2. [derived] $m$ is the largest of many cells, so it lies further above the mean on larger grids. From the starting frames, $(m - \bar p)/\sqrt{\bar p}$ is 1.22 on ff19SB+OPC and 1.21 on ff14SB+TIP3P (45 cells each), 1.75 on TIP3P 10k (250 cells) and 2.11 on JAC (735 cells). A headroom measured from $m$ therefore moves the capacities of the larger grids, whose overflow is already rare, and leaves the small grids short.
+3. [measured] Probe build, main, RTX 4090, 100,000 steps each (100,002 evaluations). The largest population of any cell in any evaluation, and the share of evaluations with an overflow at the old and the new capacity:
 
-   | Input | Ensemble | $m$ | Largest | $(\text{largest} - m)/\sqrt m$ | Evaluations with overflow at the old capacity | Old capacity | New capacity |
-   |---|---|---:|---:|---:|---:|---:|---:|
-   | Trp-cage ff19SB+OPC | NVT | 208 | 233 | 1.73 | 84,511 | 208 | 256 |
-   | Trp-cage ff19SB+OPC | NPT | 208 | 236 | 1.94 | 85,175 | 208 | 256 |
-   | Trp-cage ff14SB+TIP3P | NVT | 160 | 180 | 1.58 | 72,933 | 160 | 200 |
-   | Trp-cage ff14SB+TIP3P | NPT | 160 | 186 | 2.06 | 74,842 | 160 | 200 |
-   | TIP3P 10k | NVT | 51 | 62 | 1.54 | 4,138 | 56 | 80 |
-   | TIP3P 10k | NPT | 51 | 61 | 1.40 | 1,087 | 56 | 80 |
-   | JAC | NVT | 44 | 52 | 1.21 | 2,110 | 48 | 64 |
-   | JAC | NPT | 44 | 53 | 1.36 | 957 | 48 | 64 |
+   | Input | Ensemble | $\bar p$ | $m$ | Largest | Old capacity | Overflow | New capacity | Overflow |
+   |---|---|---:|---:|---:|---:|---:|---:|---:|
+   | Trp-cage ff19SB+OPC | NVT | 191.16 | 208 | 233 | 208 | 84.51% | 224 | 0.84% |
+   | Trp-cage ff19SB+OPC | NPT | 191.16 | 208 | 236 | 208 | 85.17% | 224 | 1.47% |
+   | Trp-cage ff14SB+TIP3P | NVT | 145.44 | 160 | 180 | 160 | 72.93% | 176 | 0.11% |
+   | Trp-cage ff14SB+TIP3P | NPT | 145.44 | 160 | 186 | 160 | 74.84% | 176 | 0.39% |
+   | TIP3P 10k | NVT | 39.96 | 51 | 62 | 56 | 4.14% | 56 | 4.14% |
+   | TIP3P 10k | NPT | 39.96 | 51 | 61 | 56 | 1.09% | 56 | 1.09% |
+   | JAC | NVT | 32.05 | 44 | 52 | 48 | 2.11% | 48 | 2.11% |
+   | JAC | NPT | 32.05 | 44 | 53 | 48 | 0.96% | 48 | 0.96% |
 
-   No largest population reaches the new capacity, so none of these runs would have overflowed with it.
-4. [derived] The memory cost is the added slots times 28 bytes (a key, a packed binary32 position and charge, a type and an atom ID). That is 45 × 48 slots (60 KB) for ff19SB+OPC, 45 × 40 (50 KB) for ff14SB+TIP3P, 250 × 24 (168 KB) for TIP3P 10k and 735 × 16 (329 KB) for JAC.
-5. [derived] The capacity is a constant of the compiled TOWERS kernels: the pitch of the slots of a cell and the bound of the primary ranks. The force traversal reads each span from its first slot and count, which do not depend on the pitch, and the pack places the same sorted keys at the same ranks. The force words are therefore the same as before, which the validation checks.
-6. [derived] The pack choice keys on the starting population, not on the capacity. AUTO still selects WIDE when the largest population exceeds 128 (D434): WIDE on the Trp-cage cells and COMPACT on TIP3P 10k and JAC. A COMPACT run whose population later exceeds 128 rank-scans that cell, as before.
-7. [derived] An adaptive rectangular grid under a barostat (D456) that rebuilds at the reserved count on an axis has larger cells than the starting frame's fine grid, so their populations scale with the ratio of the counts and can exceed the headroom. The overflow chain covers this exactly. It did not occur in the runs of item 3.
+   The capacity at which about 1% of the evaluations overflow is $\bar p$ plus 2.4 to 2.8 $\sqrt{\bar p}$ on all four inputs.
+4. [measured] An earlier version of this decision took $m + \lceil 3\sqrt m\,\rceil$ (256, 200, 80 and 64). It removed the overflow from all eight runs of item 3, but the larger capacities of TIP3P 10k and JAC changed their steps by −1.5% to +1.0%, depending on the input and the base, with overflow rare before and after (JAC on main, pinned launch shape: −0.51% NVT and −1.40% NPT). A sweep of the capacity of JAC on main (48, 56, 64; pinned shape; two jobs in opposite orders) gave NVT −0.40% and −0.53%, NPT −0.47% and −1.26%. The input kernel's duration on these rectangular cells moves with the capacity alone, without overflow, by up to 1.1 µs and with either sign (#1067). The rule of this decision leaves those capacities unchanged. On the Trp-cage cells, on the #1053 head, 224 slots gave +3.04% (NVT) and +2.20% (NPT) and 256 gave +2.47% and +1.65% on ff19SB+OPC; 176 and 200 gave +3.35% and +3.21% (NVT) and +1.55% and +1.98% (NPT) on ff14SB+TIP3P (three passes in each of two jobs of opposite orders, launch shape pinned).
+5. [derived] The memory cost is the added slots times 28 bytes (a key, a packed binary32 position and charge, a type and an atom ID): 45 × 16 slots (20 KB) on each Trp-cage input; none on TIP3P 10k and JAC.
+6. [derived] The capacity is a constant of the compiled TOWERS kernels: the pitch of the slots of a cell and the bound of the primary ranks. The force traversal reads each span from its first slot and count, which do not depend on the pitch, and the pack places the same sorted keys at the same ranks. The force words are therefore the same as before, which §3 checks.
+7. [derived] The pack choice keys on the starting population, not on the capacity. AUTO still selects WIDE when the largest population exceeds 128 (D434): WIDE on the Trp-cage cells and COMPACT on TIP3P 10k and JAC. A COMPACT run whose population later exceeds 128 rank-scans that cell, as before.
+8. Open: for an inhomogeneous frame, whose $m$ lies far above $\bar p + 2\sqrt{\bar p}$, the rule reduces to the old one and leaves the headroom to the rounding. An adaptive rectangular grid under a barostat (D456) that rebuilds at the reserved count on an axis has larger cells than the starting fine grid, and their populations can exceed the capacity. The overflow chain covers both exactly.
 
-The setup record (log and manifest `effective.towers_shape`) gives `start_maximum_population`, `cell_capacity` and `capacity_rule`. No control-file key is added.
+The setup record (log and manifest `effective.towers_shape`) gives `start_maximum_population`, `start_mean_population`, `cell_capacity` and `capacity_rule`. No control-file key is added.
 
 ## 3. Validation
 
-1. [measured] Force words. An interposer of the CUDA driver (in the scratch area, not committed) copied the certified force words ($N \times 3$ fixed-point 64-bit integers) after each `towers_finish` launch of 50-step runs in `step_graph = "LAUNCH"`, with PME, RTX 4090. Four runs per input: main, main again, this change, and main with the capacity lowered by 16 slots below the starting maximum (through a variable of the probe build: 192, 144, 40 and 32 slots), so that the overflow chain runs from the first evaluation. The last three took the launch shape that main's setup chose. At the first evaluation the words of all four runs were bitwise equal on Trp-cage ff19SB+OPC, Trp-cage ff14SB+TIP3P, TIP3P 10k and JAC, each in NVT and in NPT (eight inputs, $3N$ words each, none zero on ff19SB+OPC).
-2. [measured] Later evaluations are not comparable this way: two runs of main already differ in the positions of a few atoms after the first step (in the last bits; for example 72 of the 8,602 atoms of ff19SB+OPC under NVE with reaction field), and the trajectories separate from there. The comparison is therefore of the words of one frame, with the overflow chain, the old pitch and the new pitch.
+1. [measured] Force words. An interposer of the CUDA driver (in the scratch area, not committed) copied the certified force words ($N \times 3$ fixed-point 64-bit integers) after each `towers_finish` launch of 50-step runs in `step_graph = "LAUNCH"`, with PME, RTX 4090. Four runs per input: main, main again, this change (capacities 224, 176, 56 and 48), and main with the capacity lowered 16 slots below the starting maximum (through a variable of the probe build: 192, 144, 40 and 32 slots), so that the overflow chain runs from the first evaluation (the probe counted 21, 24, 114 and 324 overflowing cells in it). The last three took the launch shape that main's setup chose. At the first evaluation the words of all four runs were bitwise equal on Trp-cage ff19SB+OPC, Trp-cage ff14SB+TIP3P, TIP3P 10k and JAC, each in NVT and in NPT: eight inputs, $3N$ words each, none zero on ff19SB+OPC. The earlier capacities of §2 item 4 (256, 200, 80, 64) gave the same result.
+2. [measured] The first evaluation of these runs is a force-and-virial evaluation (`towers_force_virial`), so the ordinary `towers_force` kernel was not compared on a common frame. Later evaluations cannot be compared this way: two runs of main already differ in the positions of a few atoms after the first step (in the last bits; 72 of the 8,602 atoms of ff19SB+OPC under NVE with reaction field), and the trajectories separate from there. On the recipe of #1050's validation (reaction field, 200 steps, its starting frame) and on the commit it validated, two runs of that commit now differ at step 200 too, and the starting excluded Coulomb energy they print differs in its last digits from the one #1050's run printed.
 3. [measured] The exact overflow path keeps its own coverage: the rebuild test sorts dense fixtures with cells above both network limits against independently sorted keys at an explicit capacity (D434), independent of this rule.
-4. The CPU test `test/Driver/towers-height.test` checks the rule at the starting maxima 208, 160, 51, 44 and 10 (capacities 256, 200, 80, 64 and 32). The old rule gives 208 and 160 for the first two and fails it. `test/Driver/towers-selector-gpu.test` checks on the device that the setup record's `cell_capacity` follows the rule from its `start_maximum_population`, and that this equals the device's maximum population.
+4. The CPU test `test/Driver/towers-height.test` checks the rule on the starting maxima and means of the four inputs and of two synthetic frames (capacities 224, 176, 56, 48, 32 and 120). The old rule gives 208 and 160 for the first two and fails it. `test/Driver/towers-selector-gpu.test` checks on the device that the setup record's `cell_capacity` follows the rule from `start_maximum_population` and `start_mean_population`, and that the first equals the device's maximum population.
 
 ## 4. Timing
 
-Pending.
+PENDING-TIMING

@@ -511,6 +511,7 @@
                 "grid_bins": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "integer", "minimum": 3}},
                 "adaptive_grid": {"type": "boolean"},
                 "start_maximum_population": {"type": "integer", "minimum": 0},
+                "start_mean_population": {"type": "number", "minimum": 0},
                 "cell_capacity": {"type": "integer", "minimum": 32, "multipleOf": 8},
                 "capacity_rule": {"type": "string"},
                 "candidate_cells": {"type": "array"},

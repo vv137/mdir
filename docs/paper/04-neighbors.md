@@ -1446,19 +1446,23 @@ subvolume of a fluid that is large compared with the range of the
 correlations, the number of molecules fluctuates by
 $\langle\delta N_\text{mol}^2\rangle = \langle N_\text{mol}\rangle\,
 \rho_\text{mol}k_BT\kappa_T$. For rigid molecules of $n_\text{site}$ sites
-that lie whole in the cell the atom count $p = n_\text{site}N_\text{mol}$
-has $\sigma_p^2 = n_\text{site}^2\langle\delta N_\text{mol}^2\rangle =
-n_\text{site}\langle p\rangle\,\rho_\text{mol}k_BT\kappa_T$. For water at
-300 K, $\rho_\text{mol}k_BT\kappa_T = 0.062$, so $\sigma_p^2 < \langle
-p\rangle$ for up to 16 sites a molecule, and $\sigma_p < \sqrt{p_\text{start}}$
-when the starting maximum is above the mean. Molecules cut by a face of a
-cell of 6–12 Å and the solute add to this, which the measurement below
-bounds. Setup takes $C_\text{cell}$ as the least multiple of 8 that is at
-least $p_\text{start} + \lceil 3\sqrt{p_\text{start}}\,\rceil$ and at
-least 32, where it took $p_\text{start}$ rounded up to a multiple of 8.
-Over 100,000 steps of NVT and of NPT the largest population exceeded
-$p_\text{start}$ by at most $2.1\sqrt{p_\text{start}}$ on the two Trp-cage
-cells, TIP3P 10k and JAC.
+that lie whole in the cell the atom count $N_\text{cell} = n_\text{site}N_\text{mol}$
+has $\sigma_\text{cell}^2 = n_\text{site}^2\langle\delta N_\text{mol}^2\rangle =
+n_\text{site}\langle N_\text{cell}\rangle\,\rho_\text{mol}k_BT\kappa_T$. For water at
+300 K, $\rho_\text{mol}k_BT\kappa_T = 0.062$, so $\sigma_\text{cell}^2 < \langle
+N_\text{cell}\rangle$ for up to 16 sites a molecule. Setup takes $C_\text{cell}$ as the
+least multiple of 8 that is at least $\bar N_\text{cell} + 2\sqrt{\bar N_\text{cell}}$,
+$N_\text{start}$ and 32, where $\bar N_\text{cell}$ is the mean starting population of
+the occupied cells: two bulk standard deviations above the mean at least.
+It took $N_\text{start}$ rounded up to a multiple of 8. The starting
+maximum is the largest of many cells, so it lies further above the mean on
+larger grids: $1.2\sqrt{\bar N_\text{cell}}$ on the two Trp-cage cells (45 cells),
+$1.7\sqrt{\bar N_\text{cell}}$ on TIP3P 10k (250) and $2.1\sqrt{\bar N_\text{cell}}$ on JAC (735),
+and a rule measured from it would move capacities that already cover the
+fluctuations. Molecules cut by a face of a cell of 6–12 Å and the solute
+add to $\sigma_\text{cell}$, which the measurement bounds: over 100,000 steps of NVT
+and of NPT, at most 1.5% of the evaluations overflowed at the new
+capacities of the two Trp-cage cells, against 73–85% at the old ones.
 
 The rectangular force entry realizes the screen in the owning box's image.
 It rounds the scaled positions to a lattice and rounds the encoded source

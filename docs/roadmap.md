@@ -28,7 +28,7 @@ recovers into two limbs before publication. Exclusion replay uses the
 closest periodic image. Setup retains the system-based height rule. At that height it measures launch
 shapes with the moving force and finish entries and caches the measurements
 (D432).
-Setup reads the initial cell populations and specializes one pack kernel for the run (D434); the primary cell capacity leaves $\lceil 3\sqrt{m}\,\rceil$ slots above the largest starting population $m$, so that cells rarely take the serial overflow chain (D[towers-pack-occupancy], #1056).
+Setup reads the initial cell populations and specializes one pack kernel for the run (D434); the primary cell capacity covers the mean starting population $\bar p$ plus $2\sqrt{\bar p}$, so that cells rarely take the serial overflow chain (D[towers-pack-occupancy], #1056).
 Graph replay of ordinary TOWERS steps (D439) runs under stochastic cell rescaling; the chunk kernels read the cell's launch arguments from a device mirror (D450, #1017). The coupling step runs on the device: a V-rescale step reads nothing on the host, a C-rescale step only its pressures (D452, #1026). Next: the new cell of a scaling on the device, which needs grids fixed under a barostat. Programs without an eligible direct region use the derived pair shape. Moving-step dispatch indexes topology exclusions once per run.
 Moving pressure steps accumulate direct force and virial in one traversal. In D455, their target records cached an exact exclusion window, and each tower block published the binary64 virial sums once.
 The slot method accumulates the direct virial during the staged force flush, with Q28 slot forces and exact three-limb cancellation by the exclusion blocks (D457).

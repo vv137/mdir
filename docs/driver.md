@@ -487,12 +487,13 @@ AUTO selects WIDE when the maximum initial cell population exceeds 128
 at the resolved height. The setup record gives the pack, maximum and mean
 cell populations, their source, and the selection rule. The compiled run
 uses that pack at every rebuild.
-The record also gives `start_maximum_population`, the largest cell
-population $m$ of the starting frame on the host, and `cell_capacity`, the
-primary slots of each cell: the least multiple of 8 that is at least
-$m + \lceil 3\sqrt{m}\,\rceil$ and at least 32 (`capacity_rule`). A cell
-that holds more atoms takes the exact overflow chain in that rebuild, at a
-cost in the input and pack kernels (D[towers-pack-occupancy]).
+The record also gives `start_maximum_population` and
+`start_mean_population`, the largest cell population $m$ of the starting
+frame and the mean $\bar p$ over its occupied cells, both on the host, and
+`cell_capacity`, the primary slots of each cell: the least multiple of 8
+that is at least $\bar p + 2\sqrt{\bar p}$, $m$ and 32 (`capacity_rule`). A
+cell that holds more atoms takes the exact overflow chain in that rebuild,
+at a cost in the input and pack kernels (D[towers-pack-occupancy]).
 An explicit field fixes its axis. A continuation takes the checkpoint height.
 The optional `screen` field accepts `"AUTO"` (default), `"MMA"`, or
 `"SCALAR"`. AUTO uses MMA on compute capability 7.5 and newer and scalar
