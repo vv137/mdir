@@ -756,18 +756,17 @@ The force terms of a step read the positions and meet at the kick. On one
 stream they run one after another, so the device time of a step is the sum
 of their kernels and the gaps between them. `[execution] term_streams`
 (D449) runs the reciprocal sums of PME on a second stream
-(`RECIPROCAL`) and also the loops over tuples on a third (`TERMS`). The
-D87 independence argument preserves the dependencies of the force terms.
-With `TERMS`, summing tuples into a separate destination changes the
-rounding of the combined force (Section 8).
+(`RECIPROCAL`) and also the loops over tuples on a third (`TERMS`); the
+argument that the results are those of one stream is that of D87, with the
+order of each sum fixed by the program (Section 8).
 
 Table 10.10 gives the kernel time of each part of a step on one stream.
 If the three chains after the positions (direct: upkeep and pairs;
 reciprocal: spread, FFT, solve, gather; tuples) overlapped without
 slowing each other, a step would take the rest plus the longest chain.
-With the measured kernel durations held fixed, this is a lower bound on
-step time. It is 32–56% below the measured span. Concurrent kernels share
-the multiprocessors, and the one-stream span includes launch gaps.
+That bound is 32–56% below the span of the step. It is an upper bound:
+kernels that run at once share the multiprocessors, and on one stream the
+span also holds the gaps between launches.
 
 *Table 10.10. RTX 4090, MDIR `main`, Nsight Systems; mean kernel time per
 step in µs over every step after the first quarter, two jobs. Integration
@@ -785,14 +784,14 @@ device time from one PME weights kernel to the next.*
 | TIP3P 10k | AUTO | 21.9 | 17.9 | 26.3 | 5.4 | 20.4 | 91.9 | 120.7 | 60.3 |
 | TIP3P 10k | TOWERS | 26.0 | 2.7 | 19.7 | 5.7 | 18.1 | 72.6 | 106.7 | 47.3 |
 
-With `step_graph = "LAUNCH"` the host issues a step's kernels in program
-order. In the traces of launched JAC and TIP3P 10k with `TERMS`, the tuples ran
+With launched steps the host issues a step's kernels in program order. In
+the traces of launched JAC and TIP3P 10k with `TERMS`, the tuples ran
 beside PME, but the loop over pairs began only after the host had issued
 the side work, and the traced step did not shorten. Tracing adds to the
 cost of each launch: untraced, `TERMS` is the faster schedule on JAC
-(Table 10.12). In a captured ordinary step (`step_graph = "GRAPH"`, D439), the
-side branches start when their events allow. Table 10.11 gives the spans
-of the ordinary steps in the traces.
+(Table 10.12). A captured step (`step_graph = "GRAPH"`, D439) has no such
+order: its branches start when their events allow. Table 10.11 gives the
+spans of the ordinary steps in the traces.
 
 *Table 10.11. RTX 4090, TOWERS, graph replay, Nsight Systems with graph
 nodes traced; median span of the ordinary steps and the time two chains
@@ -807,13 +806,13 @@ ran at once, µs per step.*
 The best schedule reaches 33–48% of the reduction that the bound allows. The
 kernel times grow under overlap: on JAC the sum of the kernels of a step
 goes from 100.0 to 132.7 µs with `TERMS`. Part of the growth of the
-tuples came from their lowering in these traces. On one stream the
-exclusion corrections and bonded terms of TOWERS shared one kernel that
-published with the pairs (D436). With a destination of their own they
-used two kernels (JAC: 9.4 µs against 4.6 and 6.7; Factor IX and TIP3P
-alike). No other kernel differed in these comparisons, apart from how
-often the lists of the default traversal were rebuilt in each trace. In
-launched traces, issuing the side work after the pairs, from an event recorded earlier, removed the overlap of PME
+tuples is their lowering: on one stream the exclusion corrections and the
+bonded terms of TOWERS are one kernel that publishes with the pairs
+(D436); in a destination of their own they are two kernels (JAC: 9.4 µs
+against 4.6 and 6.7; Factor IX and TIP3P alike). No other kernel differs
+between the programs, apart from how often the lists of the default
+traversal were rebuilt in each trace. In launched traces, issuing the side work after
+the pairs, from an event recorded earlier, removed the overlap of PME
 with the pairs (21 to 3 µs on JAC with TOWERS) and was not kept; it was
 not timed without the tracer.
 

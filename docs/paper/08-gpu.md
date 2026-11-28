@@ -492,7 +492,7 @@ holds with several side ops in one window: ops on one side stream are
 ordered by it, and every op of another stream between a side op and the
 join must be independent of it, which the lowering checks again. The forks
 and the join are events on the streams, so a captured step graph (D439)
-contains the enabled, independent side chains as branches.
+contains the three chains as branches.
 
 The opt-in resident FFT strategy (D360, #580) retains
 intermediate packed scalar values in owned device storage. It explicitly
@@ -553,10 +553,10 @@ two host boundaries, where a boundary is any call that waits for the
 device, copies to or from the host, or issues work on another stream. The
 runtime records a span with the bytes of its arguments and issues it at
 the next boundary; a span whose ops and argument bytes equal those of a
-graph it holds is issued as that graph. A span of a known shape (the
-same ops, other arguments or grids) may update the kernel nodes of a graph
-of that shape. A span without a usable graph issues its recorded work
-one operation at a time. Every boundary first issues what was recorded, so each wait of the host and each other stream still
+graph it holds is issued as that graph, and a span of a known shape (the
+same ops, other arguments or grids) updates the kernel nodes of a graph of
+that shape. The argument for equal results: every boundary first issues
+what was recorded, so each wait of the host and each other stream still
 follows the same work; the ops of a span run on the one stream in the
 order recorded; and a kernel takes its arguments by value, so the recorded
 bytes are those its launch would have passed. In the deterministic mode the

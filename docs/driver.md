@@ -395,15 +395,13 @@ The `[execution] step_graph` key controls how the host submits the work of
 the steps. The default, `"SPANS"`, records the launches, transforms, sets
 and flag events between two host boundaries (a wait of a flag, a copy, a
 change of stream, a growth of a structure) and issues them together at the
-boundary. Repeated spans can use a cached CUDA graph. A matching shape
-can also update kernel nodes, and a span without a usable graph issues
-its recorded operations individually (D448). The mode preserves arguments
-and dependencies. In deterministic mode its results are bitwise those
-of `"LAUNCH"`, which submits each kernel as it comes. On the CPU target the
-default resolves to `"LAUNCH"` (category `rule`), and a given `"SPANS"` is
-refused. The `MDIR: spans:` log line reports activity, including launches
-whose arguments could not be recorded. `MDRT_SPANS=0` disables span
-recording for a comparison (docs/environment.md). `"GRAPH"` uses CUDA graph replay for
+boundary; a span whose kernels, grids and argument bytes repeat an earlier
+one is issued as the CUDA graph made at its second recording
+(D448). The results are bitwise those of `"LAUNCH"`, which
+submits each kernel as it comes. On the CPU target the default resolves to
+`"LAUNCH"` (category `rule`), and a given `"SPANS"` is refused. The log ends
+with the counts of the spans. `MDRT_SPANS=0` turns them off for a
+comparison (docs/environment.md). `"GRAPH"` uses CUDA graph replay for
 constrained mixed-precision TOWERS dynamics with velocity Verlet,
 Gaussian PME and V-rescale, at a fixed cell or under stochastic cell
 rescaling. The kernels of a chunk read cell-dependent arguments from a
