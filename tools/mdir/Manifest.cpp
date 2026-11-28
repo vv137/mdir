@@ -94,9 +94,9 @@ uint64_t mdir::tool::productionBufferPin(int role, const MdirBufferPlacement &pl
   uint64_t granule = distributedBufferGranule(role);
   uint64_t limit = uint64_t(INT64_MAX) / granule * granule;
   uint64_t highwater = std::min(placement.highwater, limit);
-  uint64_t bytes = placement.multi
-      ? highwater + std::min(placement.largest, limit - highwater)
-      : std::min(std::max({highwater, trialPin, productionProjection}), limit);
+  uint64_t blockHeadroom = placement.multi ? std::min(placement.largest, limit - highwater) : 0;
+  uint64_t bytes = std::min(std::max({highwater + blockHeadroom, trialPin, productionProjection}),
+                            limit);
   return (bytes + granule - 1) / granule * granule;
 }
 
@@ -202,7 +202,7 @@ llvm::Expected<std::string> mdir::tool::getExecutionPins(StringRef path) {
             return llvm::createStringError("invalid distributed production buffer placement");
           MdirBufferPlacement placement{uint64_t(*highwater), uint64_t(*largest), *multi};
           uint64_t productionProjection = 0;
-          if (!placement.multi && rankSamples) {
+          if (rankSamples) {
             const auto *entries = rankSamples->getArray(name);
             if (!entries)
               return llvm::createStringError("missing distributed production buffer series");

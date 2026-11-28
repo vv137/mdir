@@ -1761,29 +1761,35 @@ end offset over the run, including aligned live bytes and the holes below
 that end. Block sizes can drift beyond the trial window, and the number
 and order of growth events can differ between trajectories. Unique
 traversal's f32 atomic force scatter can change those trajectories between
-runs. The production pin is $H + b_{\max}$ for a role that had at least
-two blocks live at once, where $b_{\max}$ is the largest aligned block.
-For a role that held at most one live block, the pin is the maximum of
-$H$, the trial projection when available, and a projection of the
-production intervals using the same second-half fit and residual padding.
-Sample at rebuilds and at production end. Use $H$ as the peak floor and
-the production length for $N$. Round up to the existing role granule.
+runs. For every role, the production pin is
+$\max(H + I b_{\max}, P_{\mathrm{prod}}, P_{\mathrm{trial}})$, rounded up
+to the role granule. The indicator $I$ is one if at least two allocations
+of the role were live at once and zero otherwise. The largest aligned
+block $b_{\max}$ budgets one extra first-fit placement when $I$ is one.
+The production projection $P_{\mathrm{prod}}$ extrapolates the run's
+own list-build series with the same second-half fit and residual padding
+as the trial. Sample at rebuilds and at production end, use $H$ as the
+peak floor, and use the production length for $N$. The trial projection
+$P_{\mathrm{trial}}$ is zero if no trial is available.
 
-The extra block covered first-fit fragmentation in offline replay of four
-Argon and three Cellulose production streams for every transport role on
-both ranks. In live runs with the earlier single-block rule, 10 of 10
-Argon, 3 of 3 STMV, and 1 of 3 Cellulose replays were exact. All three
-Cellulose replays fit their transport pins. The two misses were rank-zero
-single-block MATRIX entries. At $N = 800$, the offline fit to three
-Cellulose production series gave 2,772.5, 2,776.7, and 2,771.7 MB. All
-three exceeded the observed maximum of 2,767.86 MB across seven streams.
-These are empirical results. The first AUTO run uses the trial projection
-and can overflow. Exact replay applies from the second run on with the
-same deck, length, reach, and rank layout. The runtime reports any
-remaining variation beyond the pin.
+With $H + b_{\max}$ for multi-block roles and the trial projection with
+floor $H$ for single-block roles, 10 of 10 Argon, 3 of 3 STMV, and 1 of 3
+Cellulose replays were exact. Adding the production projection for
+single-block roles gave 10 of 10 Argon, 3 of 3 Cellulose, and 2 of 3 STMV
+exact replays. The STMV rerun kept the same multi-block rule and missed
+one rank-one `transport_scratch` block. An offline cross-check compared
+each stream's pin with every observed high-water of the same system
+across 20 Argon, four STMV, and four Cellulose streams. Including the
+production fit for multi-block roles removed the STMV misses, kept
+Argon exact in the cross-check, and left one 0.12% Cellulose
+`transport_scratch` miss. The fit and block headroom are empirical and
+can both fall short on another trajectory. The first AUTO run uses the
+trial projection and can overflow. The production pin is available
+from the second run on. Compare exactness with the same deck, length,
+reach, and rank layout. The runtime reports requests beyond the pin.
 
 On completion the log reports $H$, $b_{\max}$, the resulting pin, and the
-production projection for single-block roles. The manifest end event
+production projection for every role. The manifest end event
 records the rank tables as `resolved_choices.distributed_buffers.production`,
 keyed by role with `highwater`, `largest`, and `multi` fields.
 `production_samples` has the same rank and role layout as the trial's

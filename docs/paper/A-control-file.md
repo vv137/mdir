@@ -649,13 +649,14 @@ across list epochs and grow on overflow. The optional
 only with `buffer_bytes`. It records the length of the completed
 production run that supplied the pin, or the target length of the AUTO
 trial projection if production measurements are absent. A run with more
-steps issues a warning and continues. Production pins use the virtual
-first-fit high-water and add one largest aligned block when allocations
-of a role overlapped. For single-block roles, the pin is the maximum of
-the high-water, the AUTO trial projection when available, and a projection
-of the production demand intervals. The first AUTO run uses the trial
-projection and can overflow. Exact replay applies from the second run on
-for the same deck, length, reach, and rank layout.
+steps issues a warning and continues. Each production pin takes the
+maximum of the virtual first-fit high-water with block headroom, the
+production interval projection, and the AUTO trial projection when
+available. The block headroom is one largest aligned block for a role
+with overlapping allocations and zero otherwise. The first AUTO run uses
+the trial projection and can overflow. The production pin is available
+from the second run on. Compare replays with the same deck, length,
+reach, and rank layout.
 The force cutoff stays fixed. List distance can change traversal
 order and rounding. The search precedes automatic selection of pair
 overlap. `mdir pin MANIFEST` prints the chosen distance as a numeric

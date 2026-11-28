@@ -763,14 +763,13 @@ static llvm::json::Array gatherProductionBuffers(
       const auto *row = all.data() + rank * local.size() + 3 * role;
       const char *name = mdirDistributedBufferName(role);
       MdirBufferPlacement stats{uint64_t(row[0]), uint64_t(row[1]), uint64_t(row[2])};
-      uint64_t projection = stats.multi ? 0 :
-          projectDistributedBuffer(role, stats.highwater, demand[rank][role], steps).pin;
+      uint64_t projection = projectDistributedBuffer(role, stats.highwater, demand[rank][role], steps).pin;
       uint64_t trialBytes = trialPin.empty() ? 0 : trialPin[rank][role];
       uint64_t bytes = productionBufferPin(role, stats, trialBytes, projection);
       pin[rank][role] = bytes;
       roles[name] = llvm::json::Object{{"highwater", row[0]}, {"largest", row[1]}, {"multi", row[2] != 0}};
-      log << ' ' << name << '=' << stats.highwater << '/' << stats.largest << '/' << bytes;
-      if (!stats.multi) log << " (projection " << projection << " B)";
+      log << ' ' << name << '=' << stats.highwater << '/' << stats.largest << '/' << bytes
+          << " (projection " << projection << " B)";
     }
     log.flush();
     output.log.print("%s\n", line.c_str());
