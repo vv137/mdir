@@ -634,16 +634,21 @@ multi-domain NCCL dynamics, `"AUTO"` measures candidate distances on the allocat
 layout with displacement-triggered rebuilds. Each candidate uses at least
 204 steps from the same starting state. The halves end on coupling and
 energy-report boundaries. The memory preflight skips a candidate if
-any rank's estimated requirement exceeds its budget. The production
-energy interval is capped at one half. An explicit request searches
-when the run is at least as long as one trial. An omitted distance
+any rank's estimated requirement exceeds its budget. Each trial uses the
+production energy interval capped at one half of the trial. An explicit
+request searches when the run is at least as long as one trial. An omitted distance
 searches when the run is at least twenty times as long. The measured cost
 is the slowest rank's mean step time in the second half, including
 rebuilds. The log and manifest record the
 trial measurements, the per-rank buffer capacities, the winner, and the margin against available timing
 variation. A numeric reach from `mdir pin` can be paired with its
-`[distribute] buffer_bytes` rank tables to retain the measured device
-arenas across list epochs. The force cutoff stays fixed. List distance can change traversal
+`[distribute] buffer_bytes`, an array of device arena capacities in bytes,
+with one table per NCCL rank in rank order. The arenas are retained
+across list epochs and grow on overflow. The optional
+`[distribute] buffer_qualified_steps` is a positive integer permitted
+only with `buffer_bytes`. It records the production step count used to
+size an AUTO pin. A run with more steps issues a warning and continues.
+The force cutoff stays fixed. List distance can change traversal
 order and rounding. The search precedes automatic selection of pair
 overlap. `mdir pin MANIFEST` prints the chosen distance as a numeric
 `[energy] pairlist_distance`.

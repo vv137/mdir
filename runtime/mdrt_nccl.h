@@ -8,8 +8,9 @@
 void mdrtNCCLStart(MPI_Comm world);
 void mdrtNCCLFinish(void);
 uint64_t mdrtNCCLTrialMemoryAvailable(void);
-void mdrtNCCLBeginDistributedBuffers(const uint64_t *pin);
+void mdrtNCCLBeginDistributedBuffers(const uint64_t *pin, int trial);
 void mdrtNCCLReadDistributedBuffers(uint64_t *out);
+void mdrtNCCLReadBufferDemand(uint64_t *out);
 void mdrtNCCLRowsReady(void);
 int mdrtNCCLActive(void);
 struct NCCLPlan;

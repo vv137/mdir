@@ -1,13 +1,16 @@
 # REQUIRES: cuda, nccl, nccl-multigpu
 # RUN: rm -rf %t && mkdir -p %t
 # RUN: cp %S/Inputs/towers-one-step.toml %S/../../examples/argon/argon.pdb %t/
-# RUN: sed -e 's/"TOWERS"/"MATRIX"/' -e 's/"MIXED"/"DOUBLE"/' -e 's/pairlist_distance *=.*/pairlist_distance = "AUTO"/' -e '/^\[output\]/a manifest = "run.jsonl"' %t/towers-one-step.toml > %t/run.toml
+# RUN: sed -e 's/"TOWERS"/"MATRIX"/' -e 's/"MIXED"/"DOUBLE"/' -e 's/pairlist_distance *=.*/pairlist_distance = "AUTO"/' -e 's/^steps *=.*/steps = 2/' -e '/^\[output\]/a manifest = "run.jsonl"' %t/towers-one-step.toml > %t/run.toml
 # RUN: printf '\n[distribute]\ntransport = "nccl"\ndomains = 2\n' >> %t/run.toml
 # RUN: cd %t && env MDIR_SKIN_SEARCH=always MDIR_DIST_PIN_CACHE_DIR=pins %mpiexec -n 2 mdir run run.toml > cold.log
 # RUN: FileCheck %s --check-prefix=COLD < %t/cold.log
 # RUN: cd %t && env MDIR_SKIN_SEARCH=always MDIR_DIST_PIN_CACHE_DIR=pins %mpiexec -n 2 mdir run run.toml > warm.log
 # RUN: FileCheck %s --check-prefix=WARM < %t/warm.log
 # RUN: FileCheck %s --check-prefix=MANIFEST < %t/run.jsonl
+# RUN: cd %t && %python -c 'from pathlib import Path; import json; path, = Path("pins").glob("*.json"); pin=json.loads(path.read_text()); assert pin["qualified_steps"] == 2; pin["qualified_steps"] = 1; path.write_text(json.dumps(pin))'
+# RUN: cd %t && env MDIR_SKIN_SEARCH=always MDIR_DIST_PIN_CACHE_DIR=pins %mpiexec -n 2 mdir run run.toml > short-cache.log
+# RUN: FileCheck %s --check-prefix=COLD < %t/short-cache.log
 # RUN: printf '\n# exact deck content changed\n' >> %t/run.toml
 # RUN: cd %t && env MDIR_SKIN_SEARCH=always MDIR_DIST_PIN_CACHE_DIR=pins %mpiexec -n 2 mdir run run.toml > changed.log
 # RUN: FileCheck %s --check-prefix=COLD < %t/changed.log
@@ -23,14 +26,14 @@
 # reports the reservation after the runs, including any overflow.
 # RUN: cd %t && mdir pin run.jsonl > execution-pin.toml
 # RUN: FileCheck %s --check-prefix=PIN < %t/execution-pin.toml
-# RUN: cd %t && %python -c 'from pathlib import Path; import re; pin=Path("execution-pin.toml").read_text(); deck=Path("run.toml").read_text(); reach=re.search(r"^pairlist_distance = .*",pin,re.M)[0]; Path("replay.toml").write_text(re.sub(r"^pairlist_distance *=.*",reach,deck,flags=re.M)+pin[pin.index("buffer_bytes = "):])'
+# RUN: cd %t && %python -c 'from pathlib import Path; import re; pin=Path("execution-pin.toml").read_text(); deck=Path("run.toml").read_text(); reach=re.search(r"^pairlist_distance = .*",pin,re.M)[0]; Path("replay.toml").write_text(re.sub(r"^pairlist_distance *=.*",reach,deck,flags=re.M).replace("run.jsonl","replay.jsonl")+pin[pin.index("buffer_bytes = "):])'
 # RUN: cd %t && %mpiexec -n 2 mdir run replay.toml > replay.log 2>&1
 # RUN: FileCheck %s --check-prefix=REPLAY < %t/replay.log
 # RUN: cd %t && %python -c 'import json,re; events=[json.loads(x) for x in open("run.jsonl")]; pin=events[0]["resolved_choices"]["distributed_buffers"]["bytes_by_rank"]; peak=json.loads(re.search(r"distributed buffer bytes by rank: (.*)",open("replay.log").read())[1]); assert pin == peak, (pin,peak)'
-# RUN: cd %t && sed -E 's/matrix_entries = [0-9]+/matrix_entries = 1/g' replay.toml > overflow.toml
+# RUN: cd %t && sed -E -e 's/matrix_entries = [0-9]+/matrix_entries = 1/g' -e 's/^steps *=.*/steps = 3/' replay.toml > overflow.toml
 # RUN: cd %t && %mpiexec -n 2 mdir run overflow.toml > overflow.log 2>&1
 # RUN: FileCheck %s --check-prefix=OVERFLOW < %t/overflow.log
-# RUN: cd %t && %python -c 'import json,re; peaks=[[rank["matrix_entries"] for rank in json.loads(re.search(r"distributed buffer bytes by rank: (.*)",open(path).read())[1])] for path in ("replay.log", "overflow.log")]; assert peaks[0] == peaks[1], peaks'
+# RUN: cd %t && %python -c 'import json,re; grown=json.loads(re.search(r"distributed buffer bytes by rank: (.*)",open("overflow.log").read())[1]); assert all(rank["matrix_entries"] > 1 for rank in grown), grown'
 
 # PIN: [energy]
 # PIN: pairlist_distance =
@@ -38,9 +41,11 @@
 # PIN: buffer_bytes = [
 # PIN-NEXT: {{.*}}matrix_entries =
 # PIN-NEXT: {{.*}}matrix_entries =
+# PIN: buffer_qualified_steps = 2
 # REPLAY-NOT: distributed buffer pin overflow
 # REPLAY: distributed buffer peak rank 0:
 # REPLAY-NEXT: MDIR: distributed buffer peak rank 1:
 # REPLAY-NOT: distributed buffer pin overflow
-# OVERFLOW: distributed buffer pin overflow for matrix_entries
+# OVERFLOW-DAG: steps (3) exceeds buffer_qualified_steps (2)
+# OVERFLOW-DAG: distributed buffer pin overflow for matrix_entries
 # OVERFLOW: distributed buffer peak rank 0:

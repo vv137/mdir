@@ -51,6 +51,10 @@ void mdrtMPIGatherTimes(const double *send, double *recv, int count) {
   mdrtMPIAllGatherDoubles(send, recv, count);
 }
 
+void mdrtMPIGatherWords(const int64_t *send, int64_t *recv, int count) {
+  MPI_Gather(send, count, MPI_INT64_T, recv, count, MPI_INT64_T, 0, comm);
+}
+
 int mdrtMPIMax(int value) {
   if (size == 1) return value;
   int result;
@@ -108,15 +112,21 @@ uint64_t mdrtMPITrialMemoryAvailable(void) {
   return 0;
 }
 
-void mdrtMPIBeginDistributedBuffers(const uint64_t *pin) {
+void mdrtMPIBeginDistributedBuffers(const uint64_t *pin, int trial) {
 #ifdef MDIR_ENABLE_NCCL
-  if (useNCCL) mdrtNCCLBeginDistributedBuffers(pin);
+  if (useNCCL) mdrtNCCLBeginDistributedBuffers(pin, trial);
 #endif
 }
 
 void mdrtMPIReadDistributedBuffers(uint64_t *out) {
 #ifdef MDIR_ENABLE_NCCL
   if (useNCCL) mdrtNCCLReadDistributedBuffers(out);
+#endif
+}
+
+void mdrtMPIReadBufferDemand(uint64_t *out) {
+#ifdef MDIR_ENABLE_NCCL
+  if (useNCCL) mdrtNCCLReadBufferDemand(out);
 #endif
 }
 

@@ -1739,12 +1739,26 @@ MATRIX and tuple storage. Rank zero prints and flushes every rank's
 preflight result before trial execution. All ranks skip the distance
 if any rank's estimate exceeds its available device memory. The search
 reports the limiting rank and fails if every eligible distance is skipped.
-The completed trials report per-rank device buffer peaks. When a trial
-has measurements, admission uses their total against the available bytes
-recorded before the trial. The selected capacities accompany the selected
-distance in the manifest's `resolved_choices.distributed_buffers` and in
-`mdir pin` output. Copy `buffer_bytes` into the existing `[distribute]`
-table and apply the numeric distance from the same pin. The array is in
+The completed trials report per-rank device buffer peaks and sample
+demand at rebuilds and at the trial end. In timing order, AUTO uses
+only nonzero demand samples from the second half of the sample sequence
+for each rank and role. Zero demand indicates an inactive interval for
+the role. The first half is excluded because startup and warmup demand
+can differ from demand in the stationary production interval. The
+overall observed peak $P$ keeps the startup peak as a floor. AUTO
+computes the nonnegative least-squares slope $g$ and the residual
+extrema $r_{\max}$ and $r_{\min}$ over the same retained samples. For
+$N$ production steps, it rounds $\max(P, gN + r_{\max} + (r_{\max} - r_{\min}))$
+up to the role's allocation granule. With fewer than two retained
+samples, it rounds up $P$. Admission compares the pin's total on each
+rank with the available bytes recorded before the trial. The log prints
+the observed peak, slope, residual spread, pinned bytes, and retained
+sample count $n$ by rank and role. The manifest's `resolved_choices.distributed_buffers`
+records the selected capacities and `qualified_steps`. Copy
+`buffer_bytes` and `buffer_qualified_steps` from `mdir pin` into the
+existing `[distribute]` table and apply the numeric distance from the
+same pin. Longer replays warn and keep running. An AUTO cache entry
+must cover at least the requested step count. The array is in
 MPI rank order and contains one table per rank. It records MATRIX entries
 and row metadata, image slots, halo plans and exchange, tuple incidence,
 plans and imports, and scratch. The PME field is zero for the fixed-cell
@@ -1753,8 +1767,16 @@ size and remains allocated across list rebuilds. If a request exceeds
 the arena's capacity or its available contiguous range, the runtime
 reports the overflow and retains the added storage. When MATRIX entries
 outgrow their arena, the runtime releases wholly idle MATRIX entry
-arenas before allocating the larger block. The transport measurement
-includes gaps left by replay's arena placement.
+arenas before allocating the larger block.
+
+Each trial measures the highest occupied end offset in each retained
+CUDA role, using replay's first-fit placement, 256-byte alignment, and
+release points. Both the interval demand and overall peak include gaps
+left by earlier allocations. Calibration and replay start with empty
+NCCL exchange and kernel scratch buffers. When AUTO selects a trial,
+`resolved_choices.distributed_buffers.samples` records its demand in
+MPI rank order, keyed by role, as arrays of `[step, bytes]` pairs.
+
 Distributed host transfers use reusable page-locked staging. Halo
 fallback transfers use the transport stream. Energy, coupling, and
 observer transfers wait on the stream that produced the data when the

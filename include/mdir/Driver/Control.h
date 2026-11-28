@@ -247,6 +247,7 @@ struct Control {
     std::string pairOverlap = "auto";
     std::string transport = "local";
     std::vector<DistributedBufferSizes> bufferBytes;
+    int64_t bufferQualifiedSteps = 0;
     int64_t count() const {
       return domains ? domains : grid[0] * grid[1] * grid[2];
     }

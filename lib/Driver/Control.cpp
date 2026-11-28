@@ -3312,7 +3312,8 @@ Error Reader::read(const toml::table &root) {
     return error;
   if (table) {
     if (Error error = checkKeywords(*table, "distribute",
-                                    {"domains", "transport", "traversal", "placement", "pair_overlap", "buffer_bytes"}))
+                                    {"domains", "transport", "traversal", "placement",
+                                     "pair_overlap", "buffer_bytes", "buffer_qualified_steps"}))
       return error;
     auto &dist = control.distribution.emplace();
     dist.gridGiven = table->contains("domains");
@@ -3375,6 +3376,14 @@ Error Reader::read(const toml::table &root) {
         return fail(*table, "node placement requires NCCL transport");
       if (control.target != Target::CPU)
         return fail(*table, "distributed execution requires a CPU target");
+    }
+    if (const auto *node = table->get("buffer_qualified_steps")) {
+      if (!table->contains("buffer_bytes"))
+        return fail(*node, "buffer_qualified_steps requires buffer_bytes");
+      const auto *steps = node->as_integer();
+      if (!steps || steps->get() <= 0)
+        return fail(*node, "buffer_qualified_steps requires a positive integer");
+      dist.bufferQualifiedSteps = steps->get();
     }
     if (const auto *node = table->get("buffer_bytes")) {
       if (dist.transport != "nccl" || control.pairlistDistanceAuto)

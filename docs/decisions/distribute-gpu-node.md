@@ -1001,12 +1001,44 @@ build also completed the mixed 13 Å deck with allocation tracing.
 
 ### Distributed AUTO buffer pins
 
-Record the measured device-buffer peaks for each admitted reach and each
-rank. Export the winning rank tables with the numeric reach through
-`mdir pin` and the automatic choices in the manifest. Preallocate the
-named arenas when replaying these choices. Retired list storage returns
-to its retained arena and growth beyond the pin is logged. Runs without
-a buffer pin keep demand allocation.
+For each retained CUDA role and rank, measure the highest occupied end
+offset using replay's first-fit placement, 256-byte alignment and release
+points. Include gaps in the trial peak $P$ and the interval demand $D_k$.
+Calibration and replay start with empty NCCL exchange and kernel scratch
+buffers. Sample at each rebuild and at trial end, with $t_k$ the elapsed
+step. At the sample cap, merge adjacent intervals using their maximum
+demand and later step. Record the selected trial's rank and role series
+as `[step, bytes]` pairs in `resolved_choices.distributed_buffers.samples`.
+
+In timing order, project each candidate using only nonzero demand
+samples from the second half of the sample sequence for that rank and
+role. Zero demand indicates an inactive interval for the role. The
+first half is excluded because startup and warmup demand can differ
+from demand in the stationary production interval. The floor $P$ keeps
+the startup peak. Let $g = \max(0, b)$, where $b$ is the least-squares
+slope of $D_k$ against $t_k$ in bytes per step. Over the same samples,
+compute $r_k = D_k - g t_k$, $r_{\max} = \max_k r_k$, and
+$r_{\min} = \min_k r_k$. At the production step count $N$, the upper
+residual gives $gN + r_{\max}$, with an additional residual range to
+allow for demand variation. The pin before rounding is
+$\max(P, gN + r_{\max} + (r_{\max} - r_{\min}))$. Round up to
+the allocation granule for that role, using the integer entry size
+for MATRIX entries and row metadata, 256 bytes for transport roles,
+and bytes elsewhere. With fewer than two retained samples, $g$ and
+the spread are zero and the pin is $P$ rounded up. The rank log reports
+the retained sample count as $n$ for each role. Admit the fastest
+candidate whose projected pins fit the recorded available memory on
+every rank.
+
+The bound is conditional on the same fixed cell, starting state, rank
+layout and settings, and on stationary or linearly drifting demand with
+future residuals within the padded range. Floating-point atomic force
+scatter can produce different forces between runs, so replay demand can
+exceed the bound. The manifest and cache record the pinned bytes and
+`qualified_steps = N`. An entry qualified for a shorter run is a cache
+miss. `mdir pin` exports the rank tables, numeric reach, and
+`buffer_qualified_steps`. The runtime reserves the named arenas on
+replay, returns retired list storage to them, and logs any growth.
 
 Distributed halo fallback, observer, energy, and coupling transfers use
 page-locked DMA staging. Enqueue copies on the stream that orders their

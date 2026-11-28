@@ -904,6 +904,10 @@ void mgpuEventRecord(CUevent event, CUstream stream) {
    buffer indexed by the places of the groups takes the room of the places,
    not the number that a build occupied (D312).
 
+   Retained distributed arenas take the first aligned range in their role
+   and coalesce on release. The trial applies the same placement to
+   virtual offsets while the normal allocator supplies memory.
+
    Only a whole arena goes back to the driver: an idle piece of an arena
    that holds a block in use stays in the pool until the arena is idle as a
    whole. A buffer of the runtime that a growth replaces goes back to the
@@ -961,6 +965,9 @@ struct Block {
   bool dedicated;
   bool retained;
   int buffer;
+  /* The current request's role, which can differ from the arena's role. */
+  int demandRole;
+  uint64_t demandOffset;
   /* The bytes of the piece that it occupies from `pointer`: at least
      `size`, and a multiple of POOL_ALIGNMENT unless the piece ends its
      arena. */
@@ -985,7 +992,17 @@ static int numFree = 0, roomFree = 0;
 static int64_t numDriverBlocks = 0;
 static uint64_t reservedBytes = 0;
 static uint64_t bufferBytes[MdirDistributedBuffers], bufferPeak[MdirDistributedBuffers];
-static bool measuringBuffers, pinnedBuffers;
+static uint64_t demandPeak[MdirDistributedBuffers], intervalDemand[MdirDistributedBuffers];
+static struct Block *demandFree;
+static int numDemandFree, roomDemandFree;
+static bool measuringBuffers, pinnedBuffers, trialBuffers;
+
+static void noteBufferDemand(int role, uint64_t bytes) {
+  if (bytes > intervalDemand[role])
+    intervalDemand[role] = bytes;
+  if (bytes > demandPeak[role])
+    demandPeak[role] = bytes;
+}
 
 static void accountArena(struct Block block) {
   ++numDriverBlocks;
@@ -1252,6 +1269,55 @@ static uint64_t releaseIdleMatrixEntries(void) {
   return released;
 }
 
+/* First fit within a role arena. Once a pin overflows, search the
+   retained arenas in address order. An older pin can end mid-alignment. */
+static int findRolePiece(const struct Block *pieces, int count, int role,
+                         uint64_t size) {
+  int first = -1;
+  for (int i = 0; i != count; ++i) {
+    const struct Block *piece = &pieces[i];
+    if (!piece->retained || piece->buffer != role || piece->extent < size)
+      continue;
+    if (first < 0 || piece->base < pieces[first].base ||
+        (piece->base == pieces[first].base && piece->pointer < pieces[first].pointer))
+      first = i;
+  }
+  return first;
+}
+
+static uint64_t roleExtent(uint64_t size, uint64_t capacity) {
+  uint64_t padding = (-size) & (POOL_ALIGNMENT - 1);
+  return padding <= capacity - size ? size + padding : capacity;
+}
+
+static struct Block takeRolePiece(struct Block *pieces, int *count, int first,
+                                  uint64_t size) {
+  struct Block piece = pieces[first];
+  uint64_t used = roleExtent(size, piece.extent);
+  if (used == piece.extent) {
+    pieces[first] = pieces[--*count];
+  } else {
+    pieces[first].pointer += used;
+    pieces[first].extent -= used;
+    pieces[first].size = pieces[first].extent;
+    pieces[first].asked = 0;
+  }
+  piece.extent = used;
+  return piece;
+}
+
+static void placeBufferDemand(struct Block *block) {
+  int role = block->demandRole;
+  int first = findRolePiece(demandFree, numDemandFree, role, block->size);
+  if (first < 0) {
+    fprintf(stderr, "mdrt: distributed device arena size overflow\n");
+    abort();
+  }
+  struct Block piece = takeRolePiece(demandFree, &numDemandFree, first, block->size);
+  block->demandOffset = piece.pointer;
+  noteBufferDemand(role, piece.pointer + piece.extent);
+}
+
 /* Stops the run if a block of the pool is allocated or freed on a stream
    other than the runtime's first one: while the second stream of
    mdrtSideBegin is current, or with a stream named that is not the first.
@@ -1296,7 +1362,8 @@ static void *allocateBlock(uint64_t size, CUstream stream, bool isHostShared,
                         .owner = currentActivation,
                         .tag = allocationTag,
                         .dedicated = dedicated,
-                        .buffer = buffer};
+                        .buffer = buffer,
+                        .demandRole = buffer};
   /* First an idle piece that last held a block of exactly this size and
      has not been merged or cut since, the last such in the list: a request
      that recurs at every step takes the piece it freed, as the pool took
@@ -1304,19 +1371,16 @@ static void *allocateBlock(uint64_t size, CUstream stream, bool isHostShared,
      holds the request (among pieces of one extent, the last in the list);
      if none does, the idle pieces are merged with their idle neighbors and
      the best fit is sought again. */
-  int best = -1;
-  for (int i = numFree; (!dedicated || pinnedBuffers) && i-- != 0;)
-    if (freeBlocks[i].asked == size &&
-        (!pinnedBuffers || (freeBlocks[i].retained && freeBlocks[i].buffer == buffer))) {
+  int best = pinnedBuffers ? findRolePiece(freeBlocks, numFree, buffer, size) : -1;
+  for (int i = numFree; !pinnedBuffers && !dedicated && i-- != 0;)
+    if (freeBlocks[i].asked == size) {
       best = i;
       break;
     }
-  for (int pass = 0; (!dedicated || pinnedBuffers) && best < 0 && pass != 2 && numFree; ++pass) {
+  for (int pass = 0; !pinnedBuffers && !dedicated && best < 0 && pass != 2 && numFree; ++pass) {
     if (pass)
       mergeIdle();
     for (int i = numFree; i-- != 0;) {
-      if (pinnedBuffers && (!freeBlocks[i].retained || freeBlocks[i].buffer != buffer))
-        continue;
       uint64_t extent = freeBlocks[i].extent;
       if (extent < size || (best >= 0 && extent >= freeBlocks[best].extent))
         continue;
@@ -1328,21 +1392,28 @@ static void *allocateBlock(uint64_t size, CUstream stream, bool isHostShared,
   ++numAllocations;
   if (best >= 0) {
     struct Block piece = freeBlocks[best];
-    freeBlocks[best] = freeBlocks[--numFree];
-    poolBytes -= piece.extent;
-    uint64_t used =
-        (size + POOL_ALIGNMENT - 1) & ~(uint64_t)(POOL_ALIGNMENT - 1);
-    if (piece.asked != size && piece.extent >= used + POOL_ALIGNMENT) {
-      /* The rest stays idle; the list has the room of the piece taken. */
-      struct Block rest = piece;
-      rest.pointer += used;
-      rest.extent -= used;
-      rest.size = rest.extent;
-      rest.asked = 0;
-      freeBlocks[numFree++] = rest;
-      poolBytes += rest.extent;
-      piece.extent = used;
-      ++numSplits;
+    if (pinnedBuffers) {
+      uint64_t room = piece.extent;
+      piece = takeRolePiece(freeBlocks, &numFree, best, size);
+      poolBytes -= piece.extent;
+      numSplits += piece.extent < room;
+    } else {
+      freeBlocks[best] = freeBlocks[--numFree];
+      poolBytes -= piece.extent;
+      uint64_t used =
+          (size + POOL_ALIGNMENT - 1) & ~(uint64_t)(POOL_ALIGNMENT - 1);
+      if (piece.asked != size && piece.extent >= used + POOL_ALIGNMENT) {
+        /* The rest stays idle; the list has the room of the piece taken. */
+        struct Block rest = piece;
+        rest.pointer += used;
+        rest.extent -= used;
+        rest.size = rest.extent;
+        rest.asked = 0;
+        freeBlocks[numFree++] = rest;
+        poolBytes += rest.extent;
+        piece.extent = used;
+        ++numSplits;
+      }
     }
     block.pointer = piece.pointer;
     block.extent = piece.extent;
@@ -1370,6 +1441,8 @@ static void *allocateBlock(uint64_t size, CUstream stream, bool isHostShared,
   }
   pointer = block.pointer;
   liveBytes += size;
+  if (trialBuffers)
+    placeBufferDemand(&block);
   recordLiveBlock(block);
   noteBytes();
   end(ALLOCATE, start);
@@ -1419,32 +1492,37 @@ static void releaseArena(struct Block arena, int gone, int waited) {
   ++numToDriver;
 }
 
-/* Adds an idle piece to the list. With `merge`, it is merged first with
-   the idle pieces next to it in its arena. An arena that is idle as a whole
-   goes back to the driver if the budget has no room for it. */
+/* Coalesce adjacent pieces within one arena. Virtual arenas share a
+   base of zero and are distinguished by their roles. */
+static uint64_t mergeIdleNeighbors(struct Block *pieces, int *count,
+                                   struct Block *block) {
+  uint64_t merged = 0;
+  for (int i = *count; i-- != 0;) {
+    struct Block other = pieces[i];
+    if (other.base != block->base || other.buffer != block->buffer)
+      continue;
+    if (other.pointer + other.extent == block->pointer)
+      block->pointer = other.pointer;
+    else if (block->pointer + block->extent != other.pointer)
+      continue;
+    if (other.extent > block->extent)
+      block->tag = other.tag;
+    block->extent += other.extent;
+    block->size = block->extent;
+    block->asked = 0;
+    merged += other.extent;
+    pieces[i] = pieces[--*count];
+  }
+  return merged;
+}
+
+/* Adds an idle piece to the list. An arena that is idle as a whole goes
+   back to the driver if the budget has no room for it. */
 static void addIdle(struct Block block, int gone, int replaced, int merge) {
   block.owner = NULL;
   block.size = block.extent;
-  /* The idle neighbors in the arena: one ends where the block begins, one
-     begins where it ends. Merged pieces are never next to each other, so
-     one pass over the list finds both of a piece being merged. The merged
-     piece keeps the tag of its larger part. */
-  for (int i = numFree; merge && i-- != 0;) {
-    struct Block other = freeBlocks[i];
-    if (other.base != block.base)
-      continue;
-    if (other.pointer + other.extent == block.pointer)
-      block.pointer = other.pointer;
-    else if (block.pointer + block.extent != other.pointer)
-      continue;
-    if (other.extent > block.extent)
-      block.tag = other.tag;
-    block.extent += other.extent;
-    block.size = block.extent;
-    block.asked = 0;
-    poolBytes -= other.extent;
-    freeBlocks[i] = freeBlocks[--numFree];
-  }
+  if (merge)
+    poolBytes -= mergeIdleNeighbors(freeBlocks, &numFree, &block);
   int whole = block.pointer == block.base && block.extent == block.baseSize;
   if (!block.retained && whole && poolBytes + block.extent > getPoolBudget()) {
     /* Past the budget, an idle arena goes back to the driver. */
@@ -1452,7 +1530,7 @@ static void addIdle(struct Block block, int gone, int replaced, int merge) {
     return;
   }
   if (!reserveBlock(&freeBlocks, numFree, &roomFree)) {
-    if (whole) {
+    if (whole && !block.retained) {
       releaseArena(block, gone, replaced);
       return;
     }
@@ -1464,13 +1542,24 @@ static void addIdle(struct Block block, int gone, int replaced, int merge) {
   poolBytes += block.extent;
 }
 
-/* A freed block keeps its piece as it is, unmerged, so that the next
+/* In the general pool a freed block keeps its piece unmerged, so the next
    request of its size takes it again: coalescing is deferred until a
    request finds no idle piece that holds it, a trim, the close of an
    activation, or a free that takes the idle pieces past the budget
    (mergeIdle), where an arena that the merge finds idle as a whole goes
    back to the driver. */
 static void poolBlock(struct Block block, int gone, int replaced) {
+  if (trialBuffers && block.demandRole >= 0) {
+    struct Block piece = {.pointer = block.demandOffset,
+                          .extent = roleExtent(block.size, UINT64_MAX),
+                          .buffer = block.demandRole, .retained = true};
+    mergeIdleNeighbors(demandFree, &numDemandFree, &piece);
+    if (!reserveBlock(&demandFree, numDemandFree, &roomDemandFree)) {
+      fprintf(stderr, "mdrt: out of memory recording distributed device arena\n");
+      abort();
+    }
+    demandFree[numDemandFree++] = piece;
+  }
   if (block.dedicated && !block.retained) {
     releaseArena(block, gone, replaced);
     return;
@@ -1481,7 +1570,7 @@ static void poolBlock(struct Block block, int gone, int replaced) {
     return;
   }
   block.asked = block.size;
-  addIdle(block, gone, replaced, 0);
+  addIdle(block, gone, replaced, block.retained);
   if (!gone && !pinnedBuffers && poolBytes > getPoolBudget())
     mergeIdle();
 }
@@ -1950,6 +2039,8 @@ static int getFFTPlan(int64_t k1, int64_t k2, int64_t k3, int forward,
   entry->bytes = workspace;
   entry->lastUse = ++fftUses;
   fftPlanBytes += workspace;
+  if (trialBuffers)
+    noteBufferDemand(MdirPME, fftPlanBytes);
   *plan = made;
   return 1;
 }
@@ -2022,7 +2113,7 @@ uint64_t mdrtDeviceTrim(void) {
 /* Scope the measurement to one trial (or one production invocation).
    Existing arenas can survive a JIT run, so include them in the starting
    reservation and count each base only once. */
-void mdrtDeviceBeginDistributedBuffers(const uint64_t *pin) {
+void mdrtDeviceBeginDistributedBuffers(const uint64_t *pin, int trial) {
   if (pin) trimIdle();
   memset(bufferBytes, 0, sizeof(bufferBytes));
   for (int list = 0; list < 2; ++list) {
@@ -2035,8 +2126,26 @@ void mdrtDeviceBeginDistributedBuffers(const uint64_t *pin) {
   memcpy(bufferPeak, bufferBytes, sizeof(bufferPeak));
   measuringBuffers = true;
   pinnedBuffers = pin != NULL;
-  if (!pin)
-    return;
+  trialBuffers = trial && !pin;
+  if (trialBuffers) {
+    memset(demandPeak, 0, sizeof(demandPeak));
+    memset(intervalDemand, 0, sizeof(intervalDemand));
+    numDemandFree = 0;
+    for (int role = MdirMatrixEntries; role <= MdirDeviceScratch; ++role) {
+      if (!reserveBlock(&demandFree, numDemandFree, &roomDemandFree)) {
+        fprintf(stderr, "mdrt: out of memory recording distributed device arena\n");
+        abort();
+      }
+      demandFree[numDemandFree++] = (struct Block){
+          .retained = true, .buffer = role,
+          .extent = UINT64_MAX & ~(uint64_t)(POOL_ALIGNMENT - 1)};
+    }
+    for (int i = 0; i < numLive; ++i)
+      if (liveBlocks[i].demandRole >= 0)
+        placeBufferDemand(&liveBlocks[i]);
+    noteBufferDemand(MdirPME, fftPlanBytes);
+  }
+  if (!pin) return;
   enter();
   for (int slot = MdirMatrixEntries; slot <= MdirDeviceScratch; ++slot) {
     if (!pin[slot])
@@ -2053,8 +2162,24 @@ void mdrtDeviceBeginDistributedBuffers(const uint64_t *pin) {
 
 void mdrtDeviceReadDistributedBuffers(uint64_t *out) {
   for (int slot = MdirMatrixEntries; slot <= MdirDeviceScratch; ++slot)
-    out[slot] += bufferPeak[slot];
-  out[MdirPME] = fftPlanBytes;
+    out[slot] += trialBuffers ? demandPeak[slot] : bufferPeak[slot];
+  out[MdirPME] = trialBuffers ? demandPeak[MdirPME] : fftPlanBytes;
+}
+
+/* Add the interval's high-water end and seed the next from live slices. */
+void mdrtDeviceReadBufferDemand(uint64_t *out) {
+  if (!trialBuffers) return;
+  for (int role = MdirMatrixEntries; role <= MdirDeviceScratch; ++role)
+    out[role] += intervalDemand[role];
+  out[MdirPME] += intervalDemand[MdirPME];
+  memset(intervalDemand, 0, sizeof(intervalDemand));
+  for (int i = 0; i < numLive; ++i) {
+    const struct Block *block = &liveBlocks[i];
+    if (block->demandRole >= 0)
+      noteBufferDemand(block->demandRole,
+                       block->demandOffset + roleExtent(block->size, UINT64_MAX));
+  }
+  noteBufferDemand(MdirPME, fftPlanBytes);
 }
 
 /* The accounts of the memory of the device (#622), for tests: the blocks
@@ -3132,6 +3257,7 @@ void *mdrtDeviceAllocateRecorded(uint64_t size) {
   recordLiveBlock((struct Block){.pointer = pointer,
                                  .size = size,
                                  .tag = "a plugin's outputs",
+                                 .demandRole = -1,
                                  .extent = size,
                                  .base = pointer,
                                  .baseSize = size});

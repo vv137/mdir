@@ -66,6 +66,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <numeric>
 #include <optional>
 #include <unistd.h>
@@ -484,6 +485,7 @@ struct DistributedTrial {
   std::optional<std::array<double, 3>> memoryRefusal;
   DistributedBufferSizes bufferBytes{};
   uint64_t memoryAvailable = 0;
+  DistributedBufferDemand bufferDemand;
 };
 
 #ifdef MDIR_ENABLE_MPI
@@ -601,7 +603,7 @@ static std::string distributedPinPath(InputPaths inputs, StringRef executable,
   }
   std::string fields;
   llvm::raw_string_ostream key(fields);
-  key << "distributed-reach-v1\n";
+  key << "distributed-reach-v2\n";
   for (const auto &item : *hashes) {
     const auto &record = *item.getAsObject();
     key << *record.getString("role") << '=' << *record.getString("sha256") << '\n';
@@ -633,7 +635,8 @@ static std::string distributedPinPath(InputPaths inputs, StringRef executable,
 }
 
 static double readDistributedPin(StringRef path, double cutoff, double boxLimit,
-                                 DistributedBufferPin &pin) {
+                                 int64_t steps, DistributedBufferPin &pin,
+                                 int64_t &qualifiedSteps) {
   auto file = llvm::MemoryBuffer::getFile(path);
   if (!file) return 0;
   auto parsed = llvm::json::parse((*file)->getBuffer());
@@ -645,8 +648,10 @@ static double readDistributedPin(StringRef path, double cutoff, double boxLimit,
   if (!record || record->getString("key") != llvm::sys::path::stem(path))
     return 0;
   double reach = record->getNumber("pairlist_distance_angstrom").value_or(0);
+  auto qualified = record->getInteger("qualified_steps");
   auto *sizes = record->getArray("buffer_bytes");
-  if (!(reach > cutoff && reach < boxLimit) || !sizes || sizes->size() != pin.size())
+  if (!(reach > cutoff && reach < boxLimit) || !qualified || *qualified < steps ||
+      !sizes || sizes->size() != pin.size())
     return 0;
   for (size_t rank = 0; rank < pin.size(); ++rank) {
     auto *row = (*sizes)[rank].getAsObject();
@@ -661,7 +666,78 @@ static double readDistributedPin(StringRef path, double cutoff, double boxLimit,
     }
     if (pin[rank][MdirPME]) return 0;
   }
+  qualifiedSteps = *qualified;
   return reach;
+}
+
+// Match the units of allocateMatrix/mdrtMatrixGrow and the MATRIX row
+// metadata, and the alignment of transportAllocate's arena slices.
+static uint64_t distributedBufferGranule(int role) {
+  if (role == MdirMatrixEntries || role == MdirMatrixRows)
+    return sizeof(int32_t);
+  if (role >= MdirHaloPlans && role <= MdirTransportScratch)
+    return 256;
+  return 1;
+}
+
+struct DistributedBufferProjection {
+  uint64_t peak, pin;
+  double slope, spread;
+  size_t n;
+};
+
+static DistributedBufferProjection
+projectDistributedBuffer(int role, uint64_t peak,
+                         llvm::ArrayRef<std::pair<int64_t, uint64_t>> samples,
+                         int64_t steps) {
+  for (const auto &[step, bytes] : samples)
+    peak = std::max(peak, bytes);
+
+  // Keep startup demand in the peak floor and fit only the active tail.
+  auto tail = samples.drop_front(samples.size() / 2);
+  size_t n = 0;
+  long double meanStep = 0, meanBytes = 0;
+  for (const auto &[step, bytes] : tail) {
+    if (!bytes)
+      continue;
+    ++n;
+    meanStep += step;
+    meanBytes += bytes;
+  }
+  long double slope = 0, spread = 0, bytes = peak;
+  if (n) {
+    meanStep /= n;
+    meanBytes /= n;
+    long double covariance = 0, variance = 0;
+    for (const auto &[step, demand] : tail) {
+      if (!demand)
+        continue;
+      long double delta = step - meanStep;
+      covariance += delta * (demand - meanBytes);
+      variance += delta * delta;
+    }
+    if (variance > 0)
+      slope = std::max(0.0L, covariance / variance);
+    long double low = std::numeric_limits<long double>::infinity();
+    long double high = -low;
+    for (const auto &[step, demand] : tail) {
+      if (!demand)
+        continue;
+      long double residual = demand - slope * step;
+      low = std::min(low, residual);
+      high = std::max(high, residual);
+    }
+    spread = high - low;
+    bytes = std::max(bytes, slope * steps + high + spread);
+  }
+  uint64_t granule = distributedBufferGranule(role);
+  // Saturate projections too large for a pin record so admission can
+  // reject them before converting to serialized integer byte counts.
+  uint64_t limit = uint64_t(INT64_MAX) / granule;
+  long double blocks = std::ceil(bytes / granule);
+  uint64_t pin = (blocks >= static_cast<long double>(limit) ? limit
+                    : static_cast<uint64_t>(blocks)) * granule;
+  return {peak, pin, static_cast<double>(slope), static_cast<double>(spread), n};
 }
 
 static DistributedBufferPin gatherDistributedBuffers(const DistributedBufferSizes &local,
@@ -676,11 +752,47 @@ static DistributedBufferPin gatherDistributedBuffers(const DistributedBufferSize
   return pin;
 }
 
+static llvm::json::Array gatherDistributedBufferSamples(
+    const DistributedBufferDemand &demand, int ranks, bool writer) {
+  // Every role is sampled at the same steps within a rank. Ranks may
+  // sample different numbers of intervals.
+  int count = demand.front().size();
+  int maxCount = mdrtMPIMax(count);
+  constexpr int stride = 1 + MdirDistributedBuffers;
+  std::vector<int64_t> local(1 + maxCount * stride);
+  local[0] = count;
+  for (int i = 0; i < count; ++i) {
+    auto *row = local.data() + 1 + i * stride;
+    row[0] = demand.front()[i].first;
+    for (int role = 0; role < MdirDistributedBuffers; ++role)
+      row[1 + role] = demand[role][i].second;
+  }
+  std::vector<int64_t> gathered(writer ? ranks * local.size() : 0);
+  mdrtMPIGatherWords(local.data(), gathered.data(), local.size());
+  llvm::json::Array result;
+  if (!writer)
+    return result;
+  for (int rank = 0; rank < ranks; ++rank) {
+    const auto *data = gathered.data() + rank * local.size();
+    llvm::json::Object roles;
+    for (int role = 0; role < MdirDistributedBuffers; ++role) {
+      llvm::json::Array series;
+      for (int i = 0; i < data[0]; ++i) {
+        const auto *row = data + 1 + i * stride;
+        series.push_back(llvm::json::Array{row[0], row[1 + role]});
+      }
+      roles[mdirDistributedBufferName(role)] = std::move(series);
+    }
+    result.push_back(std::move(roles));
+  }
+  return result;
+}
+
 static uint64_t distributedBufferTotal(const DistributedBufferSizes &sizes) {
   return std::accumulate(sizes.begin(), sizes.end(), uint64_t(0));
 }
 
-static void writeDistributedPin(StringRef path, double reach,
+static void writeDistributedPin(StringRef path, double reach, int64_t qualifiedSteps,
                                 const DistributedBufferPin &pin) {
   if (llvm::sys::fs::create_directories(llvm::sys::path::parent_path(path)))
     return;
@@ -692,7 +804,7 @@ static void writeDistributedPin(StringRef path, double reach,
   llvm::raw_fd_ostream out(fd, true);
   out << llvm::json::Value(llvm::json::Object{
       {"key", llvm::sys::path::stem(path)}, {"pairlist_distance_angstrom", reach},
-      {"buffer_bytes", distributedBuffersJSON(pin)}})
+      {"buffer_bytes", distributedBuffersJSON(pin)}, {"qualified_steps", qualifiedSteps}})
       << '\n';
   out.close();
   bool failed = out.has_error();
@@ -840,6 +952,12 @@ static int runControlImpl(StringRef controlFile, Emit emit,
   // command line starts a run and continues it until it is complete.
   std::optional<Checkpoint> own;
   int64_t total = control->numSteps;
+  if (emit == Emit::Run && writer && !trial && !distributedTrial &&
+      control->distribution && control->distribution->bufferQualifiedSteps > 0 &&
+      total > control->distribution->bufferQualifiedSteps)
+    warn(llvm::formatv("steps ({0}) exceeds buffer_qualified_steps ({1}); "
+                       "distributed buffers can grow if the pin overflows",
+                       total, control->distribution->bufferQualifiedSteps).str());
   if (options.continues) {
     if (control->restartOutput.empty())
       return fail("--continue goes on from the checkpoint of the run, and "
@@ -1276,14 +1394,17 @@ static int runControlImpl(StringRef controlFile, Emit emit,
   // (#568, the equivalence check of the builder).
   if (options.segments)
     *control = compiler::getSegmentsControl(*control);
-  llvm::json::Array distributedSkinTrials;
+  llvm::json::Array distributedSkinTrials, distributedBufferSamples;
   llvm::json::Object distributedSkinSelection;
   double distributedSkinSeconds = 0;
   std::string distributedPin;
   bool reusedDistributedPin = false;
   DistributedBufferPin bufferPin;
-  if (control->distribution)
+  int64_t bufferQualifiedSteps = 0;
+  if (control->distribution) {
     bufferPin = control->distribution->bufferBytes;
+    bufferQualifiedSteps = control->distribution->bufferQualifiedSteps;
+  }
   double pairTimes[2] = {};
   bool requestedAutoOverlap = control->distribution && control->distribution->pairOverlap == "auto";
 #ifdef MDIR_ENABLE_MPI
@@ -1306,14 +1427,20 @@ static int runControlImpl(StringRef controlFile, Emit emit,
   if (!distributedTrial && !trial && emit == Emit::Run && control->distribution &&
       control->distribution->transport == "nccl" &&
       control->pairlistDistanceAuto && !control->minimize && !control->rebuildPeriod &&
-      skinSteps > 0 &&
+      skinSteps > 0 && control->numSteps > 0 &&
       !fromPositions && !options.segments && (skinPolicy == "auto" || skinPolicy == "always") &&
       (skinPolicy == "always" || (control->numSteps >= skinSteps &&
        (control->skinsRequested || control->numSteps >= 20*skinSteps)))) {
     auto searchBegan = std::chrono::steady_clock::now();
     double original = control->pairlistDistance;
-    struct Measurement { double cost; std::optional<double> variation; };
-    std::optional<Measurement> best, runnerUp;
+    struct Measurement {
+      double reach, cost;
+      std::optional<double> variation;
+      DistributedBufferSizes peaks;
+      uint64_t memoryAvailable;
+      DistributedBufferDemand demand;
+    };
+    std::vector<Measurement> measured;
     StringRef mode = requestedAutoOverlap ? StringRef("unsplit") : StringRef(control->distribution->pairOverlap);
     llvm::raw_string_ostream lines(skinLines);
     double reference = original - control->cutoffDistance;
@@ -1333,12 +1460,29 @@ static int runControlImpl(StringRef controlFile, Emit emit,
       auto executable = llvm::sys::fs::getMainExecutable(argv0, (void *)(intptr_t)&anchor);
       distributedPin = distributedPinPath(inputPaths, executable, *control, *system, ranks);
     }
+    auto recordMemoryRefusal = [&](double reach, const std::array<double, 3> &refusal,
+                                   StringRef kind, StringRef field) {
+      const auto [rank, needed, available] = refusal;
+      constexpr double MiB = 1024 * 1024;
+      lines << llvm::formatv("MDIR: distributed list {0:f3} Ang skipped: "
+                             "rank {1:f0} needs {2} {3:f1} MiB, "
+                             "{4:f1} MiB available\n",
+                             reach, rank, kind, needed / MiB, available / MiB);
+      skipped.emplace_back(llvm::json::Object{
+          {"pairlist_distance_angstrom", reach},
+          {"rank", static_cast<int64_t>(rank)},
+          {field, needed >= static_cast<double>(INT64_MAX)
+                      ? INT64_MAX : static_cast<int64_t>(needed)},
+          {"available_device_bytes", static_cast<int64_t>(available)}});
+    };
     DistributedBufferPin cachedPin(ranks);
     double cachedReach = writer && !distributedPin.empty()
         ? readDistributedPin(distributedPin, std::max(control->cutoffDistance, control->prunedDistance),
-                             leastEdge / units::length, cachedPin) : 0;
+                             leastEdge / units::length, control->numSteps,
+                             cachedPin, bufferQualifiedSteps) : 0;
     mdrtMPIBroadcast(&cachedReach, 1, 0);
     if (cachedReach > 0) {
+      mdrtMPIBroadcastIndices(&bufferQualifiedSteps, 1, 0);
       for (auto &row : cachedPin) {
         std::array<double, MdirDistributedBuffers> bytes;
         std::copy(row.begin(), row.end(), bytes.begin());
@@ -1365,25 +1509,9 @@ static int runControlImpl(StringRef controlFile, Emit emit,
       if (runControlImpl(controlFile, Emit::Run, argv0, {}, nullptr, &sample))
         return fail(llvm::formatv("could not time the distributed halo reach at {0:f3} Ang",
                                   reach).str());
-      const bool memoryMeasured = !sample.memoryRefusal;
-      if (memoryMeasured)
-        sample.memoryRefusal = checkTrialMemory(
-            reach, distributedBufferTotal(sample.bufferBytes), sample.memoryAvailable,
-            ranks, writer, "measured");
       if (sample.memoryRefusal) {
-        const auto [rank, needed, available] = *sample.memoryRefusal;
-        constexpr double MiB = 1024 * 1024;
-        lines << llvm::formatv("MDIR: distributed list {0:f3} Ang skipped: "
-                               "rank {1:f0} needs {2} {3:f1} MiB, "
-                               "{4:f1} MiB available\n",
-                               reach, rank, memoryMeasured ? "a measured" : "an estimated",
-                               needed / MiB, available / MiB);
-        skipped.emplace_back(llvm::json::Object{
-            {"pairlist_distance_angstrom", reach},
-            {"rank", static_cast<int64_t>(rank)},
-            {memoryMeasured ? "measured_device_bytes" : "estimated_device_bytes",
-             static_cast<int64_t>(needed)},
-            {"available_device_bytes", static_cast<int64_t>(available)}});
+        recordMemoryRefusal(reach, *sample.memoryRefusal, "an estimated",
+                            "estimated_device_bytes");
         continue;
       }
       mdrtMPIBroadcast(&sample.milliseconds, 1, 0);
@@ -1465,14 +1593,57 @@ static int runControlImpl(StringRef controlFile, Emit emit,
         lines << llvm::formatv(", covered pairs {0:f3} ms, rebuild premium {1:f3} ms/step",
                                *coveredPairs, *rebuildCost);
       lines << '\n';
-      Measurement measured{cost, variation};
-      if (!best || cost < best->cost) {
-        runnerUp = best;
-        best = measured;
-        control->pairlistDistance = reach;
-        bufferPin = std::move(trialBuffers);
-      } else if (!runnerUp || cost < runnerUp->cost) {
-        runnerUp = measured;
+      measured.push_back({reach, cost, variation, sample.bufferBytes,
+                          sample.memoryAvailable, std::move(sample.bufferDemand)});
+    }
+    std::stable_sort(measured.begin(), measured.end(),
+                     [](const auto &a, const auto &b) { return a.cost < b.cost; });
+    const Measurement *best = nullptr, *runnerUp = nullptr;
+    for (const auto &candidate : measured) {
+      DistributedBufferSizes peaks, pin;
+      std::array<double, 3 * MdirDistributedBuffers> fit;
+      for (int role = 0; role < MdirDistributedBuffers; ++role) {
+        auto projection = projectDistributedBuffer(role, candidate.peaks[role],
+                                                   candidate.demand[role],
+                                                   control->numSteps);
+        peaks[role] = projection.peak;
+        pin[role] = projection.pin;
+        fit[3 * role] = projection.slope;
+        fit[3 * role + 1] = projection.spread;
+        fit[3 * role + 2] = projection.n;
+      }
+      auto refusal = checkTrialMemory(candidate.reach,
+          std::accumulate(pin.begin(), pin.end(), 0.0), candidate.memoryAvailable,
+          ranks, writer, "pinned");
+      if (refusal) {
+        recordMemoryRefusal(candidate.reach, *refusal, "a pinned",
+                            "pinned_device_bytes");
+        continue;
+      }
+      if (best) {
+        runnerUp = &candidate;
+        break;
+      }
+      best = &candidate;
+      control->pairlistDistance = candidate.reach;
+      bufferQualifiedSteps = control->numSteps;
+      bufferPin = gatherDistributedBuffers(pin, ranks);
+      distributedBufferSamples = gatherDistributedBufferSamples(candidate.demand, ranks, writer);
+      auto observed = gatherDistributedBuffers(peaks, ranks);
+      std::vector<double> allFit(ranks * fit.size());
+      mdrtMPIGatherTimes(fit.data(), allFit.data(), fit.size());
+      if (writer) {
+        for (int rank = 0; rank < ranks; ++rank) {
+          lines << "MDIR: distributed buffer pin rank " << rank
+                << " (peak B / g B per step / spread B / pin B / n):";
+          const double *row = allFit.data() + rank * fit.size();
+          for (int role = 0; role < MdirDistributedBuffers; ++role)
+            lines << llvm::formatv(" {0}={1}/{2:f3}/{3:f1}/{4}/{5:f0}",
+                mdirDistributedBufferName(role), observed[rank][role],
+                row[3 * role], row[3 * role + 1], bufferPin[rank][role],
+                row[3 * role + 2]);
+          lines << '\n';
+        }
       }
     }
     if (!best && !reusedDistributedPin) {
@@ -2195,9 +2366,14 @@ static int runControlImpl(StringRef controlFile, Emit emit,
       if (!resolvedDistributedSkin)
         resolvedChoices["pairlist_distance"] =
             llvm::json::Object{{"value_angstrom", control->pairlistDistance}, {"source", "given"}};
-      resolvedChoices["distributed_buffers"] = llvm::json::Object{
+      llvm::json::Object buffers{
           {"source", resolvedDistributedSkin ? control->skinSource : "given"},
           {"bytes_by_rank", distributedBuffersJSON(bufferPin)}};
+      if (bufferQualifiedSteps)
+        buffers["qualified_steps"] = bufferQualifiedSteps;
+      if (!distributedBufferSamples.empty())
+        buffers["samples"] = std::move(distributedBufferSamples);
+      resolvedChoices["distributed_buffers"] = std::move(buffers);
     }
     resolvedChoices["step_graph"] = std::move(graphChoice);
     llvm::json::Object metadata{
@@ -2724,19 +2900,26 @@ static int runControlImpl(StringRef controlFile, Emit emit,
 #ifdef MDIR_ENABLE_MPI
   using ReadBufferSizes = void (*)(uint64_t *);
   ReadBufferSizes readBufferSizes = nullptr;
+  ReadBufferSizes readDeviceBufferDemand = nullptr;
   if (onDevice && control->distribution && control->distribution->transport == "nccl") {
-    auto beginBufferSizes = reinterpret_cast<void (*)(const uint64_t *)>(
+    auto beginBufferSizes = reinterpret_cast<void (*)(const uint64_t *, int)>(
         findRuntime("", "mdrtDeviceBeginDistributedBuffers"));
     readBufferSizes = reinterpret_cast<ReadBufferSizes>(
         findRuntime("", "mdrtDeviceReadDistributedBuffers"));
     if (!beginBufferSizes || !readBufferSizes)
       return fail("distributed execution requires CUDA buffer accounting support");
     const auto *pin = bufferPin.empty() ? nullptr : &bufferPin[distRank];
+    if (!pin && distributedTrial && distributedTrial->skin) {
+      readDeviceBufferDemand = reinterpret_cast<ReadBufferSizes>(
+          findRuntime("", "mdrtDeviceReadBufferDemand"));
+      if (!readDeviceBufferDemand)
+        return fail("distributed reach trials require CUDA buffer demand accounting support");
+    }
     if (pin && checkTrialMemory(control->pairlistDistance, distributedBufferTotal(*pin),
                                 mdrtMPITrialMemoryAvailable(), ranks, writer, "pinned"))
       return fail("distributed buffer pin exceeds available device memory");
-    mdrtMPIBeginDistributedBuffers(pin ? pin->data() : nullptr);
-    beginBufferSizes(pin ? pin->data() : nullptr);
+    mdrtMPIBeginDistributedBuffers(pin ? pin->data() : nullptr, readDeviceBufferDemand != nullptr);
+    beginBufferSizes(pin ? pin->data() : nullptr, readDeviceBufferDemand != nullptr);
   }
 #endif
   void *tupleStore = nullptr;
@@ -2759,6 +2942,11 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     }
     const char *prefix = distributedTrial ? nullptr : std::getenv("MDIR_DIST_STEP_TRACE");
 #ifdef MDIR_ENABLE_MPI
+    if (readDeviceBufferDemand)
+      distLog->readBufferDemand = [readDeviceBufferDemand](uint64_t *out) {
+        readDeviceBufferDemand(out);
+        mdrtMPIReadBufferDemand(out);
+      };
     if (control->distribution->transport != "local") {
       bool any = mdrtMPIMax(prefix && *prefix);
       bool all = mdrtMPIAllTrue(prefix && *prefix);
@@ -2830,6 +3018,8 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     mdrtMPIReadDistributedBuffers(sizes.data());
     if (distributedTrial) {
       distributedTrial->bufferBytes = sizes;
+      if (readDeviceBufferDemand && distLog)
+        distributedTrial->bufferDemand = distLog->takeBufferDemandSamples();
     } else {
       auto peaks = gatherDistributedBuffers(sizes, ranks);
       for (int rank = 0; rank < ranks; ++rank)
@@ -2882,7 +3072,7 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     return fail(std::move(error));
 #ifdef MDIR_ENABLE_MPI
   if (writer && !distributedPin.empty() && control->skinSource == "measured")
-    writeDistributedPin(distributedPin, control->pairlistDistance, bufferPin);
+    writeDistributedPin(distributedPin, control->pairlistDistance, bufferQualifiedSteps, bufferPin);
 #endif
 
 

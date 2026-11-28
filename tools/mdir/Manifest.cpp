@@ -95,6 +95,12 @@ llvm::Expected<std::string> mdir::tool::getExecutionPins(StringRef path) {
       os << " },\n";
     }
     os << "]\n";
+    if (buffers->get("qualified_steps")) {
+      auto steps = buffers->getInteger("qualified_steps");
+      if (!steps || *steps < 1)
+        return llvm::createStringError("invalid distributed buffer qualification");
+      os << "buffer_qualified_steps = " << *steps << '\n';
+    }
   }
   return text;
 }

@@ -1,0 +1,21 @@
+# REQUIRES: cuda, nccl, nccl-multigpu
+# RUN: rm -rf %t && mkdir -p %t
+# Compress the seeded starting lattice along one axis, leaving room for
+# hot Argon to expand and redistribute in the same fixed periodic cell.
+# RUN: %python -c 'from pathlib import Path; import sys; print("".join(line[:30] + f"{0.8*float(line[30:38]):8.3f}" + line[38:] if line.startswith("HETATM") else line for line in Path(sys.argv[1]).read_text().splitlines(keepends=True)), end="")' %S/../../examples/argon/argon.pdb > %t/argon.pdb
+# RUN: sed -e 's/"TOWERS"/"MATRIX"/' -e 's/"MIXED"/"DOUBLE"/' -e 's/pairlist_distance *=.*/pairlist_distance = "AUTO"/' -e 's/^steps *=.*/steps = 1024/' -e 's/^temperature *=.*/temperature = 600.0/' -e 's/^energy_interval *=.*/energy_interval = 32/' -e '/^\[output\]/a manifest = "run.jsonl"' %S/Inputs/towers-one-step.toml > %t/run.toml
+# RUN: printf '\n[distribute]\ntransport = "nccl"\ndomains = [2, 1, 1]\npair_overlap = "unsplit"\n' >> %t/run.toml
+# RUN: cd %t && env MDIR_SKIN_SEARCH=always MDIR_DIST_PIN_CACHE_DIR=pins %mpiexec -n 2 mdir run run.toml > auto.log 2>&1
+# RUN: FileCheck %s --check-prefix=AUTO < %t/auto.log
+# RUN: cd %t && %python -c 'import json; choices=json.loads(open("run.jsonl").readline())["resolved_choices"]; assert choices["distributed_buffers"]["qualified_steps"] == 1024; search=choices["pairlist_distance"]; best=next(c for c in search["candidates"] if c["pairlist_distance_angstrom"] == search["value_angstrom"]); assert best["rebuilds"] >= 8 and 4*best["steps"] <= 1024, best'
+# RUN: cd %t && %python -c 'import json; choices=json.loads(open("run.jsonl").readline())["resolved_choices"]; b=choices["distributed_buffers"]; search=choices["pairlist_distance"]; steps=next(c["steps"] for c in search["candidates"] if c["pairlist_distance_angstrom"] == search["value_angstrom"]); assert len(b["samples"]) == len(b["bytes_by_rank"]) == 2; assert all(samples.keys() == pin.keys() for samples, pin in zip(b["samples"], b["bytes_by_rank"])); assert all(series and all(0 < step <= steps and 0 <= size <= pin[role] and size % 256 == 0 for step,size in series) for samples,pin in zip(b["samples"], b["bytes_by_rank"]) for role,series in samples.items())'
+# RUN: cd %t && mdir pin run.jsonl > execution-pin.toml
+# RUN: FileCheck %s --check-prefix=PIN < %t/execution-pin.toml
+# RUN: cd %t && %python -c 'from pathlib import Path; import re; pin=Path("execution-pin.toml").read_text(); deck=Path("run.toml").read_text(); reach=re.search(r"^pairlist_distance = .*",pin,re.M)[0]; Path("replay.toml").write_text(re.sub(r"^pairlist_distance *=.*",reach,deck,flags=re.M).replace("run.jsonl","replay.jsonl")+pin[pin.index("buffer_bytes = "):])'
+# RUN: cd %t && %mpiexec -n 2 mdir run replay.toml > replay.log 2>&1
+# RUN: cd %t && %python -c 'import json,re; from pathlib import Path; pin=Path("execution-pin.toml").read_text(); rows=re.search(r"buffer_bytes = \[(.*?)\]",pin,re.S)[1]; expected=[{k:int(v) for k,v in re.findall(r"(\w+) = (\d+)",row)} for row in re.findall(r"\{(.*?)\}",rows)]; log=Path("replay.log").read_text(); assert log.count("distributed buffer pin overflow") == 0; actual=json.loads(re.search(r"distributed buffer bytes by rank: (.*)",log)[1]); assert actual == expected, (actual,expected)'
+
+# AUTO: distributed buffer pin rank 0
+# AUTO-NEXT: MDIR: distributed buffer pin rank 1
+# AUTO: selected distributed pair list distance
+# PIN: buffer_qualified_steps = 1024

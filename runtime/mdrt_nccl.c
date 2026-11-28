@@ -89,6 +89,7 @@ static struct TransportArena *transportArenas;
 static struct TransportBuffer *transportBuffers;
 static size_t transportCount, transportRoom;
 static uint64_t transportPeak[MdirDistributedBuffers];
+static uint64_t transportIntervalPeak[MdirDistributedBuffers];
 static int measureTransport, pinTransport;
 
 static struct TransportArena *transportArena(int role, size_t bytes) {
@@ -106,8 +107,21 @@ static struct TransportArena *transportArena(int role, size_t bytes) {
 extern void mdrtNCCLReleaseScratch(void);
 static void transportFree(void *address, cudaStream_t queue, int pooled);
 
-void mdrtNCCLBeginDistributedBuffers(const uint64_t *pin) {
-  if (pin) {
+static void resetTransportDemand(void) {
+  memset(transportIntervalPeak, 0, sizeof(transportIntervalPeak));
+  // Seed the interval with the occupied extent of each role's first-fit arena.
+  for (size_t i = 0; i < transportCount; ++i) {
+    const struct TransportBuffer *buffer = &transportBuffers[i];
+    size_t end = buffer->offset + buffer->capacity;
+    if (end > transportIntervalPeak[buffer->role])
+      transportIntervalPeak[buffer->role] = end;
+  }
+}
+
+void mdrtNCCLBeginDistributedBuffers(const uint64_t *pin, int trial) {
+  // Calibration and replay must grow these persistent buffers from the
+  // same empty state. Earlier trials can leave different sizes and offsets.
+  if (pin || trial) {
     checkCuda(cudaDeviceSynchronize());
     mdrtNCCLReleaseScratch();
     transportFree(ownedField, stream, 0);
@@ -122,12 +136,8 @@ void mdrtNCCLBeginDistributedBuffers(const uint64_t *pin) {
   pinTransport = pin != NULL;
   memset(transportPeak, 0, sizeof(transportPeak));
   if (!pin) {
-    for (size_t i = 0; i < transportCount; ++i) {
-      const struct TransportBuffer *buffer = &transportBuffers[i];
-      size_t end = buffer->offset + buffer->capacity;
-      if (end > transportPeak[buffer->role])
-        transportPeak[buffer->role] = end;
-    }
+    resetTransportDemand();
+    memcpy(transportPeak, transportIntervalPeak, sizeof(transportPeak));
     return;
   }
   for (int role = MdirHaloPlans; role <= MdirTransportScratch; ++role) {
@@ -139,6 +149,13 @@ void mdrtNCCLBeginDistributedBuffers(const uint64_t *pin) {
 void mdrtNCCLReadDistributedBuffers(uint64_t *out) {
   for (int role = MdirHaloPlans; role <= MdirTransportScratch; ++role)
     out[role] += transportPeak[role];
+}
+
+void mdrtNCCLReadBufferDemand(uint64_t *out) {
+  if (!measureTransport || pinTransport) return;
+  for (int role = MdirHaloPlans; role <= MdirTransportScratch; ++role)
+    out[role] += transportIntervalPeak[role];
+  resetTransportDemand();
 }
 
 /* Use the same placement for measured and retained buffers. During a
@@ -192,6 +209,8 @@ static void *transportAllocate(size_t bytes, int role, cudaStream_t queue, int p
       size_t end = buffer.offset + aligned;
       if (end > transportPeak[role])
         transportPeak[role] = end;
+      if (end > transportIntervalPeak[role])
+        transportIntervalPeak[role] = end;
     }
     if (transportCount == transportRoom) {
       transportRoom = transportRoom ? 2 * transportRoom : 64;

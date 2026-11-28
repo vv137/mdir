@@ -14,8 +14,10 @@ void mdrtMPIPlaceDomains(const int64_t grid[3], const double edges[3]);
 int mdrtMPINode(int peer);
 void mdrtMPIStartNCCL(void);
 uint64_t mdrtMPITrialMemoryAvailable(void);
-void mdrtMPIBeginDistributedBuffers(const uint64_t *pin);
+void mdrtMPIBeginDistributedBuffers(const uint64_t *pin, int trial);
 void mdrtMPIReadDistributedBuffers(uint64_t *out);
+/* Add this rank's transport interval maxima by role and reset the interval. */
+void mdrtMPIReadBufferDemand(uint64_t *out);
 void mdrtMPIFinish(void);
 int mdrtMPIRank(void);
 int mdrtMPISize(void);
@@ -33,6 +35,7 @@ void mdrtMPIExchange(void *send, int *sendCounts, int *sendOffsets,
                      void *recv, int *recvCounts, int *recvOffsets, int words);
 int mdrtMPIAllTrue(int predicate);
 int mdrtMPIActive(void);
+void mdrtMPIGatherWords(const int64_t *send, int64_t *recv, int count);
 void mdrtMPIGatherTimes(const double *send, double *recv, int count);
 void mdrtMPIAllGatherDoubles(const double *send, double *recv, int count);
 int mdrtMPIMax(int value);

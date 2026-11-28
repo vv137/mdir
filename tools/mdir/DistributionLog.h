@@ -4,10 +4,14 @@
 #include "../../runtime/mdrt_dist_stats.h"
 #include "Manifest.h"
 #include "mdir/Driver/Output.h"
+#include "mdir/Runtime/DistributedBuffers.h"
 #include "llvm/Support/Format.h"
 #include <array>
 #include <chrono>
+#include <functional>
 #include <map>
+#include <utility>
+#include <vector>
 
 namespace mdir::tool {
 struct DistributedSkinTiming {
@@ -17,6 +21,10 @@ struct DistributedSkinTiming {
   Intervals covered, rebuilt, other;
   double firstHalfCount = 0, firstHalfSeconds = 0;
 };
+
+// On each rank, the (step, bytes) series for each buffer role.
+using DistributedBufferDemand =
+    std::array<std::vector<std::pair<int64_t, uint64_t>>, MdirDistributedBuffers>;
 
 class DistributionLog {
   using Clock = std::chrono::steady_clock;
@@ -39,6 +47,8 @@ class DistributionLog {
   int64_t domains, first, step, period;
   bool setup = true;
   bool enteredStep = false;
+  bool rebuilt = false;
+  DistributedBufferDemand bufferDemand;
   double reach;
   llvm::SmallVector<unsigned, 4> active;
   FILE *trace = nullptr;
@@ -178,6 +188,25 @@ class DistributionLog {
     if (!detailed) log.print("%s", report.c_str());
     if (detailed && std::fflush(trace)) error = "cannot flush distributed step trace";
   }
+  void sampleBufferDemand() {
+    std::array<uint64_t, MdirDistributedBuffers> bytes{};
+    readBufferDemand(bytes.data());
+    // Keep at most 1024 samples per rank and role. At the cap, combine
+    // adjacent intervals by their maximum demand at the later step.
+    constexpr size_t sampleCap = 1024;
+    for (size_t role = 0; role < bytes.size(); ++role) {
+      auto &series = bufferDemand[role];
+      if (series.size() == sampleCap) {
+        for (size_t i = 0; i < sampleCap; i += 2) {
+          auto [end, high] = series[i + 1];
+          series[i / 2] = {end, std::max(high, series[i].second)};
+        }
+        series.resize(sampleCap / 2);
+      }
+      series.emplace_back(step - first, bytes[role]);
+    }
+  }
+
   void phase(int64_t code) {
     auto now = Clock::now();
     if (code == DistStep) {
@@ -188,6 +217,8 @@ class DistributionLog {
         return;
       }
       ++step;
+      if (readBufferDemand && rebuilt) sampleBufferDemand();
+      rebuilt = false;
       if (nodeOfRank && rank == 0)
         log.print("DIST: step %lld forward halo bytes intra %lld inter %lld; face bytes intra %lld inter %lld; reverse bytes intra %lld inter %lld\n",
                   (long long)step, (long long)current.haloBytes[0], (long long)current.haloBytes[1],
@@ -218,6 +249,7 @@ class DistributionLog {
       }
       began = Clock::now();
     } else if (code > 0) {
+      if (code == DistList || code == DistHaloBuild) rebuilt = true;
       starts[code] = now;
       active.push_back(code);
     } else {
@@ -231,6 +263,7 @@ class DistributionLog {
 public:
   DistributedSkinTiming *skinTiming = nullptr;
   int64_t skinWarmup = 0;
+  std::function<void(uint64_t *)> readBufferDemand;
   int (*rankOwner)(int64_t, int64_t) = nullptr;
   int (*nodeOfRank)(int) = nullptr;
   std::array<int64_t, 3> grid{};
@@ -258,11 +291,16 @@ public:
   }
   void finish() {
     if (enteredStep) phase(DistStep);
+    const auto &series = bufferDemand.front();
+    if (readBufferDemand && step > first &&
+        (series.empty() || series.back().first != step - first))
+      sampleBufferDemand();
     add(interval, current);
     add(total, interval);
     total.seconds[0] = std::chrono::duration<double>(Clock::now()-started).count();
     rows(total, "total", false);
   }
+  DistributedBufferDemand takeBufferDemandSamples() { return std::move(bufferDemand); }
   ~DistributionLog() { if (trace) std::fclose(trace); }
   DistObserver observer{this,
     [](void *p, int64_t d, int64_t n, int64_t g, const double *lo, const double *hi) {
