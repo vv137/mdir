@@ -502,7 +502,14 @@ The optional `pack` field accepts `"AUTO"` (default), `"COMPACT"`, or
 `"WIDE"`. AUTO selects WIDE when the maximum initial cell population exceeds
 128 at the resolved height. The setup record gives `effective.pack`,
 `maximum_population`, `mean_population`, `population_source`, and `pack_rule`.
-The compiled run uses that pack at every rebuild. An explicit field pins
+The compiled run uses that pack at every rebuild. The record also gives `start_maximum_population` and
+`start_mean_population`, the largest cell population $m$ of the starting
+frame and the mean $\bar p$ over its occupied cells, both on the host, and
+`cell_capacity`, the primary slots of each cell: the least multiple of 8
+that is at least $\bar p + 2\sqrt{\bar p}$, $m$ and 32 (`capacity_rule`). A
+cell that holds more atoms takes the exact overflow chain in that rebuild,
+at a cost in the input and pack kernels (D[towers-pack-occupancy]).
+An explicit field pins
 its value. A TOWERS continuation uses the saved height when present.
 The optional `screen` field accepts `"AUTO"` (default), `"MMA"`, or
 `"SCALAR"`. AUTO uses MMA on compute capability 7.5 and newer and scalar

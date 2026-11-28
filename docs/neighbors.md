@@ -65,7 +65,10 @@ Sort/pack orders each cell by quarter-cell coordinates and stable particle
 ID, writes positions relative to the cell center, charges, types and the two
 ID maps, and scatters each occupied span to its owners. Empty spans have
 count zero. The moving-step build has a shared pool of one slot per atom.
-When a cell exceeds its primary allocation, insertion chains the excess
+The primary allocation of a cell is the least multiple of 8 that is at least
+$\bar p + 2\sqrt{\bar p}$, the largest cell population $m$ of the starting
+frame and 32, for the mean population $\bar p$ of its occupied cells, so
+that populations rarely exceed it (D[towers-pack-occupancy]). When a cell exceeds its primary allocation, insertion chains the excess
 particle keys on the device. Pack allocates a span for the entire cell
 from the pool and rebuilds its sorted contents from both sets of keys
 before publishing its descriptors. The host reference and device

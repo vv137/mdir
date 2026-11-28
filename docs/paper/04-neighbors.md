@@ -1447,6 +1447,36 @@ to 4,373 and from 21,720 to 4,405 SM cycles with the eight-key limit.
 Each specialization uses rank counting above its network limit, so the
 same launch remains valid as atoms move between cells.
 
+Each cell has $C_\text{cell}$ primary slots. Insertion chains a key past
+them to the cell's list with an atomic exchange, and the pack walks that
+list in one lane before it sorts. The walk is exact but serial, so an
+evaluation in which any cell overflows pays for it in both kernels
+(D[towers-pack-occupancy]). The capacity must therefore cover the
+fluctuations of the populations, not only the starting frame. In an open
+subvolume of a fluid that is large compared with the range of the
+correlations, the number of molecules fluctuates by
+$\langle\delta N_\text{mol}^2\rangle = \langle N_\text{mol}\rangle\,
+\rho_\text{mol}k_BT\kappa_T$. For rigid molecules of $n_\text{site}$ sites
+that lie whole in the cell the atom count $N_\text{cell} = n_\text{site}N_\text{mol}$
+has $\sigma_\text{cell}^2 = n_\text{site}^2\langle\delta N_\text{mol}^2\rangle =
+n_\text{site}\langle N_\text{cell}\rangle\,\rho_\text{mol}k_BT\kappa_T$. For water at
+300 K, $\rho_\text{mol}k_BT\kappa_T = 0.062$, so $\sigma_\text{cell}^2 < \langle
+N_\text{cell}\rangle$ for up to 16 sites a molecule. Setup takes $C_\text{cell}$ as the
+least multiple of 8 that is at least $\bar N_\text{cell} + 2\sqrt{\bar N_\text{cell}}$,
+$N_\text{start}$ and 32, where $\bar N_\text{cell}$ is the mean starting population of
+the occupied cells: two bulk standard deviations above the mean at least.
+It took $N_\text{start}$ rounded up to a multiple of 8. The starting
+maximum is the largest of many cells, so it lies further above the mean on
+larger grids: $1.2\sqrt{\bar N_\text{cell}}$ on the two Trp-cage cells (45 cells),
+$1.7\sqrt{\bar N_\text{cell}}$ on TIP3P 10k (250) and $2.1\sqrt{\bar N_\text{cell}}$ on JAC (735),
+and a rule measured from it would move capacities that already cover the
+fluctuations. Molecules cut by a face of a cell of 6–12 Å and the solute
+add to $\sigma_\text{cell}$, which the measurement bounds: over 100,000 steps of NVT
+and of NPT, at most 1.5% of the evaluations overflowed at the new
+capacities of the two Trp-cage cells, against 73–85% at the old ones. On
+RTX 4090 their pack kernel became 1.8–2.5 µs shorter and their rate at
+2 fs rose by 1.4–2.3%; TIP3P 10k and JAC keep their capacities.
+
 The force entry realizes the screen in the owning box's image.
 It rounds the scaled positions to a lattice and rounds the encoded source
 squared norm downward. A padded distance threshold accounts for the endpoint

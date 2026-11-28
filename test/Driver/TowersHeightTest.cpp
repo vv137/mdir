@@ -6,6 +6,7 @@
 #include "llvm/Support/Error.h"
 #include <algorithm>
 #include <cstdio>
+#include <utility>
 
 // Two otherwise identical writer states isolate whether the new traversal
 // consumes a force computed under a different tower geometry.
@@ -76,4 +77,13 @@ int main(int argc, char **argv) {
                 mdir::tool::selectTowersReach(f.heights, f.cutoff, f.atoms) == 1
                     ? "FULL"
                     : "HALF");
+  // Starting maxima and mean populations of the occupied cells of the two
+  // Trp-cage cells, TIP3P 10k and JAC, a sparse frame and a uniform one
+  // (D[towers-pack-occupancy]).
+  const std::pair<int, double> starts[] = {{208, 8602 / 45.},  {160, 6545 / 45.},
+                                           {51, 9989 / 250.},  {44, 23558 / 735.},
+                                           {10, 5},            {100, 99}};
+  for (auto [maximum, mean] : starts)
+    std::printf("capacity %d %.2f %d\n", maximum, mean,
+                mdir::tool::towersCellCapacity(maximum, mean));
 }

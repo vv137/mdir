@@ -1,0 +1,3 @@
+### Changed
+
+- The primary capacity of a TOWERS cell covers the mean starting population of the occupied cells plus two square roots of it (and at least the largest starting population $m$, a multiple of 8, at least 32), in place of $m$ rounded up to a multiple of 8. The two Trp-cage cells, which start at a multiple of 8, overflowed into the serial chain in 73–85% of evaluations; they now take 224 and 176 slots and overflow in at most 1.5%. On RTX 4090 at 2 fs their pack kernel is 1.8–2.5 µs shorter, and their rate rises by 1.9% and 2.3% (NVT) and 1.4% and 1.8% (NPT). TIP3P 10k and JAC keep their capacities and rates (D[towers-pack-occupancy], #1056).
