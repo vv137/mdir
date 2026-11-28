@@ -527,8 +527,8 @@ the direct virial from Q28 slot forces. Dynamics use the Q18 force words.
 The exclusion blocks cancel their provisional virial contributions exactly
 in the three-limb accumulator (D457). With exclusions, the moving
 dispatcher allocates eight bytes per atom for the forward exclusion index,
-which wide replay reads, as does a virial observer that the force
-traversal does not fuse.
+which wide force and energy replay read, as does a virial observer that
+the force traversal does not fuse.
 
 The setup report gives `grid_bins` and `adaptive_grid`. The grid adapts
 under a barostat if the cell is rectangular, the fine grid has at most

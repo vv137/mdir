@@ -1577,8 +1577,9 @@ products. The replay indexes each excluded pair by the smaller permanent
 atom ID. A 32-bit mask resolves
 the next 32 IDs exactly. A more distant partner above the greatest
 excluded ID in that row is outside the exclusion set. The remaining
-queries use the sorted topology pairs. This index also serves a moving
-virial observer that the force traversal does not fuse, and it remains
+queries use the sorted topology pairs. This index also serves wide energy
+replay and a moving virial observer that the force traversal does not
+fuse, and it remains
 valid when the spatial cells are rebuilt.
 
 The height fixes the cell origins used by the binary32 displacement. Setup
