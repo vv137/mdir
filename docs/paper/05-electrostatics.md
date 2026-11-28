@@ -1508,8 +1508,16 @@ per recipient before accounting for its locally owned interval.
 
 In a Cellulose snapshot, 73% of the candidate neighbors had a provably
 stable midpoint owner. The floating pair loop places these neighbors
-first in each row. It retains that prefix with a short Verlet skin and
-checks the explicit particle-image displacements before reusing it.
+first in each row and buffers them to $r_c + s_\text{in}$, where
+$s_\text{in}$ defaults to $s/4$. A candidate rebuild refreshes the prefix.
+Between rebuilds the default test refreshes when any explicit row moves
+farther than $s_\text{in}/2$ since the last refresh. With
+`MDIR_DIST_PRUNE_INNER_SKIN` set, the test refreshes when a conservative
+bound on $\max_{i\ne j}(\lVert\mathbf x_i-\mathbf x_i^p\rVert +
+\lVert\mathbf x_j-\mathbf x_j^p\rVert)$ exceeds $s_\text{in}$.
+The triangle inequality bounds the decrease in separation of any two
+distinct rows by this sum, including rows for periodic images with equal
+displacements.
 Only the remaining neighbors need the current midpoint test. A direct
 comparison with an unpruned selection across sixteen JAC steps checked
 the active pairs at every evaluation, including steps on which the

@@ -21,6 +21,7 @@
 #include <limits.h>
 #include <float.h>
 #include <math.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -130,6 +131,24 @@ static void fail(const char *message) {
   fprintf(stderr, "mdrt_dist: %s\n", message);
   fflush(stderr);
   abort();
+}
+
+static pthread_once_t pruneInnerSkinOnce = PTHREAD_ONCE_INIT;
+static double pruneInnerSkinFraction; /* Zero means unset. */
+
+static void readPruneInnerSkin(void) {
+  const char *value = getenv("MDIR_DIST_PRUNE_INNER_SKIN");
+  if (!value) return;
+  char *end;
+  double fraction = strtod(value,&end);
+  if (end == value || *end || !(fraction > 0.0 && fraction <= 1.0))
+    fail("MDIR_DIST_PRUNE_INNER_SKIN must be a finite fraction in (0, 1]");
+  pruneInnerSkinFraction = fraction;
+}
+
+double mdrtDistPruneInnerSkinFraction(void) {
+  pthread_once(&pruneInnerSkinOnce,readPruneInnerSkin);
+  return pruneInnerSkinFraction;
 }
 
 #ifdef MDIR_ENABLE_MPI
@@ -787,12 +806,50 @@ static inline int withinMidpointRange(double xi, double xj, double a, double b,
   return midpoint >= range.lower && midpoint < range.upper;
 }
 
-/* An omitted stable-owner neighbor cannot enter the physical cutoff while
-   each explicit position has moved by at most half the inner skin. */
+/* Distinct rows can close by at most the sum of their displacement norms.
+   The two largest row displacements bound that sum even for images of one
+   particle, which occupy distinct rows and can have equal displacements. */
+static int prunePairBoundExceeded(struct DomainMatrix *m, struct Memref2D *x,
+                                 double skin) {
+  double largest = 0.0, second = 0.0;
+  #pragma omp parallel if(m->rows > 512)
+  {
+    double firstLocal = 0.0, secondLocal = 0.0;
+    #pragma omp for schedule(static) nowait
+    for (int64_t i = 0; i < m->rows; ++i) {
+      double r2 = distanceToRow(m->pruneReference+3*i,x,i);
+      if (isnan(r2)) r2 = INFINITY;
+      if (r2 >= firstLocal) {
+        secondLocal = firstLocal;
+        firstLocal = r2;
+      } else if (r2 > secondLocal) {
+        secondLocal = r2;
+      }
+    }
+    #pragma omp critical(mdrtPruneDisplacements)
+    {
+      /* The runner-up is local to one group or the smaller group maximum. */
+      second = fmax(fmax(second,secondLocal),fmin(largest,firstLocal));
+      largest = fmax(largest,firstLocal);
+    }
+  }
+  /* Each squared component has at most five relative rounding factors:
+     two from squaring the rounded subtraction, one from the product and
+     two from summation. The scale and subnormal allowance cover those
+     errors and rounding when applying the padding. The resulting upper
+     bound is monotone, so only the two largest squares need padding.
+     Inflate the norm sum for rounding in the roots, sum and final product. */
+  double scale = 1.0 + 16.0*DBL_EPSILON, tiny = 16.0*DBL_TRUE_MIN;
+  double sum = sqrt(largest*scale + tiny) + sqrt(second*scale + tiny);
+  return sum*(1.0 + 4.0*DBL_EPSILON) > skin;
+}
+
 static int refreshPruneReference(struct DomainMatrix *m, struct Memref2D *x,
-                                 double skin, int rebuild) {
-  double limit = 0.25*skin*skin;
-  if (!rebuild) {
+                                 double skin, int rebuild, int pairBound) {
+  if (!rebuild && pairBound) {
+    rebuild = prunePairBoundExceeded(m,x,skin);
+  } else if (!rebuild) {
+    double limit = 0.25*skin*skin;
     #pragma omp parallel for schedule(static) reduction(|:rebuild) if(m->rows > 512)
     for (int64_t i = 0; i < m->rows; ++i)
       rebuild |= !(distanceToRow(m->pruneReference+3*i,x,i) <= limit);
@@ -847,7 +904,8 @@ int64_t _mlir_ciface_mdrtDistFilterMatrix(int64_t handle, int64_t matrix,
   double cutoff2 = m->cutoff*m->cutoff;
   double outer2 = cutoff2*(1.0 + 16.0*FLT_EPSILON);
   prune = prune && cutoff2 > FLT_MIN && outer2 < FLT_MAX;
-  double innerSkin = 0.25*m->skin;
+  double innerFraction = rule == 2 ? mdrtDistPruneInnerSkinFraction() : 0.0;
+  double innerSkin = innerFraction ? innerFraction*m->skin : 0.25*m->skin;
   double radius = m->cutoff + innerSkin;
   double buffered2 = radius*radius*(1.0 + 32.0*FLT_EPSILON);
   int buffered = rule == 2 && prune && innerSkin > 0 && isfinite(buffered2);
@@ -972,7 +1030,8 @@ int64_t _mlir_ciface_mdrtDistFilterMatrix(int64_t handle, int64_t matrix,
   /* The packed coordinates are the same explicit images the pair kernel
      reads. Leave a guard shell for rounding the displacement, products,
      and sum to binary32. The kernel still applies its own cutoff. */
-  int refresh = buffered && refreshPruneReference(m,packed,innerSkin,rebuild);
+  int refresh = buffered &&
+                refreshPruneReference(m,packed,innerSkin,rebuild,innerFraction != 0.0);
   const int64_t *images = m->rows > n ? h->image+3*(d-h->idBase)*h->capacity : NULL;
   const double *ownedRows = n ? at3(owned,d,0,0) : NULL;
   const double *ghostRows = images ? at3(ghost,d,0,0) : NULL;

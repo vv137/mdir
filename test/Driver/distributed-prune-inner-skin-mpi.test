@@ -1,0 +1,22 @@
+# REQUIRES: mpi
+# Use the alanine NVT setup for one reporting interval.
+# RUN: rm -rf %t && mkdir -p %t/unset %t/opt-in %t/invalid
+# RUN: sed -n '/^#--- control/,/^#--- end/p' %S/distributed-nvt-epoch.test \
+# RUN:   | sed -e '1d;$d' -e 's/^steps=24$/steps=8/' -e '/^\[output\]/a energy="run.energy"' > %t/unset/run.toml
+# RUN: cp %S/../../examples/ala3/ala3.prmtop %S/../../examples/ala3/ala3.inpcrd %t/unset
+# RUN: cp %t/unset/* %t/opt-in && cp %t/unset/* %t/invalid
+# RUN: cd %t/invalid && not env MDIR_DIST_PRUNE_INNER_SKIN=0 %mpiexec -n 2 mdir run run.toml > out 2>&1
+# RUN: FileCheck %s --check-prefix=INVALID < %t/invalid/out
+# INVALID: MDIR_DIST_PRUNE_INNER_SKIN must be a finite fraction in (0, 1]
+#
+# RUN: cd %t/unset && env -u MDIR_DIST_PRUNE_INNER_SKIN -u MDIR_DIST_REUSE_TUPLE_SCHEDULES %mpiexec -n 2 mdir run run.toml > out 2>&1
+# RUN: cd %t/opt-in && env -u MDIR_DIST_REUSE_TUPLE_SCHEDULES MDIR_DIST_PRUNE_INNER_SKIN=0.5 MDIR_DIST_FILTER_COUNTS=1 %mpiexec -n 2 mdir run run.toml > out 2>&1
+# RUN: FileCheck %s --check-prefix=COUNTS < %t/opt-in/out
+# COUNTS: {{^}}MDIR: midpoint filter: {{[1-9][0-9]*}} calls, {{[1-9][0-9]*}} rebuilds, {{[1-9][0-9]*}} prune refreshes, {{[0-9]+}} stable and {{[0-9]+}} uncertain candidates tested{{$}}
+#
+# Compare step-8 total, potential, and kinetic energy with the same
+# tolerance as distributed-tuple-schedule-reuse-mpi.test.
+# RUN: awk '$1 == 8 {print $1, $3, $4, $5}' %t/unset/run.energy > %t/unset.final
+# RUN: awk '$1 == 8 {print $1, $3, $4, $5}' %t/opt-in/run.energy > %t/opt-in.final
+# RUN: %python %S/Inputs/compare_columns.py %t/unset.final %t/opt-in.final 9.5367431640625e-7 | FileCheck %s --check-prefix=ENERGY
+# ENERGY: the columns agree

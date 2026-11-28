@@ -619,6 +619,9 @@ thread count inside each domain. Default precision follows the host pair
 policy. Deterministic distribution retains its cross-grid word reductions.
 Distributed bonded tuples use the minimum image in the fixed periodic cell
 (D[distribute-cpu-threads]).
+For floating-point midpoint traversal, `MDIR_DIST_PRUNE_INNER_SKIN`
+sets the fraction of the skin from `[energy].pairlist_distance` and
+`[energy].cutoff` used to buffer stable-owner neighbors.
 
 For electrostatic PME, `pme_ranks` in `[distribute]` selects a positive
 number of mesh ranks, defaulting to the communicator size.

@@ -345,6 +345,18 @@ by a rebuild), and stable and uncertain candidates tested, summed across
 MPI ranks at the end of the run. Each call covers one domain matrix, and
 reuse of a cached stable selection adds no stable candidate tests.
 
+The 96-step mixed-precision Cellulose run (2 fs, 2 Å pair-list skin, four
+MPI ranks, 16 domains) logged 1,584 filter calls, 256 candidate rebuilds,
+832 prune refreshes, and $4.13 \times 10^9$ stable and $1.66 \times 10^9$
+uncertain candidate tests. The refresh total was about 63% of the
+non-rebuild call count. `MDIR_DIST_PRUNE_INNER_SKIN` lets the runtime vary
+the fraction of pair-list skin used for the stable prefix. With the setting enabled,
+the sum of the two largest displacements bounds the approach of every
+pair by the triangle inequality. Endpoints occupy distinct explicit rows,
+so equal displacements of periodic images count separately. The runtime
+rounds the displacement bound conservatively. A wider buffer can reduce
+refreshes while increasing the work in the pair loop. Timing is pending.
+
 With `MDIR_DIST_REUSE_TUPLE_SCHEDULES=1` on every rank, the MPI runtime
 retains the last bonded schedule for each registered immutable relation.
 All ranks must match the member view and the halo and owned-row

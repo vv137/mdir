@@ -325,6 +325,8 @@ Distributed tuple kernels bypass periodic reduction for displacements
 inside the quarter-cell bound (D[distribute-cpu-threads]).
 Mixed PME uses last-axis SIMD stencil products and reuses the
 separable Gaussian influence factors on each rank.
+The midpoint filter can vary the inner Verlet skin and refresh using the
+two largest explicit-row displacements (D[distribute-cpu-threads]).
 
 D[distribute-cpu-threads] carries the native integration state in compact
 identity intervals and projects exclusion membership onto each halo.

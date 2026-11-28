@@ -11,7 +11,7 @@ static MPI_Comm nodeComm = MPI_COMM_NULL;
 static MPI_Comm pencilComm[] = {MPI_COMM_NULL,MPI_COMM_NULL,MPI_COMM_NULL};
 static int pencilPx, pencilPy, pencilGx, pencilGy, pencilRankBase;
 static int nodeSize, *nodeRanks;
-static int (*rankInfo)[2]; /* Node leader and runtime option bits. */
+static uint64_t (*rankInfo)[3]; /* Node leader, option bits, inner skin fraction bits. */
 static MPI_Datatype wideWord = MPI_DATATYPE_NULL;
 static int initializedHere, rank, size;
 enum { ReuseTupleSchedules = 1, FilterCounts = 2 };
@@ -46,6 +46,7 @@ int mdrtMPIActive(void) { return comm != MPI_COMM_NULL; }
 
 extern int mdrtDistObserving(void);
 extern void mdrtDistPhase(int64_t phase);
+extern double mdrtDistPruneInnerSkinFraction(void);
 
 // Time arrival at the payload collective with a rendezvous on the same
 // communicator. The measurement includes the latency of the barrier.
@@ -103,17 +104,22 @@ static void initialize(void) {
   rankInfo = malloc(size*sizeof *rankInfo);
   if (!nodeRanks || !rankInfo) mdrtMPIAbort("out of memory indexing shared-memory ranks");
   MPI_Allgather(&rank, 1, MPI_INT, nodeRanks, 1, MPI_INT, nodeComm);
-  /* Agree on runtime options in the node-leader exchange. Every rank
-     must opt in for an option to take effect. */
+  /* Agree on runtime options in the node-leader exchange. The switches
+     require every rank to opt in, and the pruning fraction must match. */
   const char *reuse = getenv("MDIR_DIST_REUSE_TUPLE_SCHEDULES");
   const char *counts = getenv("MDIR_DIST_FILTER_COUNTS");
-  int local[2] = {nodeRanks[0], 0};
+  double innerFraction = mdrtDistPruneInnerSkinFraction();
+  uint64_t local[3] = {nodeRanks[0], 0, 0};
+  memcpy(&local[2],&innerFraction,sizeof innerFraction);
   if (reuse && strcmp(reuse,"1") == 0) local[1] |= ReuseTupleSchedules;
   if (counts && strcmp(counts,"1") == 0) local[1] |= FilterCounts;
-  MPI_Allgather(local, 2, MPI_INT, rankInfo, 2, MPI_INT, comm);
+  MPI_Allgather(local, 3, MPI_UINT64_T, rankInfo, 3, MPI_UINT64_T, comm);
   runOptions = local[1];
-  for (int i = 0; i < size; ++i)
+  for (int i = 0; i < size; ++i) {
+    if (rankInfo[i][2] != local[2])
+      mdrtMPIAbort("MDIR_DIST_PRUNE_INNER_SKIN must match on all ranks (including unset)");
     runOptions &= rankInfo[i][1];
+  }
   atexit(finish);
 }
 
