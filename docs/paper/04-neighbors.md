@@ -1484,13 +1484,14 @@ among workers assigns each set bit to one worker. Bits in one record share
 the target coordinates, parameters and partial force. On advancing to another
 record, the worker flushes and reloads these values only if the target changes.
 
-The moving force-only loop requires the binary32 squared distance to be
+The moving force loop, with or without the fused pressure virial,
+requires the binary32 squared distance to be
 strictly below the inward-rounded squared cutoff. For a pair region that
 can be evaluated speculatively, a select supplies an in-range squared distance for rejected candidates. A
 second select supplies exactly zero for each rejected scaled component before
 the conversion check. Such a candidate adds neither force words nor a failed
 conversion vote. Regions with displacement-dependent addresses, observers,
-the pressure virial and wide replay keep their guarded evaluation.
+including an unfused virial, and wide replay keep their guarded evaluation.
 For the Lennard-Jones inverse powers, a subnormal squared distance already
 overflows the square of its reciprocal. When approximate arithmetic is
 permitted, all uses take powers of at least two, and the cutoff bounds the
@@ -1510,7 +1511,8 @@ that pair from the provisional result. Unique ownership limits each endpoint
 to $N-1$ direct contributions. The rectangular packing admits $N<2^{26}$,
 so each endpoint partial sum of accepted direct words has magnitude at
 most $(N-1)2^{31}<2^{57}$. In the moving path a matching exclusion
-cancels that pair's direct word exactly, in either order. The tile
+cancels that pair's direct word exactly, in either order. Outside the
+packed pressure layout described below, the tile
 separates a rounded quotient with unit $2^{22}$ when both tile dimensions
 are at most 512 and $2^{21}$ otherwise. Each residual is at most half
 that unit in magnitude, and a slot receives at most one residual per
@@ -1575,8 +1577,9 @@ products. The replay indexes each excluded pair by the smaller permanent
 atom ID. A 32-bit mask resolves
 the next 32 IDs exactly. A more distant partner above the greatest
 excluded ID in that row is outside the exclusion set. The remaining
-queries use the sorted topology pairs. This index also serves physical
-force replay and remains valid when the spatial cells are rebuilt.
+queries use the sorted topology pairs. This index also serves a moving
+virial observer that the force traversal does not fuse, and it remains
+valid when the spatial cells are rebuilt.
 
 The height fixes the cell origins used by the binary32 displacement. Setup
 therefore chooses it from the atom count, box and cutoff before timing

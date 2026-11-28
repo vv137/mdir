@@ -521,8 +521,8 @@ derived shape.
 An explicit TOWERS run rebuilds at each direct evaluation and certifies
 the forces before integration. A region with one force destination
 accumulates a three- or nine-component virial result with the direct
-force. On force-only steps, eligible moving pair loops select zero words
-outside the cutoff (D430). On pressure steps the staged force flush forms
+force. Eligible moving force loops, with or without the fused virial,
+select zero words outside the cutoff (D430). On pressure steps the staged force flush forms
 the direct virial from Q28 slot forces. Dynamics use the Q18 force words.
 The exclusion blocks cancel their provisional virial contributions exactly
 in the three-limb accumulator (D457). With exclusions, the moving
