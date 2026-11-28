@@ -166,7 +166,7 @@ block subtracts the two endpoint products in the same images. Both feed
 the same three-limb sum with 28 guard bits. The forward exclusion index
 and sorted lookup serve wide force replay, which visits physical pairs
 and adds the missing wide products before the final rounding to Q32
-(D[towers-slot-virial]).
+(D457).
 
 On the GPU, a single block of `towers_recover_once` can replace the clear,
 recover and check launches. Its arguments and shared record reservation

@@ -502,7 +502,7 @@ without an eligible pair region uses the derived shape. An explicit TOWERS run t
 On pressure steps the staged force flush forms the direct virial from
 Q28 slot forces. Dynamics use the Q18 force words. The exclusion blocks
 cancel their provisional virial contributions exactly in the three-limb
-accumulator (D[towers-slot-virial]). For a topology with exclusions,
+accumulator (D457). For a topology with exclusions,
 setup allocates eight bytes per atom for the forward exclusion index used
 by wide replay.
 

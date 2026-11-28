@@ -1322,7 +1322,7 @@ slot. Distributing their displacement outer product and collecting terms
 of each slot gives $\sum_s(\mathbf x_s+\mathbf S_{c(s)})\otimes\mathbf F_s$.
 The box origin drops out because the pair forces sum to zero. Tiling
 partitions the same sum and can repeat a slot with a partial force
-(D[towers-slot-virial]).
+(D457).
 
 For a square lateral base the two tower extensions contribute
 $2r_c b_{xy}^2$. The plate contributes two lateral face strips and
@@ -1546,7 +1546,7 @@ independently of traversal order. On the 0.05 Å exclusion fixture,
 rounding the retained pair's force to Q18 would add about
 $1.9\times 10^{-7}$ relative tensor error on one frame, compared with
 about $5\times 10^{-8}$ from the mixed-precision pair evaluation on that
-frame (D[towers-slot-virial]). Wide replay adds the missing physical pair
+frame (D457). Wide replay adds the missing physical pair
 products. The replay indexes each excluded pair by the smaller permanent
 atom ID. A 32-bit mask resolves
 the next 32 IDs exactly. A more distant partner above the greatest
