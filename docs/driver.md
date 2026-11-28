@@ -479,7 +479,11 @@ median sum wins. Candidate records give the initial components. Finalists and
 cells give both components from the sample with the median sum.
 The private frame sizes its rebuild buffers from the layout used to emit the
 trial kernels. Triclinic geometry uses three rows of 18 binary64 values
-(432 bytes), including the lateral axes and supports from D453
+(432 bytes), including the lateral axes and supports from D453. The trial
+uses the shared exclusion column definitions for the forward mask and
+maximum partner. Its existing fill matches the dispatch layout that D457
+restored to two columns. The trial allocates and clears the pressure virial
+buffer using the same limb count as the force and finish kernels
 (D[towers-trial-buffers]).
 `stripe_retries` counts capacity overflows on one untimed diagnostic traversal
 of the input frame. Each overflow halves the target stripe and retries at the
