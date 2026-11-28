@@ -11,14 +11,19 @@ The ops are specified in [ops.md](ops.md), Section 8.2.
 
 ## 1. The structure
 
-There are two kinds of neighbor structure (`kind` of
-`md_exec.empty_neighbors`): the neighbor matrix of this document, on the
-CPU and on a device, and on a device only the groups of 16 particles that
-share a list, each pair once (D89, [neighbor-groups.md](neighbor-groups.md)), with an
-optional dual list (D114). `neighbor_structure = "AUTO"`, the default,
-takes the groups on a GPU for large systems and the matrix elsewhere
-(D261). The test of validity (Section 3), the order of the particles
-(Section 5), and the choice of the skins (Section 6) serve both.
+The `kind` of `md_exec.empty_neighbors` selects the neighbor matrix of
+this document, on the CPU and on a device, or the groups of 16 particles
+that share a list, each pair once, on a device (D89,
+[neighbor-groups.md](neighbor-groups.md)), with an optional dual list
+(D114). TOWERS is a separate GPU traversal (Section 2).
+`neighbor_structure = "AUTO"`, the default, takes the groups on a GPU
+for eligible large systems and the matrix elsewhere (D261).
+The test of validity (Section 3), the order of the particles
+(Section 5), and the choice of the skins (Section 6) serve the matrix and
+groups. TOWERS rebuilds for every direct evaluation without a neighbor-list
+skin. It groups particles into cell spans and sorts within each span by
+quarter-cell coordinates, breaking ties by particle ID. The simulation
+keeps the particle state in input order.
 
 The neighbor matrix holds for each particle a row of the
 particles within the reach, which is the cutoff plus the skin, as in the
@@ -59,10 +64,11 @@ Insertion groups particles by cell.
 Sort/pack orders each cell by quarter-cell coordinates and stable particle
 ID, writes positions relative to the cell center, charges, types and the two
 ID maps, and scatters each occupied span to its owners. Empty spans have
-count zero. The moving-step build keeps one reserve slot per atom. When a cell exceeds
-its primary allocation, insertion chains the excess particle keys on the
-device. Pack allocates a span of the required size and rebuilds its sorted
-contents from both sets of keys before publishing its descriptors. The host reference and device
+count zero. The moving-step build has a shared pool of one slot per atom.
+When a cell exceeds its primary allocation, insertion chains the excess
+particle keys on the device. Pack allocates a span for the entire cell
+from the pool and rebuilds its sorted contents from both sets of keys
+before publishing its descriptors. The host reference and device
 entries can also enumerate candidate multiplicities for validation.
 In the moving dispatch of a run, the per-atom input kernel also derives
 the geometry of the bins from the cell (the bin widths, and for a triclinic
@@ -75,13 +81,15 @@ scaling compute it (D[towers-input-geometry]).
 
 The optional `force-body` pass argument names a function containing a mixed
 `md_exec.pair_for` with one antisymmetric vector force. The
-GPU entry imports per-atom fields by particle ID, screens the staged tile,
-and evaluates the original pair region for candidates inside its strict
-cutoff. When the two region inputs are the rebuild charge and type in that
-order, the internal `packed-charge-type` option takes charge from the fourth
+GPU test entry normally imports per-atom fields by particle ID. It screens
+the staged tile and accepts direct contributions only when the binary32
+squared distance is strictly below the inward-rounded squared cutoff.
+When the two region inputs are the rebuild charge and type in that order, the internal
+`packed-charge-type` option takes charge from the fourth
 packed position lane and a single slot-indexed type array in place of both
-atom-indexed arrays. On the GPU, after each box setup, launch one block of
-`towers_prepare_force` with the geometry and an output sized for the compiled layout.
+atom-indexed arrays. For this GPU option, after each box setup, launch one
+block of `towers_prepare_force` with the geometry and an output sized for
+the compiled layout.
 The rectangular layout uses seven floats for the widths, quantization
 scale, screen thresholds and validity flag. The triclinic layout uses 53
 floats at FULL or 59 at HALF for the transformed geometry, slab normals,
@@ -93,26 +101,29 @@ unit face normal, the slab height, and in rows 0 and 1 the diagonal axis
 $(\mathbf n_0 \pm \mathbf n_1)/\lVert\mathbf n_0 \pm \mathbf n_1\rVert$ and the
 supports of the face normal and of the diagonal. An entry that reads it, as
 a run's does, converts the field offsets, the face normals and the lateral
-words to binary32 once per traversal into workgroup memory.
+words to binary32 once per block traversal into workgroup memory.
 On a triclinic cell the lateral filter keeps a target when the largest gap
 $\max(0, \lvert\mathbf u\cdot\mathbf p\rvert - s(\mathbf u))$ over the two
 face normals and the two diagonals is within the padded filter radius; the
 supports $s(\mathbf u)$ are the largest projections of the cross-section's
-vertices, rounded up to binary32. An orthorhombic cell takes the sum of the
-two squared face gaps, which is exact there
+vertices, rounded up to binary32. The largest gap is a lower bound on the
+distance in exact arithmetic. An orthorhombic cell takes the sum of the
+two squared face gaps, which gives the squared distance in exact arithmetic.
+The binary32 comparison uses a padded squared threshold and keeps ties
 (D453, [Section 4.8 of the paper](paper/04-neighbors.md#48-rectangular-tower-and-plate-ownership-d428)).
 Screen features and the compacted target list share
 storage with the integer force planes across the prefix barrier.
 Small read-only coefficient tables can be staged with the tile.
 `force-panel`, `force-stripe`, `force-workers` and `force-records` specialize
-the test entry. Launch one block per tower with the selected worker count
-and eight bytes of dynamic shared memory per record. The optional
-`force-residency` launch bound targets up to four resident blocks per SM. A caller supplies
-zeroed signed 64-bit force words and a zeroed status word. Status bit 0
-reports an unrepresentable pair component and bit 1 rejects the geometry or
-scale. The caller discards the result on either error. These words precede
-exclusion corrections and certification. The optional GPU `probe-force`
-entry additionally writes eight phase durations in cycles per tower, wall
+the test entry. Launch one block per tower per source split, plus the
+exclusion blocks, with the selected worker count and eight bytes of
+dynamic shared memory per record. The optional
+`force-residency` launch bound targets up to four resident blocks per SM.
+For the unchecked entry, the caller supplies zeroed signed 64-bit force
+words and a zeroed status word. Status bit 0 reports a pair component
+outside signed 64-bit conversion and bit 1 rejects the geometry or scale.
+The caller discards the result on either error. The optional GPU `probe-force`
+entry additionally writes eight phase cycle sums per tower block, wall
 time in nanoseconds, the final cycle timestamp and the number of tile attempts.
 
 The internal `certify-force` pass option emits a checked force
@@ -125,10 +136,10 @@ the following entries in order. Each entry takes its own launch boundary.
 | Entry | Arguments and work |
 |---|---|
 | `towers_force` | Accumulate into provisional words. A pair with any component outside signed 32-bit conversion contributes one to the failed-pair counter and zero provisional words. |
-| `towers_certify` | Provisional words, counter, state. One item per atom checks the inclusive signed 32-bit range. An outstanding conversion count or failed endpoint sets the replay word. |
+| `towers_certify` | Provisional words, counter, state. One item per atom checks the inclusive signed 32-bit range. With a clear fatal word, an outstanding conversion count or failed endpoint sets the replay word. |
 | `towers_clear_wide` | State, low limbs, high limbs. One item per atom clears both scratch buffers when replay is requested. |
 | `towers_recover` | Force arguments with the low buffer in place of provisional words, plus a final high-buffer argument. The GPU uses the same tower grid, worker count and shared-record capacity as the force entry. Replay needs no probe argument. |
-| `towers_check_wide` | State, low limbs, high limbs. One item per atom checks exact signed 64-bit representability. |
+| `towers_check_wide` | State, low limbs, high limbs. On replay, one item per atom checks exact signed 64-bit representability. |
 | `towers_publish` | State, provisional words, low limbs, destination. One item per atom copies the accepted result after all checks pass. |
 
 The low and high buffers, the provisional result and the publication destination
@@ -143,14 +154,21 @@ pairs. With a nonzero count the named function contains two pair regions
 with matching per-atom inputs. The second supplies the physical correction,
 including outside the direct cutoff. After the failed-pair counter, pass the
 lexicographically sorted permanent-ID pairs (smaller ID first), the rebuilt
-atom-to-slot map, the three planes of binary64 input positions and the three
-box lengths. Captured parameters follow the per-atom inputs. Keep the frame,
+atom-to-slot map, the three planes of binary64 input positions and either
+the three box lengths or the three triclinic lattice rows. Captured
+parameters follow the per-atom inputs. Keep the frame,
 maps and topology fixed through publication.
 
-The GPU force grid has one or two source splits per tower (`force-split`). Part $p$ of a split takes the column's chunks of 32 logical sources $p, p + \texttt{split}, \dots$, so that each part holds the same mix of the home, lower and upper layers; only the home and lower layers meet the home targets (D454).
-Small exclusion lists follow the towers, one pair per lane. When the list
-fills at least 128 blocks at four pairs per lane, each exclusion block reads
-up to four consecutive block-width slices. The compact group starts after
+The GPU force grid has one or two source splits per tower (`force-split`).
+Part $p$ takes chunks $p, p + \texttt{split}, \dots$ of the logical source
+column, with 32 consecutive sources per chunk. The chunks interleave the
+parts across the home, lower and upper layers as their populations
+permit. Only the lower layers and the later home slots meet a home
+target (D454).
+Small exclusion lists follow the towers, one pair per lane. With at least
+$128 \times 4 \times W$ exclusions for $W$ workers per block, each
+exclusion block reads up to four consecutive block-width slices.
+The compact group starts after
 at least half the tower blocks, leaving up to four tower blocks per
 exclusion block to overlap its completion (D431).
 The exclusion threads
@@ -173,20 +191,45 @@ block subtracts the two endpoint products in the same images. Both feed
 the same three-limb sum with 28 guard bits. The forward exclusion index
 and sorted lookup serve wide force replay, which visits physical pairs
 and adds the missing wide products before the final rounding to Q32
-(D457).
+(D457). They also serve wide energy replay and a moving virial observer
+that the force traversal does not fuse.
 
 On the GPU, a single block of `towers_recover_once` can replace the clear,
 recover and check launches. Its arguments and shared record reservation
-match `towers_recover`. It reads the replay word on the device. On failure
-it visits the whole grid with one block, including all physical corrections.
+match `towers_recover`. It reads the replay word on the device. When replay
+is requested, it visits the whole grid with one block, including all
+physical corrections.
 The multi-block sequence remains available for parallel wide recovery.
 
 D442 uses the same lattice, padded cutoff and source masks
 on devices with the matrix instruction and on devices with the scalar screen.
 
-The control-file shape for preflight is `[execution] towers_shape`. The
-fields and the current geometry qualification are in
-[Appendix A](paper/A-control-file.md).
+Set `neighbor_structure = "TOWERS"` in `[execution]` for a periodic GPU run
+in mixed precision with deterministic mode off. The optional
+`[execution]` key `towers_shape` defaults to `"AUTO"` and also accepts a
+table of pins. In the table, `cell_height` accepts `"FULL"`, `"HALF"`,
+or `"AUTO"` (the default). The fields and the current geometry
+qualification are in [Appendix A](paper/A-control-file.md).
+
+The fine grid has $n_a = \lfloor h_a r_a / r_c\rfloor$ bins on axis $a$,
+where $h_a$ is the perpendicular face height, $r_x=r_y=1$, and $r_z$ is
+1 at FULL or 2 at HALF. Preflight and the build kernels require at
+least $2r_a+1$ bins on each axis, giving three bins laterally and three
+at FULL or five at HALF axially. A fixed pressure-coupled grid reserves one bin of contraction on
+each axis where the stencil fits after removing it. On a rectangular
+pressure-coupled box with at most one fine-grid cell per atom and at
+least one axis with a reserve, the moving build uses the fine count on
+each axis while its current bin width covers $r_c/r_a$. An axis that
+becomes too short uses its reserve count where available. The allocation
+and launch dimensions retain the fine-grid size, and the device checks
+that the current widths cover the stencil (D456).
+
+In a moving force-only evaluation, the input kernel prepares geometry,
+clears the provisional force and inserts particles when the grid has at
+most one cell per atom. Pack, force and cooperative finish give four
+kernel launches in all. A larger grid uses separate setup and insertion
+launches, for six. The finish certifies the Q18 force words, performs
+wide replay if needed, and publishes the result in the same launch.
 
 ### 2.1 Steps
 

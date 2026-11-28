@@ -502,41 +502,43 @@ Boundary copies must establish completion and host visibility on the actual
 producer queue before storage is released. It does not infer overlap
 from tokens or change the existing reciprocal implementation.
 
-**Ordinary TOWERS steps (D439).** For fixed-cell velocity Verlet
-with Gaussian PME and V-rescale, the ordinary steps between host actions
-can share one graph launch. The compiler unrolls up to 16 steps. Each phase
+**Ordinary TOWERS steps (D439).** For constrained mixed-precision velocity
+Verlet with Gaussian PME and V-rescale, the ordinary steps between
+schedule boundaries can share one graph launch. The runtime unrolls up
+to 16 steps per graph launch. Each phase
 reads accepted particle and force banks and writes proposals through a device
 pointer table. The drift checks and force certificate guard subsequent
 particle work, including the final kick. The absolute step and simulation
-time advance only on acceptance. At a boundary the host reads progress and
-selects the accepted banks. A failed proposal can be replayed from those banks.
+time advance only on acceptance. The host reads progress after each graph
+launch and publishes the accepted banks at the end of the chunk. It retries
+a failed proposal once from the last accepted banks in a one-step graph.
 Coupling, output and checkpointing keep the schedule of launched steps,
 counted from the start step of the run, also after a continuation (#1014).
 Under stochastic cell rescaling the cell changes between chunks, and a
 captured kernel keeps the argument bytes of its capture. The compiler
 therefore gives every launch argument that the host derives from the cell
 a slot of a device mirror. Before each chunk the host computes those
-arguments from the current cell and writes them there on the graph's
-stream, and the captured kernels read their slots
+arguments from the current cell and writes them on the graph's stream
+when the bytes have changed. The captured kernels read their slots
 (D450). Each kernel thus receives the bytes that its launch
 would have passed at that cell. The TOWERS allocation and launch extent
-are fixed at setup. For a rectangular grid with at most one cell per
-particle, the moving build uses the fine count on each axis while its bin
-width covers the cutoff stencil. On an axis that contracts below this
-width, the build uses one fewer bin where the periodic stencil still
-fits (D456). Because the physical cutoff is unchanged under
-cell rescaling, the membership, wrapped ownership stencil, and exclusion
-displacements use the same active counts. The force entry checks the
-active widths before publication.
+are fixed at setup. With a barostat, the grid can adapt when the cell is
+rectangular, the fine grid has at most one cell per particle, and at
+least one axis has a bin to spare. The moving build uses the fine count
+on each axis while its bin width covers the cutoff stencil. On an axis
+that contracts below this width, the build uses one fewer bin where the
+periodic stencil still fits (D456). Membership, wrapped ownership and
+exclusion displacements use these same active counts. The force entry
+checks the active widths before publication.
 Setup selects the pack network before capture (D434). The ordinary force
 region includes the bonded work-unit grid when enabled (D436–D438).
 On an axis FFT mesh, each replay executes the five D435 passes. For the
 D433 cuFFT inverse-load path, the graph holds a reference to the plan
 bound to the influence table until the last replay has finished.
 
-AUTO skips the trial at 408,609 particles or more, the size of the smallest
-LAUNCH winner in the six-input RTX 4090 comparison. On smaller eligible
-inputs the setup trial alternates the order of the two paths across four pairs.
+AUTO takes LAUNCH if graph replay is ineligible. It also skips the trial
+at 408,609 particles or more, the size of the smallest LAUNCH winner in
+the six-input RTX 4090 comparison. On smaller eligible inputs the setup trial alternates the order of the two paths across four pairs.
 Replay must reduce the mean whole ordinary-step time by more than twice
 the sample standard deviation of the paired savings.
 In the six-input prototype measurement, graph submission changed throughput by

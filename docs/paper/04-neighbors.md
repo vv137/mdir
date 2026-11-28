@@ -1331,37 +1331,44 @@ import volume is $V_i = 2r_c b_{xy}^2 + 2r_c b_{xy} b_z + \pi r_c^2 b_z/2$.
 Minimizing it at fixed box volume favors shorter, wider boxes as the
 processor count rises (Eq. 1, pp. 1321–1325). [[Shaw2005]](references.md#shaw2005)
 
-For a rectangular cell at least as wide as the cutoff, a pair strictly
-inside the cutoff differs by at most one lateral bin on each axis after
-periodic imaging. The eight nonzero lateral offsets form four opposite
-pairs. Choosing the negative half in $y$, then in $x$ on the same row,
+For rectangular bins at least as wide as the cutoff on each lateral axis,
+a pair strictly inside the cutoff differs by at most one lateral bin on
+each axis after periodic imaging. The eight nonzero lateral offsets form
+four opposite pairs. Choosing the negative half in $y$, then in $x$ on the same row,
 selects exactly one source column and one target layer. This mirrors
 Shaw's lateral orientation. Axial bins at least as tall as the cutoff
 require only the nearest layers above and below. Halving the minimum
 height extends the column to two layers on each side, moving toward Shaw's
-shorter boxes. Within one column the target takes only earlier layers,
-and within one layer the later sorted slot supplies the source. Distinct
-periodic images of these offsets are required for uniqueness.
+shorter boxes. In the home layer a target takes the lower axial layers
+and the later sorted slots in its own layer. Distinct periodic offsets
+require at least three lateral bins on each axis and three axial bins
+at FULL or five at HALF.
 
-In TOWERS the owning box maps to a GPU block and imported atoms occupy
-shared memory. The traversal stages whole cells at cutoff scale. For a small packed
-type-pair coefficient table, the block also copies the coefficients once.
+In TOWERS each owning box maps to one GPU block per source split. The
+traversal stages source panels and target stripes in shared memory. For a
+small packed type-pair coefficient table, the block also copies the
+coefficients once.
 The two particle types then index a shared-memory row and column
 (D430).
-A lateral distance filter and a quantized tensor-core screen with a
-conservative error margin trim candidates. Masks encode records and
+A lateral distance filter and a quantized screen with a conservative
+error margin trim candidates. The screen has matrix-instruction and
+scalar implementations. Masks encode records and
 workers divide their candidate ranks evenly. A tower may be split between
-two blocks. Only the sources of the home and lower layers, the first in the
-column's order, meet the home targets, so contiguous halves load the first
-block more: on a Trp-cage cell of 3 x 3 x 5 bins it held 9.2 times the
+two blocks. Only the lower layers and later home slots meet a home target.
+Those layers come first in the column, so contiguous halves can put more work
+in the first block. On a Trp-cage cell of 3 x 3 x 5 bins it held 9.2 times the
 screen passes of the second, and the launch, one wave of blocks, waited for
 it. The parts therefore take chunks of 32 sources in turn, part $p$ the chunks
 $p, p + 2, \dots$; a home target's sources stay a contiguous range of the
 part's indices (D454). Newton's opposite forces
-become opposite integer words, with a certificate on the final sums and
-exact recovery. Blind evaluation and exact cancellation handle exclusions.
-The triclinic extension uses perpendicular face heights. Setup chooses the cell height from the geometry and atom count, then
-times candidate launches at that height when a force-only region is available.
+become opposite Q18 integer words. The certificate checks the final sums,
+and recovery is exact in the quantized words. Blind evaluation and exact
+cancellation handle provisional direct exclusions.
+The triclinic extension uses perpendicular face heights. With automatic
+height, setup chooses it from the geometry and atom count. Setup then
+times competing launches
+at that height when a force-only region, or a fused force and virial region
+under pressure coupling, is available.
 
 The lateral filter keeps a target whose distance to the source column may
 be within the cutoff (D453). Measured from the bin
@@ -1372,7 +1379,7 @@ For a unit vector $\mathbf e$ normal to the axis, let
 $w_P(\mathbf e) = \max_{\mathbf x\in P_\perp}\mathbf e\cdot\mathbf x$ be the
 support. $P_\perp$ is centrally symmetric, so $\lvert\mathbf e\cdot\mathbf
 x\rvert \le w_P(\mathbf e)$ for every $\mathbf x \in P_\perp$, and for a
-target at $\mathbf p$
+target projected onto the cross-section plane at $\mathbf p$
 
 $$
 \lvert\mathbf e\cdot\mathbf p\rvert - w_P(\mathbf e)
@@ -1381,11 +1388,12 @@ $$
 $$
 
 The left side bounds the distance $d(\mathbf p, P_\perp)$ of the target
-to the column from below. A component of $\mathbf p$ along the axis does not
-change $\mathbf e\cdot\mathbf p$. For a face normal $\mathbf e =
-\hat{\mathbf f}_a$ the left side is the face gap. On an orthorhombic cell
-the two face normals are orthogonal, and the sum of the squares of the two
-face gaps is $d(\mathbf p, P_\perp)^2$. On a triclinic cell the sum can exceed it: a
+to the column from below. Projecting the target onto this plane preserves
+its dot products with the four axes. For a face normal $\mathbf e =
+\hat{\mathbf f}_a$ the face gap is the left side clamped to zero. On an
+orthorhombic cell the two face normals are orthogonal, and the sum of the
+squares of the two face gaps is $d(\mathbf p, P_\perp)^2$ in exact
+arithmetic. On a triclinic cell the sum can exceed it. A
 target at the distance $t$ outside a vertex along
 $\hat{\mathbf g}_+ = (\hat{\mathbf f}_0 + \hat{\mathbf f}_1)/\lVert\hat{\mathbf
 f}_0 + \hat{\mathbf f}_1\rVert$ has the face gaps
@@ -1405,12 +1413,14 @@ Each diagonal lies in the normal cone of two opposite vertices, where the
 two face gaps are loosest. The face supports are $h_a/2$. The geometry
 kernel computes the diagonals and the four supports in binary64 from the
 vertices. The force entry rounds the axes to nearest and the supports up to
-binary32 and keeps ties. Rounding the axes, the dot product and the
-subtraction moves the bound by at most about $6\sqrt3\cdot2^{-24}B$, where
-$B$ is the coordinate bound of the screen. That is 1/48 of the staging
-allowance $2^{-15}B$ by which the filter radius already exceeds $r_c$.
-The exact distance, 0 inside $P_\perp$ and otherwise the least distance to
-its four edges, is the most that any such filter can remove.
+binary32. Rounding the axes, the dot product and the subtraction can
+raise the bound by at most about $6\sqrt3\cdot2^{-24}B$, where $B$ is the
+coordinate bound of the screen. That is less than $1/48$ of the triclinic
+staging allowance $2^{-15}B$. The kernel compares the computed squared
+gap with $(r_c+2^{-15}B)^2(1+2^{-19})$ evaluated in binary32 and keeps
+ties. The exact distance is 0 inside $P_\perp$ and otherwise the least
+distance to its four edges. It gives the tightest rejection criterion
+based only on distance to the column.
 
 The rebuild orders atoms within each cell by the three two-bit quarter-cell
 coordinates and then by stable atom ID. The six spatial bits occupy the high
@@ -1419,14 +1429,15 @@ same cell in a warp using one atomic addition per group. The resulting
 insertion order can vary. The pack orders the unique keys before gathering
 the cell-relative coordinates, charge and type and publishing the spans.
 
-For up to 256 atoms in a cell, one warp uses a bitonic network with one,
-two, four or eight keys per lane (D434). A compare across lanes
+One warp uses a bitonic network with one, two or four keys per lane
+for up to 128 atoms in a cell. WIDE also uses eight keys per lane for
+up to 256 atoms (D434). A compare across lanes
 uses an XOR shuffle. A compare across batches in the same lane uses two
 registers. Padding with the largest unsigned word places unused slots after
 all legal keys. At 256 slots the network has 36 dependent compare-exchange
-stages. For larger populations each key's rank is the number of strictly
-smaller keys. Both paths assign the same slots and thus the same ordered
-spans to the force traversal.
+stages. Beyond the selected network limit each key's rank is the number
+of strictly smaller keys. Both paths assign the same slots and thus the
+same ordered spans to the force traversal.
 
 At the chosen height, setup reads the home-span populations of the first
 rebuilt frame. If their maximum exceeds 128, AUTO specializes the moving
@@ -1436,7 +1447,7 @@ to 4,373 and from 21,720 to 4,405 SM cycles with the eight-key limit.
 Each specialization uses rank counting above its network limit, so the
 same launch remains valid as atoms move between cells.
 
-The rectangular force entry realizes the screen in the owning box's image.
+The force entry realizes the screen in the owning box's image.
 It rounds the scaled positions to a lattice and rounds the encoded source
 squared norm downward. A padded distance threshold accounts for the endpoint
 rounding.
@@ -1473,30 +1484,41 @@ among workers assigns each set bit to one worker. Bits in one record share
 the target coordinates, parameters and partial force. On advancing to another
 record, the worker flushes and reloads these values only if the target changes.
 
-The moving force-only loop compares the binary32 squared distance with the
-squared cutoff. For a pair region that can be evaluated speculatively, a
-select supplies an in-range squared distance for rejected candidates. A
+The moving force loop, with or without the fused pressure virial,
+requires the binary32 squared distance to be
+strictly below the inward-rounded squared cutoff. For a pair region that
+can be evaluated speculatively, a select supplies an in-range squared distance for rejected candidates. A
 second select supplies exactly zero for each rejected scaled component before
 the conversion check. Such a candidate adds neither force words nor a failed
 conversion vote. Regions with displacement-dependent addresses, observers,
-the pressure virial and wide replay keep their guarded evaluation.
+including an unfused virial, and wide replay keep their guarded evaluation.
 For the Lennard-Jones inverse powers, a subnormal squared distance already
-overflows the square of its reciprocal. When all uses take powers of at least
-two and the cutoff bounds the reciprocal away from underflow, the hardware
-reciprocal can flush subnormals. The radial table still uses the original
+overflows the square of its reciprocal. When approximate arithmetic is
+permitted, all uses take powers of at least two, and the cutoff bounds the
+reciprocal away from underflow, the direct loop can use a hardware
+reciprocal that flushes subnormals. The radial table still uses the original
 in-range squared distance.
 The prefix barrier ends all reads of the screening features and compacted
 target indices. The force planes occupy the same storage afterward. Streaming
 a further stripe regenerates the features before the next screen.
-A stripe that exceeds record capacity is split before any endpoint update.
+A stripe that exceeds record capacity retries at half its current size,
+rounded up, before any endpoint update.
 
 One nearest-even rounding of each scaled force component supplies both
 endpoints with opposite integer contributions. The checked entry counts a
 pair once if any scaled component fails signed 32-bit conversion and omits
 that pair from the provisional result. Unique ownership limits each endpoint
 to $N-1$ direct contributions. The rectangular packing admits $N<2^{26}$,
-so the magnitude of every partial sum of accepted words is bounded by
-$(N-1)2^{31}<2^{57}$. After lifting the tile sums, a zero outstanding
+so each endpoint partial sum of accepted direct words has magnitude at
+most $(N-1)2^{31}<2^{57}$. In the moving path a matching exclusion
+cancels that pair's direct word exactly, in either order. Outside the
+packed pressure layout described below, the tile
+separates a rounded quotient with unit $2^{22}$ when both tile dimensions
+are at most 512 and $2^{21}$ otherwise. Each residual is at most half
+that unit in magnitude, and a slot receives at most one residual per
+opposite slot, with at most 1024 slots. Thus the residual sum has
+magnitude at most $2^{30}$ and the two planes can be lifted exactly to
+a signed 64-bit tile sum. After lifting the tile sums, a zero outstanding
 failure count and a final value in $[-2^{31},2^{31}-1]$ certify each
 component at the narrow precision.
 
@@ -1510,10 +1532,12 @@ pairs in a tile before adding the lifted partials to the two limbs. A larger
 pair goes directly to the two-limb sum. The CPU enumerates owned spans.
 The result fits signed 64-bit output exactly when its high limb equals
 the sign extension of its low limb. A final publication pass ensures that
-an invalid contribution or endpoint preserves the preceding destination
-for every atom. On the moving GPU path, short exclusion lists follow the tower splits,
-one pair per lane. When four pairs per lane fill at least 128 blocks, each
-exclusion block reads up to four block-width slices. These blocks start
+an invalid contribution or unrepresentable total preserves the preceding
+destination for every atom. The moving GPU finish combines the certificate,
+conditional replay, range check and publication in one cooperative launch.
+Short exclusion lists follow the tower splits, one pair per lane. When
+the list has at least $128\times4$ times the block's thread count in pairs,
+each exclusion block reads up to four block-width slices. These blocks start
 after at least half the tower splits, with up to four tower splits per
 exclusion block left to run (D431). This ordering allows
 exclusion and tower work to overlap at the end of the grid. Integer addition
@@ -1523,12 +1547,14 @@ It cancels the direct words and their conversion vote. Wide recovery skips
 excluded direct pairs. The topology tuple loops add the physical
 corrections.
 
-The rectangular mixed-precision compiler shares the packed positions and
+The TOWERS compiler shares the packed positions and
 ownership rule among separately requested force, energy and direct virial
 kernels. The energy kernel rounds each pair energy to Q32 and sums the
-words with signed two-limb arithmetic. The tensor kernel visits physical
-pairs and accumulates the six independent components of the minimum-image
-displacement times the target force in binary64. On moving pressure steps,
+words with signed two-limb arithmetic. The standalone force-derived
+virial entry visits physical pairs and accumulates the six upper-triangle products of the staged minimum-image
+displacement and target force in binary64. The moving observer entry sums a
+virial output that the force traversal does not fuse, in binary64, with
+three diagonal or nine tensor components. On moving pressure steps,
 the force traversal uses the single sum from Section 4.8. It rounds the
 staged position to Q32 in nm and takes the exact integer outer product
 with a Q28 slot force. The tile accumulates the original Q18 word in
@@ -1551,32 +1577,41 @@ products. The replay indexes each excluded pair by the smaller permanent
 atom ID. A 32-bit mask resolves
 the next 32 IDs exactly. A more distant partner above the greatest
 excluded ID in that row is outside the exclusion set. The remaining
-queries use the sorted topology pairs. This index also serves physical
-force replay and remains valid when the spatial cells are rebuilt.
+queries use the sorted topology pairs. This index also serves wide energy
+replay and a moving virial observer that the force traversal does not
+fuse, and it remains
+valid when the spatial cells are rebuilt.
 
 The height fixes the cell origins used by the binary32 displacement. Setup
 therefore chooses it from the atom count, box and cutoff before timing
-launches. For $M$ towers on the FULL grid and mean population $p=N/M$,
-the selector takes HALF through $M/p^2=1/4$. The rectangular sweep
+launches. AUTO takes the only feasible height if just one fits. When both
+fit, for $M$ towers on the FULL grid and mean population $p=N/M$, it takes
+HALF when $M/p^2\le1/4$. The rectangular sweep
 brackets the crossover between 0.073 and 0.433. A count-only crossover
 at 724 towers also selected each rectangular winner, but missed HALF
 on a 311,971-atom truncated octahedron with 2,744 FULL towers. Within the resolved grid the trial varies the division of
 work among blocks and the storage for compact records. Each timing covers
-nine rebuilt certified force evaluations. Five shuffled rounds among the
-five fastest candidates determine the lowest median.
+nine rebuilt certified force evaluations. Five shuffled rounds among up
+to five fastest candidates, plus the fastest of an unrepresented feasible
+split if needed, determine the lowest median of rebuild and pair time
+combined.
 
 For a triclinic cell with lattice matrix $H$, a position is binned by its
 wrapped fractional coordinates. The bin counts use the three perpendicular
 face heights. Insertion converts the displacement about the fractional bin
 center to Cartesian coordinates in binary64 and stores it in binary32.
-The staged endpoint adds a precomputed Cartesian bin translation. A strict
-pair must pass the slab bound on each of the two reciprocal normals. Their
-squared gaps cannot be added for an oblique basis. A physical exclusion
-outside the direct stencil still uses its closest periodic image. An
-initial image of length $R$ bounds the translations worth testing along
-axis $i$ by $|u_i-n_i| \le R/h_i$, where $h_i$ is the perpendicular face
-height. The same endpoint orientation is used to cancel a blind direct
-term and its conversion vote.
+The staged endpoint adds a precomputed Cartesian bin translation. The
+lateral filter uses the four-axis bound above. A physical exclusion
+outside the direct stencil still uses its closest periodic image.
+In exact arithmetic, an initial image of length $R$ bounds the translations
+worth testing along lattice axis $i$ by $\lvert u_i-n_i\rvert\le R/h_i^\mathrm{cell}$,
+where $u_i$ is the fractional displacement, $n_i$ the image index and
+$h_i^\mathrm{cell}$ the perpendicular height of the full cell. The image's
+projection on the unit face normal has magnitude
+$h_i^\mathrm{cell}\lvert u_i-n_i\rvert$, which is bounded by the image length.
+The GPU forms a conservative height from the rounded bin width and widens
+the fractional bounds. The same endpoint orientation is used to cancel a blind
+direct term and its conversion vote.
 
 The geometry of the bins depends only on the lattice $H$ and the bin
 counts. In a run, thread 0 of the per-atom input kernel compares the words

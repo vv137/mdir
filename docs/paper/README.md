@@ -16,12 +16,13 @@ each pair once; choose and fuse the loops; assign a floating-point type
 to each value by its role; and lower the result to OpenMP or to NVIDIA
 GPUs, specialized to the topology and the parameters at hand. Three
 neighbor structures share one pair body: a matrix of neighbors; groups
-of 16 particles with a dual list pruned by its own exact test; and
-TOWERS, which keeps no list, rebuilds its cells every step, and assigns
-each pair to one GPU block by the Neutral Territory decomposition, with
-a distance screen on tensor cores where the device has them and integer
-force sums that give the same force words for every launch shape at fixed
-geometry. The reciprocal sum is particle mesh Ewald with a Gaussian or a
+of 16 particles with an optional dual list pruned by its own exact test;
+and TOWERS, which keeps no pair list and rebuilds its cells at each direct
+evaluation. The Neutral Territory decomposition assigns each direct pair
+one owner. A quantized distance screen uses tensor cores on supported
+devices by default and has a scalar path. Checked integer sums preserve
+the force words across launch tiles and source splits at fixed cell
+height and geometry. The reciprocal sum is particle mesh Ewald with a Gaussian or a
 prolate spheroidal splitting. At the first milestone, before TOWERS and
 the prolate splitting, on one RTX 4090 in mixed precision at 2 fs, MDIR
 ran the systems of the Amber GPU benchmark suite up to Cellulose at
@@ -31,7 +32,7 @@ pressure;
 [Section 10](10-performance.md) compares it with pmemd.cuda 26 under one
 protocol on the same device, and with GROMACS 2026.3 on ubiquitin in
 OPC. The paper derives the methods as they are implemented, among them
-the exactness of the TOWERS screen and of its fixed-point forces, and an
+the conservative TOWERS screen and the exact accumulation of its quantized force words, and an
 analysis of a drift of the energy that showed that a closed-form solver
 of rigid water loses in single precision what an iterative one keeps.
 

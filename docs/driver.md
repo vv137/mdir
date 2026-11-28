@@ -402,10 +402,11 @@ submits each kernel as it comes. On the CPU target the default resolves to
 `"LAUNCH"` (category `rule`), and a given `"SPANS"` is refused. The log ends
 with the counts of the spans. `MDRT_SPANS=0` turns them off for a
 comparison (docs/environment.md). `"GRAPH"` uses CUDA graph replay for
-constrained TOWERS dynamics with velocity Verlet, Gaussian PME and
-V-rescale, at a fixed cell or under stochastic cell rescaling: the kernels
-of a chunk read the launch arguments that the cell sets from a device
-mirror, which the host fills before each chunk (D450). Its observations fall on the steps of `"LAUNCH"`, counted
+constrained mixed-precision TOWERS dynamics with velocity Verlet,
+Gaussian PME and V-rescale, at a fixed cell or under stochastic cell
+rescaling. The kernels of a chunk read cell-dependent arguments from a
+device mirror, which the host updates before the chunk if its bytes
+changed (D450). Its observations fall on the steps of `"LAUNCH"`, counted
 from the start step, also when a checkpoint is continued at a step that is
 not a multiple of an interval (#1014). On eligible inputs with at least 408,609 particles, `"AUTO"`
 selects LAUNCH before timing. The log and manifest record category `rule`
@@ -414,12 +415,12 @@ eligible inputs AUTO times both paths on disposable states at setup.
 A request for GRAPH outside its scope gives a reason. AUTO uses LAUNCH there
 and includes the reason in the setup log.
 
-The setup log and the start event's `resolved_choices.step_graph` object
-record the requested and selected paths. Four pairs alternate which path runs first. Each
-candidate discards graph construction and the first half of the remaining
-chunks. The record gives the mean times and each pair's LAUNCH minus GRAPH
-time in µs per ordinary step. GRAPH must save more than twice the sample
-standard deviation of those four differences. Otherwise AUTO keeps LAUNCH,
+The `MDIR: step_graph` log line and the start event's
+`resolved_choices.step_graph` object record `requested` and `value`. Four
+pairs alternate which path runs first. Each candidate discards graph construction and the first half of the remaining
+chunks. The record gives `launch_us`, `graph_us`, and `paired_gain_us`, the
+LAUNCH minus GRAPH times of each pair in µs per ordinary step. GRAPH must
+save more than twice the sample standard deviation of those four differences. Otherwise AUTO keeps LAUNCH,
 sets `below_noise` and logs `within noise` for the GRAPH gain. `setup_ms` measures elapsed wall time for the disposable
 runs, including input loading, compilation and warm-up. The `launch_setup`
 and `graph_setup` records give wall seconds for compilation (`compile_s`)
@@ -430,10 +431,11 @@ PTX, cubin and host object counts distinguish cache hits from compilation.
 `shared_lowering` indicates reuse of the other candidate’s common passes. Set `step_graph` to the
 record's `value` to pin that choice and skip the trial. Python exposes
 `LAUNCH`, `GRAPH` and `AUTO` through `Execution.step_graph` and refuses
-`SPANS`. `mdir pin MANIFEST` prints
-the latest invocation’s resolved `[execution]` keys as TOML, including
-the TOWERS shape when present and the step timings in a comment. Python's segmented simulations
-currently resolve AUTO to LAUNCH. See D439.
+`SPANS`. Python also refuses GRAPH because it does not support TOWERS,
+and its segmented simulations resolve AUTO to LAUNCH. `mdir pin MANIFEST`
+prints the latest start event's resolved `[execution]` keys as TOML,
+including the TOWERS shape when present and the step timings in a comment.
+See D439.
 
 The `[execution] term_streams` key chooses the device streams of the
 force terms (D449). `"SINGLE"`, the default, issues every
@@ -447,8 +449,8 @@ CPU target every value resolves to `"SINGLE"`. The setup log line
 `MDIR: term_streams` and the manifest's `resolved_choices.term_streams`
 give the request, the value, the reason, the inputs and
 `changes_rounding`; `mdir pin MANIFEST` writes the key. Python takes
-`Execution.term_streams`. The streams are forked and joined by events, so a
-step graph (`step_graph`) captures them as parallel branches.
+`Execution.term_streams`. Events fork and join the enabled independent
+streams, so an ordinary step graph captures them as parallel branches.
 
 The `[execution] coupling_step` key chooses where the arithmetic of the
 coupling step on the sums of the step runs (D452).
@@ -464,59 +466,83 @@ simulation of the Python interface, under a Nose–Hoover chain and under Langev
 `resolved_choices.coupling_step` give the request, the value and the
 reason; `mdir pin MANIFEST` writes the key.
 
-For periodic TOWERS preflight, `[execution] towers_shape` accepts an
-inline table such as `{threads = 512, blocks_per_sm = 2, panel = 352,
+For periodic TOWERS, `[execution] towers_shape` defaults to `"AUTO"` and
+accepts an inline table such as `{threads = 512, blocks_per_sm = 2, panel = 352,
 stripe = 384, records = 1536, split = 1, cell_height = "HALF"}` on one
-TOML line. The device limits and packed frame determine the available
-tile sizes. AUTO chooses FULL or HALF from the perpendicular face heights, cutoff and
-atom count. At that height, it times feasible launches on a private copy of
-the initial frame, including the rebuild, direct force (or force and virial
-for a pressure-coupled run), and cooperative finish. It repeats the fastest
-five launches in shuffled order, including the best launch of the other split
-if all five share one split. For each sample, setup adds the insert/pack
-rebuild time (`rebuild_us`) to the force/finish time (`pair_us`). The smallest
-median sum wins. Candidate records give the initial components. Finalists and
-cells give both components from the sample with the median sum.
-`stripe_retries` counts capacity overflows on one untimed diagnostic traversal
-of the input frame. Each overflow halves the target stripe and retries at the
-same position. More records use eight additional shared-memory bytes per
-record and can reduce the number of resident blocks. AUTO tries the existing
+TOML line. The device limits and initial cell populations determine tile
+sizes. AUTO height uses the perpendicular face heights, cutoff, and atom
+count. `mdir check` reports preflight under `run.neighbors.towers_shape`
+with `--json`. It checks compiled occupancy when the device, toolkit, and an
+eligible region are available. Run setup requires a visible CUDA device.
+At the resolved height, the setup trial times feasible launches on a private
+copy of the initial frame, including the moving rebuild, direct force (or
+force and virial under pressure coupling), and cooperative finish. It
+repeats up to five fastest launches five times in shuffled order, adding
+the fastest launch of an unrepresented feasible split. For each sample,
+setup adds `rebuild_us` to `pair_us`. The smallest median combined time
+wins. Each timed entry in `cells` represents the best launch for a split,
+with its initial trials under `candidates`. The initial scores are
+`initial_us`. Cells and `finalists` give `median_us` and the components from
+that sample. `stripe_retries` counts capacity overflows on one untimed
+diagnostic traversal when records are below full capacity. Each overflow
+retries the same target start with the stripe size halved, rounded up.
+Each record uses eight shared-memory bytes. More records can reduce the
+number of resident blocks. AUTO tries the existing
 full and reduced capacities within each split.
-The optional `pack` field accepts `"AUTO"`, `"COMPACT"`, or `"WIDE"`.
-AUTO selects WIDE when the maximum initial cell population exceeds 128
-at the resolved height. The setup record gives the pack, maximum and mean
-cell populations, their source, and the selection rule. The compiled run
-uses that pack at every rebuild.
-An explicit field fixes its axis. A continuation takes the checkpoint height.
+The optional `pack` field accepts `"AUTO"` (default), `"COMPACT"`, or
+`"WIDE"`. AUTO selects WIDE when the maximum initial cell population exceeds
+128 at the resolved height. The setup record gives `effective.pack`,
+`maximum_population`, `mean_population`, `population_source`, and `pack_rule`.
+The compiled run uses that pack at every rebuild. An explicit field pins
+its value. A TOWERS continuation uses the saved height when present.
 The optional `screen` field accepts `"AUTO"` (default), `"MMA"`, or
 `"SCALAR"`. AUTO uses MMA on compute capability 7.5 and newer and scalar
 binary32 fused multiply-adds on older devices. Requesting MMA on an older
-device fails during preflight. The setup log and manifest record the
-effective screen and the reason for its selection (D442).
+device fails during preflight. The setup record gives `effective.screen`
+and `screen_reason` (D442).
 
-The log and the manifest's `effective.towers_shape` record the cell medians
-in microseconds, winning shape, margin over the runner-up, whether the
-interquartile ranges overlap, and trial cost in milliseconds. A grid-cache
-hit reuses that record. A single feasible launch skips candidate timing. A program
-without an eligible pair region uses the derived shape. An explicit TOWERS run then rebuilds from the current positions at each direct evaluation and certifies the forces before integration. Pressure steps accumulate direct force and virial together. On force-only steps, eligible moving pair loops select zero words outside the cutoff (D430).
-On pressure steps the staged force flush forms the direct virial from
-Q28 slot forces. Dynamics use the Q18 force words. The exclusion blocks
-cancel their provisional virial contributions exactly in the three-limb
-accumulator (D457). For a topology with exclusions,
-setup allocates eight bytes per atom for the forward exclusion index used
-by wide replay.
+The `MDIR: TOWERS launch shape` log line and the manifest's
+`effective.towers_shape` hold the setup report. Its `requested` and `source`
+describe the request and its provenance, and `effective` gives the selected
+shape. `candidate_cells` and `launch_candidates` give the grid choices and
+launch proposals. An eligible compiled pair reports `force_kernel` and its
+occupancy check in `register_check`. The manifest also records the selected
+shape in `resolved_choices.towers_shape` for explicit TOWERS runs. A timed
+report includes `winner`, `winner_cell`, `winner_index`, `timed_candidates`,
+`margin_us`, `below_noise`, and `trial_cost_ms`. The margin compares the
+best launches of the available splits. A split's `spread_us` is its fourth
+sample minus its second in sorted order. `below_noise` is true when the
+winning split's fourth sample reaches the runner-up split's second. A cache hit has
+`selection = "grid cache"`, sets `trial_cost_ms` to zero and keeps the
+original cost in `recorded_trial_cost_ms`. A single feasible launch skips
+candidate timing. A program without an eligible pair region uses the
+derived shape.
 
-For rectangular pressure-coupled runs whose fine grid fits the moving
-particle launch, the setup report gives the nominal `grid_bins` and marks
-`adaptive_grid`. The moving build uses the fine counts where the current
+An explicit TOWERS run rebuilds at each direct evaluation and certifies
+the forces before integration. A region with one force destination
+accumulates a three- or nine-component virial result with the direct
+force. Eligible moving force loops, with or without the fused virial,
+select zero words outside the cutoff (D430). On pressure steps the staged force flush forms
+the direct virial from Q28 slot forces. Dynamics use the Q18 force words.
+The exclusion blocks cancel their provisional virial contributions exactly
+in the three-limb accumulator (D457). With exclusions, the moving
+dispatcher allocates eight bytes per atom for the forward exclusion index,
+which wide force and energy replay read, as does a virial observer that
+the force traversal does not fuse.
+
+The setup report gives `grid_bins` and `adaptive_grid`. The grid adapts
+under a barostat if the cell is rectangular, the fine grid has at most
+one bin per particle, and at least one axis can lose a bin while the
+stencil still fits. The moving build uses the fine counts where the current
 bin widths cover the ownership stencil. When an axis crosses its lower
 width boundary, the build uses the reserved count on that axis and
 rebuilds membership and the periodic stencil before evaluating the force.
-The device checks the resulting widths. Triclinic and sparse grids use
-the fixed reserve of D450 (D456).
+The device checks the resulting widths. Other pressure-coupled grids
+reserve one bin at setup on each axis where the stencil permits it (D456).
 
-The effective manifest and checkpoint reserve `towers_cell_height` for the
-resolved height.
+An explicit TOWERS run records the resolved `"FULL"` or `"HALF"` in
+`effective.towers_cell_height` in the manifest and the `towers_cell_height`
+attribute of the checkpoint's `/parameters/mdir` group.
 See [Appendix A](paper/A-control-file.md) for AUTO fields.
 
 ## 2. The driver
