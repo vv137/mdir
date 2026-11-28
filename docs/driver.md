@@ -477,6 +477,10 @@ if all five share one split. For each sample, setup adds the insert/pack
 rebuild time (`rebuild_us`) to the force/finish time (`pair_us`). The smallest
 median sum wins. Candidate records give the initial components. Finalists and
 cells give both components from the sample with the median sum.
+The private frame sizes its rebuild buffers from the layout used to emit the
+trial kernels. Triclinic geometry uses three rows of 18 binary64 values
+(432 bytes), including the lateral axes and supports from D453
+(D[towers-trial-buffers]).
 `stripe_retries` counts capacity overflows on one untimed diagnostic traversal
 of the input frame. Each overflow halves the target stripe and retries at the
 same position. More records use eight additional shared-memory bytes per
