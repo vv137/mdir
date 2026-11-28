@@ -1485,6 +1485,24 @@ overflows the square of its reciprocal. When all uses take powers of at least
 two and the cutoff bounds the reciprocal away from underflow, the hardware
 reciprocal can flush subnormals. The radial table still uses the original
 in-range squared distance.
+
+A central pair region yields $s(r^2)\,\mathbf d$, the radial factor times the
+displacement. On the certified GPU path the loop selects the factor, not the
+three components, for a rejected candidate, and the moving traversal
+multiplies the factor by the word scale $w = 2^{18}$ before the displacement:
+$x_a = d_a (s w)$. Multiplication by a power of two is exact unless it overflows, so
+$x_a = (d_a s) w$ to the bit whenever $s w$ is finite. An overflow can only
+add a failed conversion, which selects the exact replay
+(D[towers-pair-tail]). One test then screens the three components:
+$n = \mathrm{fl}(x_1^2 + \mathrm{fl}(x_2^2 + \mathrm{fl}(x_3^2)))$, with fused
+multiply-adds. Rounding to nearest is monotone and the addends are
+nonnegative, so a component with $\lvert x_a\rvert \ge 2^{31}$ gives
+$n \ge 2^{62}$, and a NaN or an infinity gives a NaN or an infinity. Hence
+$n < 2^{62}$ implies that every component lies in $(-2^{31}, 2^{31})$. Only
+when $n \ge 2^{62}$, or $n$ is not a number, do the six endpoint comparisons
+decide, so the accepted words and the failure votes are those of the
+component tests. The decision record gives the measured kernel times.
+
 The prefix barrier ends all reads of the screening features and compacted
 target indices. The force planes occupy the same storage afterward. Streaming
 a further stripe regenerates the features before the next screen.
