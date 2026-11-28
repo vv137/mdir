@@ -1,0 +1,39 @@
+# TOWERS diagnostics follow what TOWERS uses (D[towers-audit], #1060).
+# `rebuild_interval` has no effect on TOWERS, which rebuilds at each force
+# evaluation: the warning says so and not that pairs may be missed, which
+# the matrix still warns. `pruned_distance` keeps a dual list, which TOWERS
+# does not have: an explicit TOWERS refuses it. `mdir pin` writes the
+# resolved `screen` of the TOWERS shape and refuses a record without one.
+#
+# RUN: rm -rf %t && mkdir -p %t
+# RUN: cp %S/../../examples/argon/argon.pdb %t/
+# RUN: sed -e '/^trajectory/d' -e 's/"CPU"/"GPU"/' -e 's/"DOUBLE"/"MIXED"/' %S/../../examples/argon/argon.toml > %t/towers.toml
+# RUN: echo 'neighbor_structure = "TOWERS"' >> %t/towers.toml
+# RUN: sed -e '/^\[energy\]/a rebuild_interval = 10' %t/towers.toml > %t/towers-interval.toml
+# RUN: sed -e '/^neighbor_structure/s/TOWERS/MATRIX/' %t/towers-interval.toml > %t/matrix-interval.toml
+# RUN: sed -e '/^\[energy\]/a pruned_distance = 9.0' %t/towers.toml > %t/towers-pruned.toml
+# RUN: cd %t && mdir check towers-interval.toml 2>&1 | FileCheck %s --check-prefix=UNUSED --implicit-check-not="may miss"
+# RUN: cd %t && mdir check --json towers-interval.toml | FileCheck %s --check-prefix=UNUSED-JSON
+# RUN: cd %t && mdir check matrix-interval.toml 2>&1 | FileCheck %s --check-prefix=MATRIX
+# RUN: cd %t && not mdir check towers-pruned.toml 2>&1 | FileCheck %s --check-prefix=PRUNED
+# RUN: cd %t && mdir check towers.toml 2>&1 | FileCheck %s --check-prefix=TOWERS
+# UNUSED: warning: 'rebuild_interval = 10' has no effect: TOWERS rebuilds its grid at each force evaluation
+# UNUSED-JSON: "rebuild_interval_unused"
+# MATRIX: warning: 'rebuild_interval = 10' skips validity tests between rebuilds and may miss pairs
+# PRUNED: 'pruned_distance' keeps a dual list, which needs 'neighbor_structure = "GROUPS"'
+# TOWERS: neighbors: towers
+#
+# The screen of a record is pinned with the rest of the shape, and the
+# pinned keys are accepted by `mdir check`.
+# RUN: echo '{"event":"start","resolved_choices":{"step_graph":{"value":"LAUNCH"},"towers_shape":{"threads":128,"blocks_per_sm":1,"stripe":64,"panel":64,"records":16,"split":1,"pack":"COMPACT","screen":"SCALAR","cell_height":"FULL"}}}' > %t/scalar.jsonl
+# RUN: sed -e 's/"SCALAR"/"AUTO"/' %t/scalar.jsonl > %t/auto.jsonl
+# RUN: sed -e 's/"screen":"SCALAR",//' %t/scalar.jsonl > %t/missing.jsonl
+# RUN: mdir pin %t/scalar.jsonl | FileCheck %s --check-prefix=PIN
+# RUN: not mdir pin %t/auto.jsonl 2>&1 | FileCheck %s --check-prefix=NOSCREEN
+# RUN: not mdir pin %t/missing.jsonl 2>&1 | FileCheck %s --check-prefix=NOSCREEN
+# RUN: sed -e '/^\[execution\]/,$d' %t/towers.toml > %t/pinned.toml
+# RUN: mdir pin %t/scalar.jsonl >> %t/pinned.toml
+# RUN: sed -n '/^\[execution\]/,$p' %t/towers.toml | sed -e '1d' -e '/^neighbor_structure/d' >> %t/pinned.toml
+# RUN: cd %t && mdir check pinned.toml 2>&1 | FileCheck %s --check-prefix=TOWERS
+# PIN: towers_shape = { threads = 128, blocks_per_sm = 1, panel = 64, stripe = 64, records = 16, split = 1, pack = "COMPACT", screen = "SCALAR", cell_height = "FULL" }
+# NOSCREEN: incomplete TOWERS screen

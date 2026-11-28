@@ -399,7 +399,16 @@ static Preflight inspect(const Control &control) {
     if (llvm::sys::fs::exists(previous))
       backUp("checkpoint", previous);
   }
-  if (control.rebuildPeriod > 0)
+  // TOWERS rebuilds and certifies its grid at each direct evaluation and
+  // takes no interval (D[towers-audit]).
+  if (control.rebuildPeriod > 0 &&
+      control.neighborStructure == NeighborStructure::Towers)
+    report.warnings.push_back(
+        {"rebuild_interval_unused",
+         "'rebuild_interval = " + std::to_string(control.rebuildPeriod) +
+             "' has no effect: TOWERS rebuilds its grid at each force "
+             "evaluation; remove the key"});
+  else if (control.rebuildPeriod > 0)
     report.warnings.push_back(
         {"fixed_rebuild_interval",
          "'rebuild_interval = " + std::to_string(control.rebuildPeriod) +
