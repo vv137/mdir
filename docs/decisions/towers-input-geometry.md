@@ -35,32 +35,71 @@ Two variants of the main program, traced with Nsight Systems on RTX 4090 over 4,
 
 ## 3. The input kernel with this change
 
-The same traces from the built change against main (input kernel median over the graph launches; 3,564 in NVT, 3,168 in NPT, 4,000 steps):
+Main and the built change traced back to back in one job, input by input, and again in a second job in the opposite order (Nsight Systems, RTX 4090, 4,000 NVT steps under TOWERS; median and p10–p90 over the 3,564 graph launches, per job):
 
-| Input | Cell | main (µs) | this change (µs) |
-|---|---|---:|---:|
-| Trp-cage ff19SB+OPC, NVT | triclinic | 10.30 | 4.58 |
-| Trp-cage ff19SB+OPC, NPT | triclinic | 9.60 | 4.54 |
-| Trp-cage ff14SB+TIP3P, NVT | triclinic | 10.50 | 4.32 |
-| Trp-cage ff14SB+TIP3P, NPT | triclinic | 10.50 | 4.45 |
-| JAC, NVT | rectangular | 4.00 | 3.68 |
-| TIP3P 10k, NVT | rectangular | 3.36 | 3.01 |
+| Input | Cell | main (µs) | change (µs) |
+|---|---|---|---|
+| Trp-cage ff19SB+OPC | triclinic | 9.34 (9.15–10.50); 9.38 (9.15–10.53) | 4.77 (3.39–5.25); 4.58 (3.39–5.09) |
+| Trp-cage ff14SB+TIP3P | triclinic | 10.40 (9.22–11.65); 10.08 (9.18–11.55) | 4.67 (3.62–5.15); 4.48 (3.26–4.96) |
+| JAC | rectangular | 3.58 (3.55–4.00); 3.58 (3.55–4.03) | 3.33 (3.30–3.71); 3.33 (3.30–3.74) |
+| TIP3P 10k | rectangular | 3.30 (3.01–3.36); 3.36 (3.01–3.39) | 3.33 (3.01–3.36); 3.33 (2.98–3.36) |
 
-1. [measured] In NPT the launches over 8 µs, those that recompute the geometry, are the 396 launches of the evaluation that follows each scaling (one per coupling period of 10 steps), and 4 to 6 of the 3,168 graph launches. On main every launch takes over 8 µs on the triclinic cells.
+[measured] The median falls by 4.7 µs (ff19SB) and 5.7 µs (ff14SB) on the triclinic cells and by 0.25 µs on JAC, whose geometry is three pairs of divisions; TIP3P 10k is unchanged.
+
+From single traces of each build under NPT (C-rescale every 10 steps; separate jobs):
+
+1. [measured] In NPT the launches over 8 µs, those that recompute the geometry, are one launch per coupling period of 10 steps (396 in 4,000 steps, all of one kernel of the launch path) and 4 to 6 of the 3,168 graph launches. On main every launch takes over 8 µs on the triclinic cells.
 2. [measured] The kernel that writes NaN into the box runs once per run: the kernels launched once in the trace grow by one (190 to 191, ff19SB NPT; 159 to 160, ff14SB NPT).
 
 ## 4. Why the divisions stay
 
 1. [derived] The quotient of the fractional conversion is stored in the coordinates that the force kernel reads (`raw`) and enters the binary32 local coordinates through the lattice product. A product by a rounded reciprocal differs from the correctly rounded quotient in the last bit for some positions. Such a difference changes the binary32 coordinates only rarely, so a few frames could agree by chance; the force words would not be bitwise those of main by construction.
-2. [derived] A correctly rounded quotient from a stored reciprocal takes a product and a residual correction (two fused multiply-adds per correction). It saves less than the 0.4 µs that the plain product saved.
+2. [hypothesis] A correctly rounded quotient from a stored reciprocal takes a product and residual corrections (two fused multiply-adds each), so it would save less than the 0.4 µs that the plain product saved. Not measured.
 3. This decision keeps the divisions. The 0.4 µs is recorded as measured and not taken.
 
 ## 5. What remains
 
-[measured] With the geometry skipped, the input kernel on the triclinic cells is bimodal: about 15% of the launches take 3.1–3.6 µs, the rest 4.9–5.1 µs. The pack kernel that follows (`towers_pack`) is bimodal in the same steps (4.7 against 7.2 µs median, ff19SB) on main as well, and not on the rectangular cell (2.6 µs). Both kernels take a longer path on the same steps, which points to the population of the cells (members beyond the capacity go to the overflow lists of the build), not to the geometry. It is left to a separate issue.
+1. [measured] With the geometry skipped, the input kernel on the triclinic cells is bimodal: about 15% of the launches take 3.1–3.6 µs, the rest 4.5–5.1 µs. The pack kernel that follows (`towers_pack`) is slower in the same steps (median 7.2 against 4.7 µs, ff19SB), on main as well, and is not bimodal on the rectangular cell (2.6 µs).
+2. [hypothesis] Both kernels take a longer path in the same steps because of the population of the cells: members beyond the capacity go to the overflow lists of the build. Not tested here; left to a separate issue. The 3 µs of the rectangular cells is therefore not reached on the triclinic cells.
 
 ## 6. Validation
 
-See the pull request for the numbers: the trajectories of main and of this change in a configuration where main repeats itself bit for bit, NVT and NPT, on both Trp-cage inputs, a Trp-cage substitute in a truncated octahedron and the rectangular controls; and the test below.
+TOWERS runs only on the GPU in mixed precision, so there is no CPU or `double` arm.
 
-`test/Driver/towers-input-geometry-gpu.test` runs the dipeptide under a barostat that compresses the cell by several percent, in a rectangular and a triclinic cell, with LAUNCH and with GRAPH. A run of 200 steps is compared with 100 steps continued from the checkpoint of the same run at step 100, within ten times the spread of two uninterrupted runs. The continued run starts without a geometry, so a geometry kept from an earlier cell shows as a difference.
+**Trajectory identity.** Two runs of main with the default controls differ after 10 steps. With reaction field ($\epsilon_{\mathrm{rf}} = 78.5$) in place of PME and `MDIR_TUPLE_SUMS=integer-direct`, main repeats itself bit for bit. In that configuration, two runs of main and one of this change were compared after 200 steps from the same frame: the forces, positions and velocities of every particle in the checkpoint, as text of 17 significant digits (RTX 4090).
+
+| Case | Cell | Atoms | main = main again | change = main |
+|---|---|---:|---|---|
+| Trp-cage ff19SB+OPC NVT, two frames | triclinic | 8,602 | identical | identical |
+| Trp-cage ff14SB+TIP3P NVT, two frames | triclinic | 6,545 | identical | identical |
+| Trp-cage ff14SB+TIP3P in a truncated octahedron (tleap `solvateOct`, 10 Å), NVT, two frames | triclinic | 17,507 | identical | identical |
+| Trp-cage ff19SB+OPC NPT (C-rescale every 10 steps; volume +0.5%) | triclinic | 8,602 | identical | identical |
+| Trp-cage ff14SB+TIP3P NPT | triclinic | 6,545 | identical | identical |
+| Octahedron NPT | triclinic | 17,507 | identical | identical |
+| TIP3P 10k NVT and NPT | rectangular | 9,989 | identical | identical |
+| JAC NVT | rectangular | 23,558 | differs | not comparable |
+
+[measured] Each of these runs evaluates the TOWERS forces at every step from a kept geometry (NVT) or from one recomputed after a scaling (NPT), and every word of the state matches main. The pairs were not enumerated again: the binning is the same arithmetic on the same words, and identical trajectories imply the force words of main at every step.
+
+**The test.** `test/Driver/towers-input-geometry-gpu.test` runs the dipeptide under C-rescale at 500 bar, which compresses the cell by 2.4% between steps 100 and 200, in a rectangular and a triclinic cell, with LAUNCH and with GRAPH. A run of 200 steps is compared with 100 steps continued from the checkpoint of the same run at step 100, within ten times the spread of two uninterrupted runs (at least $10^{-5}$ relative in positions). The continued run starts without a geometry, so a geometry kept from an earlier cell shows as a difference.
+
+| Build | Relative position error, rectangular (bound) | triclinic | triclinic, GRAPH | Result |
+|---|---:|---:|---:|---|
+| this change | 6.7e-8 (1e-5) | 8.3e-8 (1e-5) | 1.0e-7 (1e-5) | pass |
+| main | | | | pass |
+| geometry computed only while the box is NaN (a stale geometry) | 3.0e-2 (1e-5) | | | fails |
+
+## 7. Throughput
+
+RTX 4090, 2 fs, TOWERS, two jobs (main then change, change then main), three runs per arm per job, trimmed stationary rate:
+
+| Input | Ensemble | main (µs/step) | change (µs/step) | change/main, per job |
+|---|---|---:|---:|---|
+| Trp-cage ff19SB+OPC | NVT | 159.42 ± 1.99 | 154.57 ± 2.11 | 0.971, 0.969 |
+| Trp-cage ff19SB+OPC | NPT | 203.13 ± 2.58 | 199.05 ± 2.71 | 0.981, 0.979 |
+| Trp-cage ff14SB+TIP3P | NVT | 119.99 ± 1.46 | 114.52 ± 1.51 | 0.955, 0.953 |
+| Trp-cage ff14SB+TIP3P | NPT | 154.50 ± 2.35 | 150.59 ± 2.50 | 0.975, 0.974 |
+| JAC | NVT | 98.50 ± 1.12 | 98.39 ± 1.27 | 1.000, 0.998 |
+| TIP3P 10k | NVT | 70.71 ± 0.71 | 70.68 ± 0.70 | 0.999, 1.000 |
+
+[measured] Means ± SD over the six runs of both jobs; the SD is mostly the difference between the clocks of the two jobs (SM medians 2,685–2,700 and 2,745–2,760 MHz). The step saves 4.9 µs (ff19SB) and 5.5 µs (ff14SB) in NVT, 4.1 and 3.9 µs in NPT; the rectangular inputs are unchanged.
