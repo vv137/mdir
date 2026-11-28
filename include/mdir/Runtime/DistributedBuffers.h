@@ -20,6 +20,17 @@ enum MdirDistributedBuffer {
   MdirDistributedBuffers
 };
 
+struct MdirBufferPlacement {
+  uint64_t highwater, largest, multi;
+};
+
+static inline void mdirNoteBufferPlacement(struct MdirBufferPlacement *placement,
+                                           uint64_t end, uint64_t extent, int multi) {
+  if (end > placement->highwater) placement->highwater = end;
+  if (extent > placement->largest) placement->largest = extent;
+  if (multi) placement->multi = 1;
+}
+
 static inline const char *mdirDistributedBufferName(int slot) {
   static const char *const names[] = {
     "matrix_entries", "matrix_rows", "image_slots", "tuple_incidence",

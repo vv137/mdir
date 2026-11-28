@@ -92,7 +92,11 @@ static struct TransportBuffer *transportBuffers;
 static size_t transportCount, transportRoom;
 static uint64_t transportPeak[MdirDistributedBuffers];
 static uint64_t transportIntervalPeak[MdirDistributedBuffers];
-static int measureTransport, pinTransport;
+static int measureTransport, pinTransport, productionTransport;
+static struct TransportBuffer *productionBuffers;
+static size_t productionCount, productionRoom;
+static struct MdirBufferPlacement productionPlacement[MdirDistributedBuffers];
+static size_t productionLive[MdirDistributedBuffers];
 
 static struct TransportArena *transportArena(int role, size_t bytes) {
   struct TransportArena *arena = malloc(sizeof(*arena));
@@ -121,6 +125,8 @@ static void resetTransportDemand(void) {
 }
 
 void mdrtNCCLBeginDistributedBuffers(const uint64_t *pin, int trial, int64_t firstStep, int rank) {
+  productionTransport = 0;
+  productionCount = 0;
   // Calibration and replay must grow these persistent buffers from the
   // same empty state. Earlier trials can leave different sizes and offsets.
   if (pin || trial) {
@@ -164,12 +170,13 @@ void mdrtNCCLReadBufferDemand(uint64_t *out) {
 /* Use the same placement for measured and retained buffers. During a
    measurement, offsets describe where separately allocated buffers would
    sit in a single arena of their role, including holes from earlier frees. */
-static size_t transportOffset(int role, const struct TransportArena *arena,
+static size_t transportOffset(const struct TransportBuffer *buffers, size_t count,
+                              int role, const struct TransportArena *arena,
                               size_t capacity, size_t bytes) {
   if (bytes > capacity) return SIZE_MAX;
   size_t offset = 0;
-  for (size_t i = 0; i < transportCount; ++i) {
-    const struct TransportBuffer *used = &transportBuffers[i];
+  for (size_t i = 0; i < count; ++i) {
+    const struct TransportBuffer *used = &buffers[i];
     if (used->arena != arena || used->role != role) continue;
     if (used->offset >= offset + bytes) break;
     size_t end = used->offset + used->capacity;
@@ -177,6 +184,53 @@ static size_t transportOffset(int role, const struct TransportArena *arena,
     if (offset > capacity - bytes) return SIZE_MAX;
   }
   return offset;
+}
+
+static void recordTransportBuffer(struct TransportBuffer **buffers, size_t *count,
+                                  size_t *room, struct TransportBuffer buffer) {
+  if (*count == *room) {
+    *room = *room ? 2 * *room : 64;
+    struct TransportBuffer *grown = realloc(*buffers, *room * sizeof(*grown));
+    if (!grown) mdrtMPIAbort("out of memory recording transport buffers");
+    *buffers = grown;
+  }
+  size_t position = *count;
+  while (position && (*buffers)[position - 1].offset > buffer.offset)
+    --position;
+  memmove(*buffers + position + 1, *buffers + position,
+          (*count - position) * sizeof(**buffers));
+  (*buffers)[position] = buffer;
+  ++*count;
+}
+
+/* Production uses one unbounded first-fit arena per role even when the
+   real allocation landed in a pin or in a separate overflow arena. */
+static void placeTransportProduction(struct TransportBuffer buffer) {
+  int role = buffer.role;
+  buffer.arena = NULL;
+  buffer.offset = transportOffset(productionBuffers, productionCount, role, NULL,
+                                  SIZE_MAX, buffer.capacity);
+  if (buffer.offset == SIZE_MAX)
+    mdrtMPIAbort("distributed production transport arena size overflow");
+  recordTransportBuffer(&productionBuffers, &productionCount, &productionRoom, buffer);
+  mdirNoteBufferPlacement(&productionPlacement[role], buffer.offset + buffer.capacity,
+                          buffer.capacity, ++productionLive[role] > 1);
+}
+
+void mdrtNCCLBeginBufferProduction(void) {
+  productionTransport = 1;
+  productionCount = 0;
+  memset(productionPlacement, 0, sizeof(productionPlacement));
+  memset(productionLive, 0, sizeof(productionLive));
+  for (size_t i = 0; i < transportCount; ++i)
+    placeTransportProduction(transportBuffers[i]);
+}
+
+void mdrtNCCLReadBufferProduction(struct MdirBufferPlacement *out) {
+  for (int role = MdirHaloPlans; role <= MdirTransportScratch; ++role)
+    out[role] = productionPlacement[role];
+  productionTransport = 0;
+  productionCount = 0;
 }
 
 static void traceTransportBuffer(const char *event, const struct TransportBuffer *buffer) {
@@ -195,7 +249,8 @@ static void *transportAllocate(size_t bytes, int role, cudaStream_t queue, int p
   if (pinTransport) {
     for (struct TransportArena *arena = transportArenas; arena; arena = arena->next) {
       if (arena->role != role) continue;
-      size_t offset = transportOffset(role, arena, arena->capacity, aligned);
+      size_t offset = transportOffset(transportBuffers, transportCount, role, arena,
+                                      arena->capacity, aligned);
       if (offset == SIZE_MAX) continue;
       buffer.offset = offset;
       buffer.address = arena->base + offset;
@@ -216,7 +271,7 @@ static void *transportAllocate(size_t bytes, int role, cudaStream_t queue, int p
   }
   if (measureTransport) {
     if (!pinTransport) {
-      buffer.offset = transportOffset(role, NULL, SIZE_MAX, aligned);
+      buffer.offset = transportOffset(transportBuffers, transportCount, role, NULL, SIZE_MAX, aligned);
       if (buffer.offset == SIZE_MAX)
         mdrtMPIAbort("distributed transport arena size overflow");
       size_t end = buffer.offset + aligned;
@@ -230,19 +285,8 @@ static void *transportAllocate(size_t bytes, int role, cudaStream_t queue, int p
       buffer.site = site;
       traceTransportBuffer(overflow ? "overflow" : "alloc", &buffer);
     }
-    if (transportCount == transportRoom) {
-      transportRoom = transportRoom ? 2 * transportRoom : 64;
-      struct TransportBuffer *grown = realloc(transportBuffers, transportRoom * sizeof(*grown));
-      if (!grown) mdrtMPIAbort("out of memory recording transport buffers");
-      transportBuffers = grown;
-    }
-    size_t position = transportCount;
-    while (position && transportBuffers[position - 1].offset > buffer.offset)
-      --position;
-    memmove(&transportBuffers[position + 1], &transportBuffers[position],
-            (transportCount - position) * sizeof(*transportBuffers));
-    transportBuffers[position] = buffer;
-    ++transportCount;
+    recordTransportBuffer(&transportBuffers, &transportCount, &transportRoom, buffer);
+    if (productionTransport) placeTransportProduction(buffer);
   }
   return buffer.address;
 }
@@ -257,6 +301,15 @@ static void transportFree(void *address, cudaStream_t queue, int pooled) {
     --transportCount;
     memmove(&transportBuffers[i], &transportBuffers[i + 1],
             (transportCount - i) * sizeof(*transportBuffers));
+    if (productionTransport)
+      for (size_t j = productionCount; j-- > 0;)
+        if (productionBuffers[j].address == address) {
+          --productionLive[buffer.role];
+          --productionCount;
+          memmove(&productionBuffers[j], &productionBuffers[j + 1],
+                  (productionCount - j) * sizeof(*productionBuffers));
+          break;
+        }
     if (buffer.arena) {
       if (buffer.role == MdirHaloPairIds)
         checkCuda(cudaStreamSynchronize(queue));
@@ -996,6 +1049,10 @@ void mdrtNCCLFinish(void) {
   if (hostTransfer) checkDriver(cuMemFreeHost(hostTransfer));
   hostTransfer = NULL;
   hostTransferCapacity = 0;
+  free(productionBuffers);
+  productionBuffers = NULL;
+  productionCount = productionRoom = 0;
+  productionTransport = 0;
   free(transportBuffers);
   transportBuffers = NULL;
   transportCount = transportRoom = 0;

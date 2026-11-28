@@ -10,6 +10,8 @@
 
 namespace mdir::tool {
 llvm::Expected<std::string> getExecutionPins(llvm::StringRef path);
+uint64_t distributedBufferGranule(int role);
+uint64_t productionBufferPin(int role, const MdirBufferPlacement &placement, uint64_t trialPin);
 llvm::json::Object getManifestBuild();
 /// The version of MDIR and its commit, "0.1.0 (<commit>)", as a checkpoint
 /// records its creator (D173).
@@ -39,7 +41,8 @@ public:
   llvm::Error refuse(const std::string &path, llvm::StringRef reason);
   llvm::Error domainSetup(llvm::json::Array domains);
   llvm::Error finish(llvm::StringRef status, int64_t step,
-                      llvm::StringRef reason = "");
+                      llvm::StringRef reason = "",
+                      llvm::json::Object resolvedChoices = {});
 private:
   llvm::Error open(const std::string &path, bool append);
   llvm::Error write(llvm::json::Object event);

@@ -1750,18 +1750,38 @@ computes the nonnegative least-squares slope $g$ and the residual
 extrema $r_{\max}$ and $r_{\min}$ over the same retained samples. For
 $N$ production steps, it rounds $\max(P, gN + r_{\max} + (r_{\max} - r_{\min}))$
 up to the role's allocation granule. With fewer than two retained
-samples, it rounds up $P$. The bound is conditional on the same cell,
-starting state, rank layout, and settings, and on production demand
-staying within the padded projection. It was met only in the measured
-directed Argon case. Admission compares the pin's total on each
-rank with the available bytes recorded before the trial. The log prints
-the observed peak, slope, residual spread, pinned bytes, and retained
-sample count $n$ by rank and role. The manifest's `resolved_choices.distributed_buffers`
-records the selected capacities and `qualified_steps`. Copy
+samples, it rounds up $P$. Admission compares the projected pin's total on
+each rank with the available bytes recorded before the trial. The trial
+log prints the observed peak, slope, residual spread, pinned bytes, and
+retained sample count $n$ by rank and role.
+
+During production, including runs with a pin, MDIR simulates unbounded
+first-fit placement by role. The high-water $H$ is the maximum occupied
+end offset over the run, including aligned live bytes and the holes below
+that end. Block sizes can drift beyond the trial window, and the number
+and order of growth events can differ between trajectories. Unique
+traversal's f32 atomic force scatter can change those trajectories between
+runs. The production pin is $H + b_{\max}$ for a role that had at least
+two blocks live at once, where $b_{\max}$ is the largest aligned block.
+For a role that held at most one block, it is the larger of $H$ and the
+trial projection, or $H$ alone when there was no AUTO projection. Round
+up to the existing role granule. The extra block covered first-fit
+fragmentation in offline replay of four Argon and three Cellulose
+production streams for every transport role on both ranks. This is an
+empirical result for the same deck, length, reach, and rank layout.
+Single-block roles still report demand variation beyond the pin.
+On completion the log reports $H$, $b_{\max}$, and the resulting pin by
+rank and role. The manifest end event records the rank tables as
+`resolved_choices.distributed_buffers.production`, keyed by role with
+`highwater`, `largest`, and `multi` fields. The same object records
+`qualified_steps` and the original `trial_bytes_by_rank` when available.
+`mdir pin` derives the pin from this record or uses the start event's
+pin when production measurements are absent. Copy
 `buffer_bytes` and `buffer_qualified_steps` from `mdir pin` into the
 existing `[distribute]` table and apply the numeric distance from the
 same pin. Longer replays warn and keep running. An AUTO cache entry
-must cover at least the requested step count. The array is in
+must contain production measurements and cover at least the requested
+step count. The array is in
 MPI rank order and contains one table per rank. It records MATRIX entries
 and row metadata, image slots, halo plans and exchange, tuple incidence,
 plans and imports, and scratch. The PME field is zero for the fixed-cell
@@ -1787,7 +1807,9 @@ host needs it immediately. Frame observers can keep using their separate
 copy stream and staging ring.
 Set `MDIR_DIST_PIN_CACHE_DIR` to reuse a completed measured AUTO choice
 on the same inputs, MDIR build and layout. The log and manifest report
-the cache hit. Cold calibration retains the full measurement window.
+the cache hit. Completion writes or refreshes the entry with the
+production-derived pin. Cold calibration retains the full measurement
+window.
 
 The setup log and the manifest start event give the requested domain count,
 factor grids and their scores in inverse nm, the source of each choice, and

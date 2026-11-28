@@ -646,8 +646,14 @@ variation. A numeric reach from `mdir pin` can be paired with its
 with one table per NCCL rank in rank order. The arenas are retained
 across list epochs and grow on overflow. The optional
 `[distribute] buffer_qualified_steps` is a positive integer permitted
-only with `buffer_bytes`. It records the production step count used to
-size an AUTO pin. A run with more steps issues a warning and continues.
+only with `buffer_bytes`. It records the length of the completed
+production run that supplied the pin, or the target length of the AUTO
+trial projection if production measurements are absent. A run with more
+steps issues a warning and continues. Production pins use the virtual
+first-fit high-water and add one largest aligned block when allocations
+of a role overlapped. For single-block roles the high-water retains the
+AUTO trial projection as a floor when available. Replay qualification
+applies to the same deck, length, and reach.
 The force cutoff stays fixed. List distance can change traversal
 order and rounding. The search precedes automatic selection of pair
 overlap. `mdir pin MANIFEST` prints the chosen distance as a numeric

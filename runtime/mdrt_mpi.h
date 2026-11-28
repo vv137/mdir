@@ -18,6 +18,9 @@ void mdrtMPIBeginDistributedBuffers(const uint64_t *pin, int trial, int64_t firs
 void mdrtMPIReadDistributedBuffers(uint64_t *out);
 /* Add this rank's transport interval maxima by role and reset the interval. */
 void mdrtMPIReadBufferDemand(uint64_t *out);
+struct MdirBufferPlacement;
+void mdrtMPIBeginBufferProduction(void);
+void mdrtMPIReadBufferProduction(struct MdirBufferPlacement *out);
 void mdrtMPIFinish(void);
 int mdrtMPIRank(void);
 int mdrtMPISize(void);

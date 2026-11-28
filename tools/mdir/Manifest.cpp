@@ -10,6 +10,7 @@
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/SHA256.h"
+#include <algorithm>
 #include <cerrno>
 #include <cmath>
 #include <ctime>
@@ -24,12 +25,34 @@ using llvm::StringRef;
 using llvm::json::Object;
 using llvm::json::Value;
 
+// Match the units of allocateMatrix/mdrtMatrixGrow and the MATRIX row
+// metadata, and the alignment of transportAllocate's arena slices.
+uint64_t mdir::tool::distributedBufferGranule(int role) {
+  if (role == MdirMatrixEntries || role == MdirMatrixRows)
+    return sizeof(int32_t);
+  if (role >= MdirHaloPlans && role <= MdirTransportScratch)
+    return 256;
+  return 1;
+}
+
+uint64_t mdir::tool::productionBufferPin(int role, const MdirBufferPlacement &placement,
+                                        uint64_t trialPin) {
+  uint64_t granule = distributedBufferGranule(role);
+  uint64_t limit = uint64_t(INT64_MAX) / granule * granule;
+  uint64_t highwater = std::min(placement.highwater, limit);
+  uint64_t bytes = placement.multi
+      ? highwater + std::min(placement.largest, limit - highwater)
+      : std::min(std::max(highwater, trialPin), limit);
+  return (bytes + granule - 1) / granule * granule;
+}
+
 // A continued manifest can have several invocations. Pin the latest start,
 // retaining its measurements as a TOML comment beside the runnable value.
 llvm::Expected<std::string> mdir::tool::getExecutionPins(StringRef path) {
   std::ifstream file(path.str());
   if (!file) return llvm::createStringError("cannot open manifest '%s'", path.str().c_str());
-  std::optional<Object> choices;
+  std::optional<Object> choices, productionBuffers;
+  std::optional<int64_t> invocation;
   std::string line;
   while (std::getline(file, line)) {
     auto record = llvm::json::parse(line);
@@ -38,7 +61,16 @@ llvm::Expected<std::string> mdir::tool::getExecutionPins(StringRef path) {
     if (!event) return llvm::createStringError("expected a manifest event");
     if (event->getString("event") == "start") {
       choices.reset();
+      productionBuffers.reset();
+      invocation = event->getInteger("invocation");
       if (auto *resolved = event->getObject("resolved_choices")) choices = *resolved;
+    } else if (event->getString("event") == "end" &&
+               event->getString("status") == "completed" &&
+               event->getInteger("invocation") == invocation) {
+      if (auto *resolved = event->getObject("resolved_choices"))
+        if (auto *buffers = resolved->getObject("distributed_buffers");
+            buffers && buffers->get("production"))
+          productionBuffers = *buffers;
     }
   }
   if (file.bad()) return llvm::createStringError("cannot read manifest");
@@ -73,13 +105,22 @@ llvm::Expected<std::string> mdir::tool::getExecutionPins(StringRef path) {
       return llvm::createStringError("invalid resolved pair-list distance");
     os << "\n[energy]\npairlist_distance = " << Value(*reach) << '\n';
   }
-  if (auto *buffers = choices->getObject("distributed_buffers")) {
-    auto *ranks = buffers->getArray("bytes_by_rank");
+  if (const auto *buffers = productionBuffers ? &*productionBuffers
+                                               : choices->getObject("distributed_buffers")) {
+    const auto *trial = buffers->getArray("trial_bytes_by_rank");
+    const auto *ranks = productionBuffers ? buffers->getArray("production")
+                                          : trial ? trial : buffers->getArray("bytes_by_rank");
+    if (buffers->get("trial_bytes_by_rank") &&
+        (!trial || !ranks || trial->size() != ranks->size()))
+      return llvm::createStringError("incomplete distributed trial buffer sizes");
     if (!ranks || ranks->empty() || !choices->getObject("pairlist_distance"))
       return llvm::createStringError("incomplete distributed buffer pin");
     os << "\n[distribute]\nbuffer_bytes = [\n";
-    for (const auto &entry : *ranks) {
-      auto *sizes = entry.getAsObject();
+    for (size_t rank = 0; rank < ranks->size(); ++rank) {
+      auto *sizes = (*ranks)[rank].getAsObject();
+      const auto *projection = trial ? (*trial)[rank].getAsObject() : nullptr;
+      if (trial && (!projection || projection->size() != MdirDistributedBuffers))
+        return llvm::createStringError("incomplete distributed trial buffer sizes");
       if (!sizes || sizes->size() != MdirDistributedBuffers)
         return llvm::createStringError("incomplete distributed rank buffer sizes");
       os << "  { ";
@@ -87,6 +128,18 @@ llvm::Expected<std::string> mdir::tool::getExecutionPins(StringRef path) {
       for (int slot = 0; slot < MdirDistributedBuffers; ++slot) {
         auto name = mdirDistributedBufferName(slot);
         auto bytes = sizes->getInteger(name);
+        if (productionBuffers) {
+          const auto *stats = sizes->getObject(name);
+          auto highwater = stats ? stats->getInteger("highwater") : std::nullopt;
+          auto largest = stats ? stats->getInteger("largest") : std::nullopt;
+          auto multi = stats ? stats->getBoolean("multi") : std::nullopt;
+          auto floor = projection ? projection->getInteger(name) : std::optional<int64_t>(0);
+          if (!highwater || !largest || !multi || !floor || *floor < 0 ||
+              *largest < 0 || *highwater < *largest)
+            return llvm::createStringError("invalid distributed production buffer placement");
+          MdirBufferPlacement placement{uint64_t(*highwater), uint64_t(*largest), *multi};
+          bytes = static_cast<int64_t>(productionBufferPin(slot, placement, *floor));
+        }
         if (!bytes || *bytes < 0)
           return llvm::createStringError("invalid distributed buffer size");
         os << separator << name << " = " << *bytes;
@@ -95,7 +148,7 @@ llvm::Expected<std::string> mdir::tool::getExecutionPins(StringRef path) {
       os << " },\n";
     }
     os << "]\n";
-    if (buffers->get("qualified_steps")) {
+    if (productionBuffers || buffers->get("qualified_steps")) {
       auto steps = buffers->getInteger("qualified_steps");
       if (!steps || *steps < 1)
         return llvm::createStringError("invalid distributed buffer qualification");
@@ -365,10 +418,14 @@ llvm::Error Manifest::domainSetup(llvm::json::Array domains) {
   return write(Object{{"event", "domain_setup"}, {"domains", std::move(domains)}});
 }
 
-llvm::Error Manifest::finish(StringRef status, int64_t step, StringRef reason) {
+llvm::Error Manifest::finish(StringRef status, int64_t step, StringRef reason,
+                             Object resolvedChoices) {
   if (!file)
     return llvm::Error::success();
   double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
-  return write(Object{{"event", "end"}, {"status", status}, {"step", step},
-                      {"reason", reason}, {"elapsed_seconds", elapsed}});
+  Object event{{"event", "end"}, {"status", status}, {"step", step},
+               {"reason", reason}, {"elapsed_seconds", elapsed}};
+  if (!resolvedChoices.empty())
+    event["resolved_choices"] = std::move(resolvedChoices);
+  return write(std::move(event));
 }

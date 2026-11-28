@@ -1030,17 +1030,31 @@ the retained sample count as $n$ for each role. Admit the fastest
 candidate whose projected pins fit the recorded available memory on
 every rank.
 
-The bound is conditional on the same fixed cell, starting state, rank
-layout and settings, and on stationary or linearly drifting demand with
-future residuals within the padded range. Floating-point atomic force
-scatter can produce different forces between runs, so replay demand can
-exceed the bound. The manifest and cache record the pinned bytes and
-`qualified_steps = N`. An entry qualified for a shorter run is a cache
-miss. `mdir pin` exports the rank tables, numeric reach, and
-`buffer_qualified_steps`. The runtime reserves the named arenas on
-replay, returns retired list storage to them, and logs any growth.
+The projection provides the pin for the first production run. Production
+also places every request, including overflow requests, into an unbounded
+virtual first-fit arena per role and rank. At time $t$, the occupied end is
+$L_t + F_t$, where $L_t$ is the aligned live bytes and $F_t$ is the holes
+below that end. Its high-water is $H = \max_t(L_t + F_t)$. A short trial
+can miss drift in block sizes after the window and can miss fragmentation
+from the number and order of later growth events. The trajectory determines
+those events, and unique traversal's f32 atomic force scatter can change
+the trajectory between runs.
 
-**Measured replay.** On 2 V100 GPUs with NCCL, 5 of 5 replays of the
+For roles with at least two simultaneously live blocks, export $H + b_{\max}$,
+where $b_{\max}$ is the largest aligned production block. With at most one
+live block, export the larger of $H$ and the trial projection, using zero
+for the projection if no AUTO trial informed the run. Round up to the same
+role granule. A single block has no external fragmentation, and the
+projection can still miss residual demand variation. The completed
+manifest event records the measurements and production step count under
+`resolved_choices.distributed_buffers`. The AUTO cache is written or
+rewritten with the new pin after production. A cache entry without
+production measurements or qualified for a shorter run is a miss.
+`mdir pin` uses the completed production record when available and falls
+back to the start record otherwise. Replay reserves the exported arenas
+and logs any growth.
+
+**Measured replay with the trial projection.** On 2 V100 GPUs with NCCL, 5 of 5 replays of the
 Argon deck (directed traversal, double precision, 1,024 steps) kept
 every role at its pin with 0 overflows. The peak-only pin from the
 previous build overflowed 26 to 31 times per replay on the same deck.
@@ -1058,8 +1072,25 @@ from the final reservation of the full 800-step AUTO run also overflowed
 1 or 2 times per replay, with 0 of 2 exact for each system. Whole-block
 reallocations exceeded the margin at the trial arena end, and
 non-monotonic demand can peak after the trial window.
-The conditional bound held only for the measured directed Argon case.
-Exact replay on these systems remains open.
+**Production placement traces.** Offline replay with the production
+$H + b_{\max}$ pin produced zero overflows for every transport role on
+both V100 ranks in four Argon streams (AUTO production and three
+standalone replays, unique/mixed, 1,024 steps, 10 Å) and three Cellulose
+streams (AUTO production and two standalone replays, unique/mixed,
+800 steps, 12 Å). At Argon step 469 the rank-zero scratch request needed
+39,680 aligned bytes while at most about 440 kB was live in a 495,360-byte
+pin. Field backings grew from 36,432 to 40,104 bytes over about 300 steps,
+leaving holes that no longer fit. Cellulose rank one had four exchange
+growth events in AUTO production and five to seven in standalone replays.
+Rank zero needed a larger plan block at step 266. In one replay the
+single MATRIX entries block exceeded its pin by 1.2 MB (0.045%).
+
+The extra largest block is empirical headroom for first-fit fragmentation
+on these streams. There is no bound for arbitrary alloc/free streams.
+Compare pins on the same deck, length, reach, and rank layout. Single-block
+roles still report demand variation beyond the pin. New runtime replay
+results: <measured: Argon unique and directed replay counts, Cellulose
+replay counts, and any role overflows>.
 
 Distributed halo fallback, observer, energy, and coupling transfers use
 page-locked DMA staging. Enqueue copies on the stream that orders their

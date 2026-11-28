@@ -11,6 +11,8 @@ uint64_t mdrtNCCLTrialMemoryAvailable(void);
 void mdrtNCCLBeginDistributedBuffers(const uint64_t *pin, int trial, int64_t firstStep, int rank);
 void mdrtNCCLReadDistributedBuffers(uint64_t *out);
 void mdrtNCCLReadBufferDemand(uint64_t *out);
+void mdrtNCCLBeginBufferProduction(void);
+void mdrtNCCLReadBufferProduction(struct MdirBufferPlacement *out);
 void mdrtNCCLRowsReady(void);
 int mdrtNCCLActive(void);
 struct NCCLPlan;

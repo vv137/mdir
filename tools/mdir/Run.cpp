@@ -634,8 +634,28 @@ static std::string distributedPinPath(InputPaths inputs, StringRef executable,
   return path.str().str();
 }
 
+static bool readDistributedBufferSizes(const llvm::json::Array *sizes,
+                                       DistributedBufferPin &pin) {
+  if (!sizes || sizes->size() != pin.size()) return false;
+  for (size_t rank = 0; rank < pin.size(); ++rank) {
+    auto *row = (*sizes)[rank].getAsObject();
+    if (!row) return false;
+    uint64_t total = 0;
+    for (int role = 0; role < MdirDistributedBuffers; ++role) {
+      auto bytes = row->getInteger(mdirDistributedBufferName(role));
+      if (!bytes || *bytes < 0 || uint64_t(*bytes) > uint64_t(INT64_MAX) - total)
+        return false;
+      pin[rank][role] = *bytes;
+      total += *bytes;
+    }
+    if (pin[rank][MdirPME]) return false;
+  }
+  return true;
+}
+
 static double readDistributedPin(StringRef path, double cutoff, double boxLimit,
                                  int64_t steps, DistributedBufferPin &pin,
+                                 DistributedBufferPin &trialPin,
                                  int64_t &qualifiedSteps) {
   auto file = llvm::MemoryBuffer::getFile(path);
   if (!file) return 0;
@@ -649,35 +669,16 @@ static double readDistributedPin(StringRef path, double cutoff, double boxLimit,
     return 0;
   double reach = record->getNumber("pairlist_distance_angstrom").value_or(0);
   auto qualified = record->getInteger("qualified_steps");
-  auto *sizes = record->getArray("buffer_bytes");
+  auto *production = record->getArray("production");
+  DistributedBufferPin projection(pin.size());
   if (!(reach > cutoff && reach < boxLimit) || !qualified || *qualified < steps ||
-      !sizes || sizes->size() != pin.size())
+      !production || production->size() != pin.size() ||
+      !readDistributedBufferSizes(record->getArray("buffer_bytes"), pin) ||
+      !readDistributedBufferSizes(record->getArray("trial_bytes_by_rank"), projection))
     return 0;
-  for (size_t rank = 0; rank < pin.size(); ++rank) {
-    auto *row = (*sizes)[rank].getAsObject();
-    if (!row) return 0;
-    uint64_t total = 0;
-    for (int slot = 0; slot < MdirDistributedBuffers; ++slot) {
-      auto bytes = row->getInteger(mdirDistributedBufferName(slot));
-      if (!bytes || *bytes < 0 || uint64_t(*bytes) > uint64_t(INT64_MAX) - total)
-        return 0;
-      pin[rank][slot] = *bytes;
-      total += *bytes;
-    }
-    if (pin[rank][MdirPME]) return 0;
-  }
+  trialPin = std::move(projection);
   qualifiedSteps = *qualified;
   return reach;
-}
-
-// Match the units of allocateMatrix/mdrtMatrixGrow and the MATRIX row
-// metadata, and the alignment of transportAllocate's arena slices.
-static uint64_t distributedBufferGranule(int role) {
-  if (role == MdirMatrixEntries || role == MdirMatrixRows)
-    return sizeof(int32_t);
-  if (role >= MdirHaloPlans && role <= MdirTransportScratch)
-    return 256;
-  return 1;
 }
 
 struct DistributedBufferProjection {
@@ -788,12 +789,50 @@ static llvm::json::Array gatherDistributedBufferSamples(
   return result;
 }
 
+static llvm::json::Array gatherProductionBuffers(
+    const std::array<MdirBufferPlacement, MdirDistributedBuffers> &placement,
+    int ranks, bool writer, const DistributedBufferPin &trialPin,
+    DistributedBufferPin &pin, Output &output) {
+  std::array<int64_t, 3 * MdirDistributedBuffers> local;
+  for (int role = 0; role < MdirDistributedBuffers; ++role) {
+    local[3 * role] = placement[role].highwater;
+    local[3 * role + 1] = placement[role].largest;
+    local[3 * role + 2] = placement[role].multi;
+  }
+  std::vector<int64_t> all(writer ? ranks * local.size() : 0);
+  mdrtMPIGatherWords(local.data(), all.data(), local.size());
+  llvm::json::Array production;
+  if (!writer) return production;
+  pin.resize(ranks);
+  for (int rank = 0; rank < ranks; ++rank) {
+    llvm::json::Object roles;
+    std::string line;
+    llvm::raw_string_ostream log(line);
+    log << "MDIR: distributed buffer production pin rank " << rank << " (H B / largest B / pin B):";
+    for (int role = 0; role < MdirDistributedBuffers; ++role) {
+      const auto *row = all.data() + rank * local.size() + 3 * role;
+      const char *name = mdirDistributedBufferName(role);
+      MdirBufferPlacement stats{uint64_t(row[0]), uint64_t(row[1]), uint64_t(row[2])};
+      uint64_t bytes = productionBufferPin(role, stats, trialPin.empty() ? 0 : trialPin[rank][role]);
+      pin[rank][role] = bytes;
+      roles[name] = llvm::json::Object{{"highwater", row[0]}, {"largest", row[1]}, {"multi", row[2] != 0}};
+      log << ' ' << name << '=' << stats.highwater << '/' << stats.largest << '/' << bytes;
+    }
+    log.flush();
+    output.log.print("%s\n", line.c_str());
+    production.push_back(std::move(roles));
+  }
+  return production;
+}
+
 static uint64_t distributedBufferTotal(const DistributedBufferSizes &sizes) {
   return std::accumulate(sizes.begin(), sizes.end(), uint64_t(0));
 }
 
 static void writeDistributedPin(StringRef path, double reach, int64_t qualifiedSteps,
-                                const DistributedBufferPin &pin) {
+                                const DistributedBufferPin &pin,
+                                const DistributedBufferPin &trialPin,
+                                const llvm::json::Array &production) {
   if (llvm::sys::fs::create_directories(llvm::sys::path::parent_path(path)))
     return;
   llvm::SmallString<256> temporary;
@@ -804,7 +843,9 @@ static void writeDistributedPin(StringRef path, double reach, int64_t qualifiedS
   llvm::raw_fd_ostream out(fd, true);
   out << llvm::json::Value(llvm::json::Object{
       {"key", llvm::sys::path::stem(path)}, {"pairlist_distance_angstrom", reach},
-      {"buffer_bytes", distributedBuffersJSON(pin)}, {"qualified_steps", qualifiedSteps}})
+      {"buffer_bytes", distributedBuffersJSON(pin)}, {"qualified_steps", qualifiedSteps},
+      {"trial_bytes_by_rank", distributedBuffersJSON(trialPin)},
+      {"production", llvm::json::Array(production)}})
       << '\n';
   out.close();
   bool failed = out.has_error();
@@ -1399,7 +1440,7 @@ static int runControlImpl(StringRef controlFile, Emit emit,
   double distributedSkinSeconds = 0;
   std::string distributedPin;
   bool reusedDistributedPin = false;
-  DistributedBufferPin bufferPin;
+  DistributedBufferPin bufferPin, trialBufferPin;
   int64_t bufferQualifiedSteps = 0;
   if (control->distribution) {
     bufferPin = control->distribution->bufferBytes;
@@ -1479,7 +1520,7 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     double cachedReach = writer && !distributedPin.empty()
         ? readDistributedPin(distributedPin, std::max(control->cutoffDistance, control->prunedDistance),
                              leastEdge / units::length, control->numSteps,
-                             cachedPin, bufferQualifiedSteps) : 0;
+                             cachedPin, trialBufferPin, bufferQualifiedSteps) : 0;
     mdrtMPIBroadcast(&cachedReach, 1, 0);
     if (cachedReach > 0) {
       mdrtMPIBroadcastIndices(&bufferQualifiedSteps, 1, 0);
@@ -1628,6 +1669,7 @@ static int runControlImpl(StringRef controlFile, Emit emit,
       control->pairlistDistance = candidate.reach;
       bufferQualifiedSteps = control->numSteps;
       bufferPin = gatherDistributedBuffers(pin, ranks);
+      if (writer) trialBufferPin = bufferPin;
       distributedBufferSamples = gatherDistributedBufferSamples(candidate.demand, ranks, writer);
       auto observed = gatherDistributedBuffers(peaks, ranks);
       std::vector<double> allFit(ranks * fit.size());
@@ -2362,15 +2404,18 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     if (resolvedDistributedSkin)
       resolvedChoices["pairlist_distance"] =
           llvm::json::Object(*effective.getObject("skin_search"));
+    if (!resolvedDistributedSkin && control->distribution &&
+        control->distribution->transport == "nccl" && control->target == Target::GPU)
+      resolvedChoices["pairlist_distance"] =
+          llvm::json::Object{{"value_angstrom", control->pairlistDistance}, {"source", control->skinSource}};
     if (!bufferPin.empty()) {
-      if (!resolvedDistributedSkin)
-        resolvedChoices["pairlist_distance"] =
-            llvm::json::Object{{"value_angstrom", control->pairlistDistance}, {"source", "given"}};
       llvm::json::Object buffers{
           {"source", resolvedDistributedSkin ? control->skinSource : "given"},
           {"bytes_by_rank", distributedBuffersJSON(bufferPin)}};
       if (bufferQualifiedSteps)
         buffers["qualified_steps"] = bufferQualifiedSteps;
+      if (reusedDistributedPin && !trialBufferPin.empty())
+        buffers["trial_bytes_by_rank"] = distributedBuffersJSON(trialBufferPin);
       if (!distributedBufferSamples.empty())
         buffers["samples"] = std::move(distributedBufferSamples);
       resolvedChoices["distributed_buffers"] = std::move(buffers);
@@ -2901,6 +2946,8 @@ static int runControlImpl(StringRef controlFile, Emit emit,
   using ReadBufferSizes = void (*)(uint64_t *);
   ReadBufferSizes readBufferSizes = nullptr;
   ReadBufferSizes readDeviceBufferDemand = nullptr;
+  using ReadBufferProduction = void (*)(MdirBufferPlacement *);
+  ReadBufferProduction readDeviceBufferProduction = nullptr;
   if (onDevice && control->distribution && control->distribution->transport == "nccl") {
     auto beginBufferSizes = reinterpret_cast<void (*)(const uint64_t *, int)>(
         findRuntime("", "mdrtDeviceBeginDistributedBuffers"));
@@ -2921,6 +2968,16 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     mdrtMPIBeginDistributedBuffers(pin ? pin->data() : nullptr,
                                   readDeviceBufferDemand != nullptr, firstStep);
     beginBufferSizes(pin ? pin->data() : nullptr, readDeviceBufferDemand != nullptr);
+    if (!trial && !distributedTrial && control->numSteps > 0) {
+      auto beginProduction = reinterpret_cast<void (*)()>(
+          findRuntime("", "mdrtDeviceBeginBufferProduction"));
+      readDeviceBufferProduction = reinterpret_cast<ReadBufferProduction>(
+          findRuntime("", "mdrtDeviceReadBufferProduction"));
+      if (!beginProduction || !readDeviceBufferProduction)
+        return fail("distributed execution requires CUDA production buffer accounting support");
+      mdrtMPIBeginBufferProduction();
+      beginProduction();
+    }
   }
 #endif
   void *tupleStore = nullptr;
@@ -3067,13 +3124,33 @@ static int runControlImpl(StringRef controlFile, Emit emit,
   }
   if (output.trajectory)
     output.trajectory->close();
+  llvm::json::Object finalChoices;
+#ifdef MDIR_ENABLE_MPI
+  llvm::json::Array productionRecord;
+  DistributedBufferPin productionPin;
+  if (readDeviceBufferProduction) {
+    std::array<MdirBufferPlacement, MdirDistributedBuffers> placement{};
+    readDeviceBufferProduction(placement.data());
+    mdrtMPIReadBufferProduction(placement.data());
+    productionRecord = gatherProductionBuffers(placement, ranks, writer, trialBufferPin,
+                                               productionPin, output);
+    if (writer) {
+      llvm::json::Object buffers{{"production", llvm::json::Array(productionRecord)},
+                                 {"qualified_steps", control->numSteps}};
+      if (!trialBufferPin.empty())
+        buffers["trial_bytes_by_rank"] = distributedBuffersJSON(trialBufferPin);
+      finalChoices["distributed_buffers"] = std::move(buffers);
+    }
+  }
+#endif
   if (llvm::Error error = manifest.finish("completed", control->minimize
                                               ? output.lastMinimizationStep
-                                              : output.endStep))
+                                              : output.endStep, "", std::move(finalChoices)))
     return fail(std::move(error));
 #ifdef MDIR_ENABLE_MPI
-  if (writer && !distributedPin.empty() && control->skinSource == "measured")
-    writeDistributedPin(distributedPin, control->pairlistDistance, bufferQualifiedSteps, bufferPin);
+  if (writer && !distributedPin.empty() && !productionPin.empty())
+    writeDistributedPin(distributedPin, control->pairlistDistance, control->numSteps,
+                        productionPin, trialBufferPin, productionRecord);
 #endif
 
 

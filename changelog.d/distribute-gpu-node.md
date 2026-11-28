@@ -23,6 +23,5 @@
   complete one-domain unique pair traversals with exclusions.
 - Keep immutable topology member and adjacency arrays across distributed
   GPU neighbor rebuilds.
-- Project measured distributed AUTO buffer demand to the production
-  step count and record that qualification in manifests, caches, and
-  `mdir pin` output.
+- Use trial-projected distributed AUTO buffer pins for the first run and
+  size subsequent pins from production placement measured by rank and role.

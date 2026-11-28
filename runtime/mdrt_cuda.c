@@ -997,7 +997,9 @@ static uint64_t bufferBytes[MdirDistributedBuffers], bufferPeak[MdirDistributedB
 static uint64_t demandPeak[MdirDistributedBuffers], intervalDemand[MdirDistributedBuffers];
 static struct Block *demandFree;
 static int numDemandFree, roomDemandFree;
-static bool measuringBuffers, pinnedBuffers, trialBuffers;
+static bool measuringBuffers, pinnedBuffers, trialBuffers, productionBuffers;
+static struct MdirBufferPlacement productionPlacement[MdirDistributedBuffers];
+static int productionLive[MdirDistributedBuffers];
 
 static void noteBufferDemand(int role, uint64_t bytes) {
   if (bytes > intervalDemand[role])
@@ -1317,7 +1319,11 @@ static void placeBufferDemand(struct Block *block) {
   }
   struct Block piece = takeRolePiece(demandFree, &numDemandFree, first, block->size);
   block->demandOffset = piece.pointer;
-  noteBufferDemand(role, piece.pointer + piece.extent);
+  if (trialBuffers)
+    noteBufferDemand(role, piece.pointer + piece.extent);
+  if (productionBuffers)
+    mdirNoteBufferPlacement(&productionPlacement[role], piece.pointer + piece.extent,
+                            piece.extent, ++productionLive[role] > 1);
 }
 
 static void traceBufferBlock(const char *event, const struct Block *block) {
@@ -1450,7 +1456,7 @@ static void *allocateBlockAt(uint64_t size, CUstream stream, bool isHostShared,
   }
   pointer = block.pointer;
   liveBytes += size;
-  if (trialBuffers)
+  if (trialBuffers || productionBuffers)
     placeBufferDemand(&block);
   if (mdrtBufferTracing && (trialBuffers || pinnedBuffers)) {
     block.traceSite = site;
@@ -1567,7 +1573,8 @@ static void addIdle(struct Block block, int gone, int replaced, int merge) {
 static void poolBlock(struct Block block, int gone, int replaced) {
   if (mdrtBufferTracing && (trialBuffers || pinnedBuffers) && block.demandRole >= 0)
     traceBufferBlock("free", &block);
-  if (trialBuffers && block.demandRole >= 0) {
+  if ((trialBuffers || productionBuffers) && block.demandRole >= 0) {
+    if (productionBuffers) --productionLive[block.demandRole];
     struct Block piece = {.pointer = block.demandOffset,
                           .extent = roleExtent(block.size, UINT64_MAX),
                           .buffer = block.demandRole, .retained = true};
@@ -2128,10 +2135,42 @@ uint64_t mdrtDeviceTrim(void) {
   return trimIdle();
 }
 
+static void beginBufferDemand(void) {
+  memset(demandPeak, 0, sizeof(demandPeak));
+  memset(intervalDemand, 0, sizeof(intervalDemand));
+  numDemandFree = 0;
+  for (int role = MdirMatrixEntries; role <= MdirDeviceScratch; ++role) {
+    if (!reserveBlock(&demandFree, numDemandFree, &roomDemandFree)) {
+      fprintf(stderr, "mdrt: out of memory recording distributed device arena\n");
+      abort();
+    }
+    demandFree[numDemandFree++] = (struct Block){
+        .retained = true, .buffer = role, .extent = DEMAND_CAPACITY};
+  }
+  for (int i = 0; i < numLive; ++i)
+    if (liveBlocks[i].demandRole >= 0)
+      placeBufferDemand(&liveBlocks[i]);
+  noteBufferDemand(MdirPME, fftPlanBytes);
+}
+
+void mdrtDeviceBeginBufferProduction(void) {
+  productionBuffers = true;
+  memset(productionPlacement, 0, sizeof(productionPlacement));
+  memset(productionLive, 0, sizeof(productionLive));
+  beginBufferDemand();
+}
+
+void mdrtDeviceReadBufferProduction(struct MdirBufferPlacement *out) {
+  for (int role = MdirMatrixEntries; role <= MdirDeviceScratch; ++role)
+    out[role] = productionPlacement[role];
+  productionBuffers = false;
+}
+
 /* Scope the measurement to one trial (or one production invocation).
    Existing arenas can survive a JIT run, so include them in the starting
    reservation and count each base only once. */
 void mdrtDeviceBeginDistributedBuffers(const uint64_t *pin, int trial) {
+  productionBuffers = false;
   if (pin) trimIdle();
   memset(bufferBytes, 0, sizeof(bufferBytes));
   for (int list = 0; list < 2; ++list) {
@@ -2145,23 +2184,8 @@ void mdrtDeviceBeginDistributedBuffers(const uint64_t *pin, int trial) {
   measuringBuffers = true;
   pinnedBuffers = pin != NULL;
   trialBuffers = trial && !pin;
-  if (trialBuffers) {
-    memset(demandPeak, 0, sizeof(demandPeak));
-    memset(intervalDemand, 0, sizeof(intervalDemand));
-    numDemandFree = 0;
-    for (int role = MdirMatrixEntries; role <= MdirDeviceScratch; ++role) {
-      if (!reserveBlock(&demandFree, numDemandFree, &roomDemandFree)) {
-        fprintf(stderr, "mdrt: out of memory recording distributed device arena\n");
-        abort();
-      }
-      demandFree[numDemandFree++] = (struct Block){
-          .retained = true, .buffer = role, .extent = DEMAND_CAPACITY};
-    }
-    for (int i = 0; i < numLive; ++i)
-      if (liveBlocks[i].demandRole >= 0)
-        placeBufferDemand(&liveBlocks[i]);
-    noteBufferDemand(MdirPME, fftPlanBytes);
-  }
+  if (trialBuffers)
+    beginBufferDemand();
   if (!pin) return;
   enter();
   for (int slot = MdirMatrixEntries; slot <= MdirDeviceScratch; ++slot) {

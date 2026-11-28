@@ -130,6 +130,20 @@ void mdrtMPIReadBufferDemand(uint64_t *out) {
 #endif
 }
 
+void mdrtMPIBeginBufferProduction(void) {
+#ifdef MDIR_ENABLE_NCCL
+  if (useNCCL) mdrtNCCLBeginBufferProduction();
+#endif
+}
+
+void mdrtMPIReadBufferProduction(struct MdirBufferPlacement *out) {
+#ifdef MDIR_ENABLE_NCCL
+  if (useNCCL) mdrtNCCLReadBufferProduction(out);
+#else
+  (void)out;
+#endif
+}
+
 int mdrtMPIRank(void) { initialize(); return rank; }
 int mdrtMPISize(void) { initialize(); return size; }
 
