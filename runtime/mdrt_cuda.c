@@ -1319,8 +1319,7 @@ static void placeBufferDemand(struct Block *block) {
   }
   struct Block piece = takeRolePiece(demandFree, &numDemandFree, first, block->size);
   block->demandOffset = piece.pointer;
-  if (trialBuffers)
-    noteBufferDemand(role, piece.pointer + piece.extent);
+  noteBufferDemand(role, piece.pointer + piece.extent);
   if (productionBuffers)
     mdirNoteBufferPlacement(&productionPlacement[role], piece.pointer + piece.extent,
                             piece.extent, ++productionLive[role] > 1);
@@ -2209,7 +2208,7 @@ void mdrtDeviceReadDistributedBuffers(uint64_t *out) {
 
 /* Add the interval's high-water end and seed the next from live slices. */
 void mdrtDeviceReadBufferDemand(uint64_t *out) {
-  if (!trialBuffers) return;
+  if (!trialBuffers && !productionBuffers) return;
   for (int role = MdirMatrixEntries; role <= MdirDeviceScratch; ++role)
     out[role] += intervalDemand[role];
   out[MdirPME] += intervalDemand[MdirPME];

@@ -1763,18 +1763,32 @@ and order of growth events can differ between trajectories. Unique
 traversal's f32 atomic force scatter can change those trajectories between
 runs. The production pin is $H + b_{\max}$ for a role that had at least
 two blocks live at once, where $b_{\max}$ is the largest aligned block.
-For a role that held at most one block, it is the larger of $H$ and the
-trial projection, or $H$ alone when there was no AUTO projection. Round
-up to the existing role granule. The extra block covered first-fit
-fragmentation in offline replay of four Argon and three Cellulose
-production streams for every transport role on both ranks. This is an
-empirical result for the same deck, length, reach, and rank layout.
-Single-block roles still report demand variation beyond the pin.
-On completion the log reports $H$, $b_{\max}$, and the resulting pin by
-rank and role. The manifest end event records the rank tables as
-`resolved_choices.distributed_buffers.production`, keyed by role with
-`highwater`, `largest`, and `multi` fields. The same object records
-`qualified_steps` and the original `trial_bytes_by_rank` when available.
+For a role that held at most one live block, the pin is the maximum of
+$H$, the trial projection when available, and a projection of the
+production intervals using the same second-half fit and residual padding.
+Sample at rebuilds and at production end. Use $H$ as the peak floor and
+the production length for $N$. Round up to the existing role granule.
+
+The extra block covered first-fit fragmentation in offline replay of four
+Argon and three Cellulose production streams for every transport role on
+both ranks. In live runs with the earlier single-block rule, 10 of 10
+Argon, 3 of 3 STMV, and 1 of 3 Cellulose replays were exact. All three
+Cellulose replays fit their transport pins. The two misses were rank-zero
+single-block MATRIX entries. At $N = 800$, the offline fit to three
+Cellulose production series gave 2,772.5, 2,776.7, and 2,771.7 MB. All
+three exceeded the observed maximum of 2,767.86 MB across seven streams.
+These are empirical results. The first AUTO run uses the trial projection
+and can overflow. Exact replay applies from the second run on with the
+same deck, length, reach, and rank layout. The runtime reports any
+remaining variation beyond the pin.
+
+On completion the log reports $H$, $b_{\max}$, the resulting pin, and the
+production projection for single-block roles. The manifest end event
+records the rank tables as `resolved_choices.distributed_buffers.production`,
+keyed by role with `highwater`, `largest`, and `multi` fields.
+`production_samples` has the same rank and role layout as the trial's
+`samples`. The same object records `qualified_steps` and the original
+`trial_bytes_by_rank` when available.
 `mdir pin` derives the pin from this record or uses the start event's
 pin when production measurements are absent. Copy
 `buffer_bytes` and `buffer_qualified_steps` from `mdir pin` into the
@@ -1808,8 +1822,9 @@ copy stream and staging ring.
 Set `MDIR_DIST_PIN_CACHE_DIR` to reuse a completed measured AUTO choice
 on the same inputs, MDIR build and layout. The log and manifest report
 the cache hit. Completion writes or refreshes the entry with the
-production-derived pin. Cold calibration retains the full measurement
-window.
+production-derived pin. Refreshing an entry keeps the larger capacity for
+each rank and role and the larger qualification length. Cold calibration
+retains the full measurement window.
 
 The setup log and the manifest start event give the requested domain count,
 factor grids and their scores in inverse nm, the source of each choice, and

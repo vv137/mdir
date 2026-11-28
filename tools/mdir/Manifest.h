@@ -4,14 +4,25 @@
 
 #include "mdir/Driver/Control.h"
 #include "mdir/Driver/System.h"
+#include "llvm/ADT/ArrayRef.h"
 #include "llvm/Support/JSON.h"
 #include <chrono>
 #include <cstdio>
+#include <utility>
 
 namespace mdir::tool {
 llvm::Expected<std::string> getExecutionPins(llvm::StringRef path);
-uint64_t distributedBufferGranule(int role);
-uint64_t productionBufferPin(int role, const MdirBufferPlacement &placement, uint64_t trialPin);
+struct DistributedBufferProjection {
+  uint64_t peak, pin;
+  double slope, spread;
+  size_t n;
+};
+DistributedBufferProjection
+projectDistributedBuffer(int role, uint64_t peak,
+                         llvm::ArrayRef<std::pair<int64_t, uint64_t>> samples,
+                         int64_t steps);
+uint64_t productionBufferPin(int role, const MdirBufferPlacement &placement,
+                            uint64_t trialPin, uint64_t productionProjection);
 llvm::json::Object getManifestBuild();
 /// The version of MDIR and its commit, "0.1.0 (<commit>)", as a checkpoint
 /// records its creator (D173).

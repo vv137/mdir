@@ -651,9 +651,11 @@ production run that supplied the pin, or the target length of the AUTO
 trial projection if production measurements are absent. A run with more
 steps issues a warning and continues. Production pins use the virtual
 first-fit high-water and add one largest aligned block when allocations
-of a role overlapped. For single-block roles the high-water retains the
-AUTO trial projection as a floor when available. Replay qualification
-applies to the same deck, length, and reach.
+of a role overlapped. For single-block roles, the pin is the maximum of
+the high-water, the AUTO trial projection when available, and a projection
+of the production demand intervals. The first AUTO run uses the trial
+projection and can overflow. Exact replay applies from the second run on
+for the same deck, length, reach, and rank layout.
 The force cutoff stays fixed. List distance can change traversal
 order and rounding. The search precedes automatic selection of pair
 overlap. `mdir pin MANIFEST` prints the chosen distance as a numeric

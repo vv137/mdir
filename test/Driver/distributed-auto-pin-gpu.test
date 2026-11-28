@@ -8,7 +8,12 @@
 # RUN: cd %t && env MDIR_SKIN_SEARCH=always MDIR_DIST_PIN_CACHE_DIR=pins %mpiexec -n 2 mdir run run.toml > warm.log
 # RUN: FileCheck %s --check-prefix=WARM < %t/warm.log
 # RUN: FileCheck %s --check-prefix=MANIFEST < %t/run.jsonl
-# RUN: cd %t && %python -c 'from pathlib import Path; import json; path, = Path("pins").glob("*.json"); pin=json.loads(path.read_text()); assert pin["qualified_steps"] == 2; pin["qualified_steps"] = 1; path.write_text(json.dumps(pin))'
+# Overprovision an existing entry so replacing it with the measured pin
+# would shrink it even if two short trajectories have identical demand.
+# RUN: cd %t && %python -c 'from pathlib import Path; import json; path, = Path("pins").glob("*.json"); pin=json.loads(path.read_text()); assert pin["qualified_steps"] == 2; pin["qualified_steps"] = 3; pin["buffer_bytes"][0]["transport_scratch"] += 65536; saved=json.dumps(pin); path.write_text(saved); Path("previous-pin.json").write_text(saved)'
+# RUN: cd %t && env MDIR_SKIN_SEARCH=always MDIR_DIST_PIN_CACHE_DIR=pins %mpiexec -n 2 mdir run run.toml > warm-again.log
+# RUN: FileCheck %s --check-prefix=WARM < %t/warm-again.log
+# RUN: cd %t && %python -c 'from pathlib import Path; import json; path, = Path("pins").glob("*.json"); pin=json.loads(path.read_text()); earlier=json.loads(Path("previous-pin.json").read_text()); assert pin["qualified_steps"] >= earlier["qualified_steps"]; assert len(pin["buffer_bytes"]) == len(earlier["buffer_bytes"]) == 2; assert all(new[role] >= size for new,old in zip(pin["buffer_bytes"],earlier["buffer_bytes"]) for role,size in old.items()); pin["qualified_steps"] = 1; path.write_text(json.dumps(pin))'
 # RUN: cd %t && env MDIR_SKIN_SEARCH=always MDIR_DIST_PIN_CACHE_DIR=pins %mpiexec -n 2 mdir run run.toml > short-cache.log
 # RUN: FileCheck %s --check-prefix=COLD < %t/short-cache.log
 # RUN: cd %t && %python -c 'from pathlib import Path; import json; path, = Path("pins").glob("*.json"); pin=json.loads(path.read_text()); assert pin.pop("production"); path.write_text(json.dumps(pin))'

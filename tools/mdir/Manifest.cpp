@@ -27,7 +27,7 @@ using llvm::json::Value;
 
 // Match the units of allocateMatrix/mdrtMatrixGrow and the MATRIX row
 // metadata, and the alignment of transportAllocate's arena slices.
-uint64_t mdir::tool::distributedBufferGranule(int role) {
+static uint64_t distributedBufferGranule(int role) {
   if (role == MdirMatrixEntries || role == MdirMatrixRows)
     return sizeof(int32_t);
   if (role >= MdirHaloPlans && role <= MdirTransportScratch)
@@ -35,14 +35,68 @@ uint64_t mdir::tool::distributedBufferGranule(int role) {
   return 1;
 }
 
+DistributedBufferProjection
+mdir::tool::projectDistributedBuffer(int role, uint64_t peak,
+                                    llvm::ArrayRef<std::pair<int64_t, uint64_t>> samples,
+                                    int64_t steps) {
+  for (const auto &[step, bytes] : samples)
+    peak = std::max(peak, bytes);
+
+  // Keep startup demand in the peak floor and fit only the active tail.
+  auto tail = samples.drop_front(samples.size() / 2);
+  size_t n = 0;
+  long double meanStep = 0, meanBytes = 0;
+  for (const auto &[step, bytes] : tail) {
+    if (!bytes)
+      continue;
+    ++n;
+    meanStep += step;
+    meanBytes += bytes;
+  }
+  long double slope = 0, spread = 0, bytes = peak;
+  if (n) {
+    meanStep /= n;
+    meanBytes /= n;
+    long double covariance = 0, variance = 0;
+    for (const auto &[step, demand] : tail) {
+      if (!demand)
+        continue;
+      long double delta = step - meanStep;
+      covariance += delta * (demand - meanBytes);
+      variance += delta * delta;
+    }
+    if (variance > 0)
+      slope = std::max(0.0L, covariance / variance);
+    long double low = std::numeric_limits<long double>::infinity();
+    long double high = -low;
+    for (const auto &[step, demand] : tail) {
+      if (!demand)
+        continue;
+      long double residual = demand - slope * step;
+      low = std::min(low, residual);
+      high = std::max(high, residual);
+    }
+    spread = high - low;
+    bytes = std::max(bytes, slope * steps + high + spread);
+  }
+  uint64_t granule = distributedBufferGranule(role);
+  // Saturate projections too large for a pin record so admission can
+  // reject them before converting to serialized integer byte counts.
+  uint64_t limit = uint64_t(INT64_MAX) / granule;
+  long double blocks = std::ceil(bytes / granule);
+  uint64_t pin = (blocks >= static_cast<long double>(limit) ? limit
+                    : static_cast<uint64_t>(blocks)) * granule;
+  return {peak, pin, static_cast<double>(slope), static_cast<double>(spread), n};
+}
+
 uint64_t mdir::tool::productionBufferPin(int role, const MdirBufferPlacement &placement,
-                                        uint64_t trialPin) {
+                                        uint64_t trialPin, uint64_t productionProjection) {
   uint64_t granule = distributedBufferGranule(role);
   uint64_t limit = uint64_t(INT64_MAX) / granule * granule;
   uint64_t highwater = std::min(placement.highwater, limit);
   uint64_t bytes = placement.multi
       ? highwater + std::min(placement.largest, limit - highwater)
-      : std::min(std::max(highwater, trialPin), limit);
+      : std::min(std::max({highwater, trialPin, productionProjection}), limit);
   return (bytes + granule - 1) / granule * granule;
 }
 
@@ -115,10 +169,19 @@ llvm::Expected<std::string> mdir::tool::getExecutionPins(StringRef path) {
       return llvm::createStringError("incomplete distributed trial buffer sizes");
     if (!ranks || ranks->empty() || !choices->getObject("pairlist_distance"))
       return llvm::createStringError("incomplete distributed buffer pin");
+    auto steps = buffers->getInteger("qualified_steps");
+    if ((productionBuffers || buffers->get("qualified_steps")) && (!steps || *steps < 1))
+      return llvm::createStringError("invalid distributed buffer qualification");
+    const auto *samples = buffers->getArray("production_samples");
+    if (buffers->get("production_samples") && (!samples || samples->size() != ranks->size()))
+      return llvm::createStringError("incomplete distributed production buffer samples");
     os << "\n[distribute]\nbuffer_bytes = [\n";
     for (size_t rank = 0; rank < ranks->size(); ++rank) {
       auto *sizes = (*ranks)[rank].getAsObject();
       const auto *projection = trial ? (*trial)[rank].getAsObject() : nullptr;
+      const auto *rankSamples = samples ? (*samples)[rank].getAsObject() : nullptr;
+      if (samples && (!rankSamples || rankSamples->size() != MdirDistributedBuffers))
+        return llvm::createStringError("incomplete distributed production buffer samples");
       if (trial && (!projection || projection->size() != MdirDistributedBuffers))
         return llvm::createStringError("incomplete distributed trial buffer sizes");
       if (!sizes || sizes->size() != MdirDistributedBuffers)
@@ -138,7 +201,30 @@ llvm::Expected<std::string> mdir::tool::getExecutionPins(StringRef path) {
               *largest < 0 || *highwater < *largest)
             return llvm::createStringError("invalid distributed production buffer placement");
           MdirBufferPlacement placement{uint64_t(*highwater), uint64_t(*largest), *multi};
-          bytes = static_cast<int64_t>(productionBufferPin(slot, placement, *floor));
+          uint64_t productionProjection = 0;
+          if (!placement.multi && rankSamples) {
+            const auto *entries = rankSamples->getArray(name);
+            if (!entries)
+              return llvm::createStringError("missing distributed production buffer series");
+            std::vector<std::pair<int64_t, uint64_t>> series;
+            series.reserve(entries->size());
+            int64_t previous = 0;
+            for (const auto &entry : *entries) {
+              const auto *pair = entry.getAsArray();
+              if (!pair || pair->size() != 2)
+                return llvm::createStringError("invalid distributed production buffer sample");
+              auto at = (*pair)[0].getAsInteger();
+              auto demand = (*pair)[1].getAsInteger();
+              if (!at || *at <= previous || *at > *steps ||
+                  !demand || *demand < 0 || *demand > *highwater)
+                return llvm::createStringError("invalid distributed production buffer sample");
+              series.emplace_back(*at, *demand);
+              previous = *at;
+            }
+            productionProjection = projectDistributedBuffer(slot, *highwater, series, *steps).pin;
+          }
+          bytes = static_cast<int64_t>(productionBufferPin(slot, placement, *floor,
+                                                           productionProjection));
         }
         if (!bytes || *bytes < 0)
           return llvm::createStringError("invalid distributed buffer size");
@@ -148,12 +234,8 @@ llvm::Expected<std::string> mdir::tool::getExecutionPins(StringRef path) {
       os << " },\n";
     }
     os << "]\n";
-    if (productionBuffers || buffers->get("qualified_steps")) {
-      auto steps = buffers->getInteger("qualified_steps");
-      if (!steps || *steps < 1)
-        return llvm::createStringError("invalid distributed buffer qualification");
+    if (steps)
       os << "buffer_qualified_steps = " << *steps << '\n';
-    }
   }
   return text;
 }

@@ -1030,8 +1030,8 @@ the retained sample count as $n$ for each role. Admit the fastest
 candidate whose projected pins fit the recorded available memory on
 every rank.
 
-The projection provides the pin for the first production run. Production
-also places every request, including overflow requests, into an unbounded
+The first AUTO production run still uses the trial projection and can
+overflow. It also places every request, including overflow requests, into an unbounded
 virtual first-fit arena per role and rank. At time $t$, the occupied end is
 $L_t + F_t$, where $L_t$ is the aligned live bytes and $F_t$ is the holes
 below that end. Its high-water is $H = \max_t(L_t + F_t)$. A short trial
@@ -1042,17 +1042,25 @@ the trajectory between runs.
 
 For roles with at least two simultaneously live blocks, export $H + b_{\max}$,
 where $b_{\max}$ is the largest aligned production block. With at most one
-live block, export the larger of $H$ and the trial projection, using zero
-for the projection if no AUTO trial informed the run. Round up to the same
-role granule. A single block has no external fragmentation, and the
-projection can still miss residual demand variation. The completed
-manifest event records the measurements and production step count under
-`resolved_choices.distributed_buffers`. The AUTO cache is written or
-rewritten with the new pin after production. A cache entry without
-production measurements or qualified for a shorter run is a miss.
-`mdir pin` uses the completed production record when available and falls
-back to the start record otherwise. Replay reserves the exported arenas
-and logs any growth.
+live block, export the maximum of $H$, the trial projection if available,
+and the production projection. The production fit uses the same second-half
+samples and residual padding as the trial, with peak floor $H$ and $N$
+equal to the production length. It allows for variation in block size,
+since a single live block has no external fragmentation. Round up to the
+same role granule. The completed manifest event records the measurements,
+production step count, and interval series `production_samples` under
+`resolved_choices.distributed_buffers`. Sample the virtual placement at
+rebuilds and at production end as in the trial. The production pin log
+includes the production projection for single-block roles.
+
+The AUTO cache is written after production. A rewrite keeps the larger
+capacity for each rank and role and the larger qualification length.
+A cache entry without production measurements or qualified for a shorter
+run is a miss. `mdir pin` uses the completed production record when
+available and falls back to the start record otherwise. Exact replay
+applies from the second run on, using the production pin with the same
+deck, length, reach, and rank layout. Replay reserves the exported arenas
+and reports any overflow.
 
 **Measured replay with the trial projection.** On 2 V100 GPUs with NCCL, 5 of 5 replays of the
 Argon deck (directed traversal, double precision, 1,024 steps) kept
@@ -1080,17 +1088,43 @@ streams (AUTO production and two standalone replays, unique/mixed,
 800 steps, 12 Å). At Argon step 469 the rank-zero scratch request needed
 39,680 aligned bytes while at most about 440 kB was live in a 495,360-byte
 pin. Field backings grew from 36,432 to 40,104 bytes over about 300 steps,
-leaving holes that no longer fit. Cellulose rank one had four exchange
-growth events in AUTO production and five to seven in standalone replays.
-Rank zero needed a larger plan block at step 266. In one replay the
-single MATRIX entries block exceeded its pin by 1.2 MB (0.045%).
+leaving holes that no longer fit. In the Cellulose traces, rank one's
+opening `halo_exchange` allocations matched. When a transfer later
+exceeded capacity, `reserve()` freed its outgoing or incoming buffer
+before allocating the replacement. The trajectory determined the count
+and order of growth beyond the trial window, with four growth events in
+AUTO production and five to seven in standalone replays. This suggests an
+explanation for the untraced 8j observation. Rank one's exchange pin held
+in AUTO production, while standalone replays needed 4.43 MB, or four
+blocks of about 1.11 MB. Different growth sequences can leave different
+first-fit holes even with identical startup placement. In the traced
+runs, rank zero also needed a larger halo plan block at step 266.
+
+**Measured production pins.** With two V100 ranks, NCCL, unique traversal,
+mixed precision, and a 2 fs step, the production rule $H + b_{\max}$ for
+multi-block roles and the trial projection with floor $H$ for single-block
+roles gave 10 of 10 exact Argon replays at 1,024 steps and 3 of 3 exact
+STMV replays at 800 steps and 12 Å. STMV's first AUTO production overflowed
+`transport_scratch` six times by 12,842,496 bytes each. At 800 steps and
+12 Å, Cellulose's first AUTO production overflowed `halo_plans` once by
+1,108,736 bytes and `transport_scratch` three times by about 4.9 MB each.
+All transport roles fit in all three Cellulose replays. One replay was
+exact and the other two overflowed only rank zero's single-block
+`matrix_entries`. Its pin was 2,761,424,296 bytes and the requests were
+2,767,858,324 and 2,766,513,600 bytes.
 
 The extra largest block is empirical headroom for first-fit fragmentation
-on these streams. There is no bound for arbitrary alloc/free streams.
-Compare pins on the same deck, length, reach, and rank layout. Single-block
-roles still report demand variation beyond the pin. New runtime replay
-results: <measured: Argon unique and directed replay counts, Cellulose
-replay counts, and any role overflows>.
+on these streams. There is no bound for arbitrary allocation sequences.
+For Cellulose rank zero, the 2.7 GB MATRIX block set the per-build interval
+maxima. The 1.54 GB block in the same role never set one. Applying the
+second-half production fit at $N = 800$ to the three traced series gave
+2,772.5, 2,776.7, and 2,771.7 MB. Each exceeds the largest observed
+maximum across seven streams, 2,767.86 MB. The trial fit alone gave
+2,761.4 MB. Any remaining variation beyond a single-block pin still
+produces an overflow message.
+
+<final: exact replay counts with the single-block production fit for Argon
+(10 replays), STMV (3), and Cellulose (3), and any role overflows>.
 
 Distributed halo fallback, observer, energy, and coupling transfers use
 page-locked DMA staging. Enqueue copies on the stream that orders their

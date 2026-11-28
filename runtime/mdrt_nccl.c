@@ -116,8 +116,10 @@ static void transportFree(void *address, cudaStream_t queue, int pooled);
 static void resetTransportDemand(void) {
   memset(transportIntervalPeak, 0, sizeof(transportIntervalPeak));
   // Seed the interval with the occupied extent of each role's first-fit arena.
-  for (size_t i = 0; i < transportCount; ++i) {
-    const struct TransportBuffer *buffer = &transportBuffers[i];
+  const struct TransportBuffer *buffers = productionTransport ? productionBuffers : transportBuffers;
+  size_t count = productionTransport ? productionCount : transportCount;
+  for (size_t i = 0; i < count; ++i) {
+    const struct TransportBuffer *buffer = &buffers[i];
     size_t end = buffer->offset + buffer->capacity;
     if (end > transportIntervalPeak[buffer->role])
       transportIntervalPeak[buffer->role] = end;
@@ -161,7 +163,7 @@ void mdrtNCCLReadDistributedBuffers(uint64_t *out) {
 }
 
 void mdrtNCCLReadBufferDemand(uint64_t *out) {
-  if (!measureTransport || pinTransport) return;
+  if (!measureTransport || (pinTransport && !productionTransport)) return;
   for (int role = MdirHaloPlans; role <= MdirTransportScratch; ++role)
     out[role] += transportIntervalPeak[role];
   resetTransportDemand();
@@ -213,13 +215,17 @@ static void placeTransportProduction(struct TransportBuffer buffer) {
   if (buffer.offset == SIZE_MAX)
     mdrtMPIAbort("distributed production transport arena size overflow");
   recordTransportBuffer(&productionBuffers, &productionCount, &productionRoom, buffer);
-  mdirNoteBufferPlacement(&productionPlacement[role], buffer.offset + buffer.capacity,
-                          buffer.capacity, ++productionLive[role] > 1);
+  size_t end = buffer.offset + buffer.capacity;
+  mdirNoteBufferPlacement(&productionPlacement[role], end, buffer.capacity,
+                          ++productionLive[role] > 1);
+  if (end > transportIntervalPeak[role])
+    transportIntervalPeak[role] = end;
 }
 
 void mdrtNCCLBeginBufferProduction(void) {
   productionTransport = 1;
   productionCount = 0;
+  resetTransportDemand();
   memset(productionPlacement, 0, sizeof(productionPlacement));
   memset(productionLive, 0, sizeof(productionLive));
   for (size_t i = 0; i < transportCount; ++i)
@@ -277,7 +283,7 @@ static void *transportAllocate(size_t bytes, int role, cudaStream_t queue, int p
       size_t end = buffer.offset + aligned;
       if (end > transportPeak[role])
         transportPeak[role] = end;
-      if (end > transportIntervalPeak[role])
+      if (!productionTransport && end > transportIntervalPeak[role])
         transportIntervalPeak[role] = end;
     }
     if (mdrtBufferTracing) {

@@ -681,66 +681,6 @@ static double readDistributedPin(StringRef path, double cutoff, double boxLimit,
   return reach;
 }
 
-struct DistributedBufferProjection {
-  uint64_t peak, pin;
-  double slope, spread;
-  size_t n;
-};
-
-static DistributedBufferProjection
-projectDistributedBuffer(int role, uint64_t peak,
-                         llvm::ArrayRef<std::pair<int64_t, uint64_t>> samples,
-                         int64_t steps) {
-  for (const auto &[step, bytes] : samples)
-    peak = std::max(peak, bytes);
-
-  // Keep startup demand in the peak floor and fit only the active tail.
-  auto tail = samples.drop_front(samples.size() / 2);
-  size_t n = 0;
-  long double meanStep = 0, meanBytes = 0;
-  for (const auto &[step, bytes] : tail) {
-    if (!bytes)
-      continue;
-    ++n;
-    meanStep += step;
-    meanBytes += bytes;
-  }
-  long double slope = 0, spread = 0, bytes = peak;
-  if (n) {
-    meanStep /= n;
-    meanBytes /= n;
-    long double covariance = 0, variance = 0;
-    for (const auto &[step, demand] : tail) {
-      if (!demand)
-        continue;
-      long double delta = step - meanStep;
-      covariance += delta * (demand - meanBytes);
-      variance += delta * delta;
-    }
-    if (variance > 0)
-      slope = std::max(0.0L, covariance / variance);
-    long double low = std::numeric_limits<long double>::infinity();
-    long double high = -low;
-    for (const auto &[step, demand] : tail) {
-      if (!demand)
-        continue;
-      long double residual = demand - slope * step;
-      low = std::min(low, residual);
-      high = std::max(high, residual);
-    }
-    spread = high - low;
-    bytes = std::max(bytes, slope * steps + high + spread);
-  }
-  uint64_t granule = distributedBufferGranule(role);
-  // Saturate projections too large for a pin record so admission can
-  // reject them before converting to serialized integer byte counts.
-  uint64_t limit = uint64_t(INT64_MAX) / granule;
-  long double blocks = std::ceil(bytes / granule);
-  uint64_t pin = (blocks >= static_cast<long double>(limit) ? limit
-                    : static_cast<uint64_t>(blocks)) * granule;
-  return {peak, pin, static_cast<double>(slope), static_cast<double>(spread), n};
-}
-
 static DistributedBufferPin gatherDistributedBuffers(const DistributedBufferSizes &local,
                                                       int ranks) {
   std::array<double, MdirDistributedBuffers> bytes;
@@ -753,7 +693,7 @@ static DistributedBufferPin gatherDistributedBuffers(const DistributedBufferSize
   return pin;
 }
 
-static llvm::json::Array gatherDistributedBufferSamples(
+static std::vector<DistributedBufferDemand> gatherDistributedBufferSamples(
     const DistributedBufferDemand &demand, int ranks, bool writer) {
   // Every role is sampled at the same steps within a rank. Ranks may
   // sample different numbers of intervals.
@@ -770,18 +710,27 @@ static llvm::json::Array gatherDistributedBufferSamples(
   }
   std::vector<int64_t> gathered(writer ? ranks * local.size() : 0);
   mdrtMPIGatherWords(local.data(), gathered.data(), local.size());
-  llvm::json::Array result;
-  if (!writer)
-    return result;
-  for (int rank = 0; rank < ranks; ++rank) {
+  std::vector<DistributedBufferDemand> result(writer ? ranks : 0);
+  for (size_t rank = 0; rank < result.size(); ++rank) {
     const auto *data = gathered.data() + rank * local.size();
+    for (int i = 0; i < data[0]; ++i) {
+      const auto *row = data + 1 + i * stride;
+      for (int role = 0; role < MdirDistributedBuffers; ++role)
+        result[rank][role].emplace_back(row[0], row[1 + role]);
+    }
+  }
+  return result;
+}
+
+static llvm::json::Array distributedBufferSamplesJSON(
+    llvm::ArrayRef<DistributedBufferDemand> demand) {
+  llvm::json::Array result;
+  for (const auto &rank : demand) {
     llvm::json::Object roles;
     for (int role = 0; role < MdirDistributedBuffers; ++role) {
       llvm::json::Array series;
-      for (int i = 0; i < data[0]; ++i) {
-        const auto *row = data + 1 + i * stride;
-        series.push_back(llvm::json::Array{row[0], row[1 + role]});
-      }
+      for (const auto &[step, bytes] : rank[role])
+        series.push_back(llvm::json::Array{step, static_cast<int64_t>(bytes)});
       roles[mdirDistributedBufferName(role)] = std::move(series);
     }
     result.push_back(std::move(roles));
@@ -792,6 +741,7 @@ static llvm::json::Array gatherDistributedBufferSamples(
 static llvm::json::Array gatherProductionBuffers(
     const std::array<MdirBufferPlacement, MdirDistributedBuffers> &placement,
     int ranks, bool writer, const DistributedBufferPin &trialPin,
+    llvm::ArrayRef<DistributedBufferDemand> demand, int64_t steps,
     DistributedBufferPin &pin, Output &output) {
   std::array<int64_t, 3 * MdirDistributedBuffers> local;
   for (int role = 0; role < MdirDistributedBuffers; ++role) {
@@ -813,10 +763,14 @@ static llvm::json::Array gatherProductionBuffers(
       const auto *row = all.data() + rank * local.size() + 3 * role;
       const char *name = mdirDistributedBufferName(role);
       MdirBufferPlacement stats{uint64_t(row[0]), uint64_t(row[1]), uint64_t(row[2])};
-      uint64_t bytes = productionBufferPin(role, stats, trialPin.empty() ? 0 : trialPin[rank][role]);
+      uint64_t projection = stats.multi ? 0 :
+          projectDistributedBuffer(role, stats.highwater, demand[rank][role], steps).pin;
+      uint64_t trialBytes = trialPin.empty() ? 0 : trialPin[rank][role];
+      uint64_t bytes = productionBufferPin(role, stats, trialBytes, projection);
       pin[rank][role] = bytes;
       roles[name] = llvm::json::Object{{"highwater", row[0]}, {"largest", row[1]}, {"multi", row[2] != 0}};
       log << ' ' << name << '=' << stats.highwater << '/' << stats.largest << '/' << bytes;
+      if (!stats.multi) log << " (projection " << projection << " B)";
     }
     log.flush();
     output.log.print("%s\n", line.c_str());
@@ -830,11 +784,29 @@ static uint64_t distributedBufferTotal(const DistributedBufferSizes &sizes) {
 }
 
 static void writeDistributedPin(StringRef path, double reach, int64_t qualifiedSteps,
-                                const DistributedBufferPin &pin,
+                                DistributedBufferPin pin,
                                 const DistributedBufferPin &trialPin,
                                 const llvm::json::Array &production) {
   if (llvm::sys::fs::create_directories(llvm::sys::path::parent_path(path)))
     return;
+  // Serialize the read, merge and rename so concurrent completions keep
+  // the largest capacities. The lock file is separate from the replaced file.
+  int lock;
+  if (llvm::sys::fs::openFileForWrite(llvm::Twine(path) + ".lock", lock,
+                                    llvm::sys::fs::CD_OpenAlways))
+    return;
+  auto closeLock = llvm::scope_exit([&] { close(lock); });
+  if (llvm::sys::fs::tryLockFile(lock, std::chrono::seconds(5)))
+    return;
+  DistributedBufferPin previous(pin.size()), previousTrial;
+  int64_t previousSteps = 0;
+  if (readDistributedPin(path, 0, std::numeric_limits<double>::infinity(), 1,
+                         previous, previousTrial, previousSteps) > 0) {
+    qualifiedSteps = std::max(qualifiedSteps, previousSteps);
+    for (size_t rank = 0; rank < pin.size(); ++rank)
+      for (int role = 0; role < MdirDistributedBuffers; ++role)
+        pin[rank][role] = std::max(pin[rank][role], previous[rank][role]);
+  }
   llvm::SmallString<256> temporary;
   int fd;
   if (llvm::sys::fs::createUniqueFile(llvm::Twine(path) + ".%%%%%%.tmp", fd,
@@ -1670,7 +1642,8 @@ static int runControlImpl(StringRef controlFile, Emit emit,
       bufferQualifiedSteps = control->numSteps;
       bufferPin = gatherDistributedBuffers(pin, ranks);
       if (writer) trialBufferPin = bufferPin;
-      distributedBufferSamples = gatherDistributedBufferSamples(candidate.demand, ranks, writer);
+      distributedBufferSamples = distributedBufferSamplesJSON(
+          gatherDistributedBufferSamples(candidate.demand, ranks, writer));
       auto observed = gatherDistributedBuffers(peaks, ranks);
       std::vector<double> allFit(ranks * fit.size());
       mdrtMPIGatherTimes(fit.data(), allFit.data(), fit.size());
@@ -2956,19 +2929,20 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     if (!beginBufferSizes || !readBufferSizes)
       return fail("distributed execution requires CUDA buffer accounting support");
     const auto *pin = bufferPin.empty() ? nullptr : &bufferPin[distRank];
-    if (!pin && distributedTrial && distributedTrial->skin) {
+    bool sampleTrial = !pin && distributedTrial && distributedTrial->skin;
+    bool sampleProduction = !trial && !distributedTrial && control->numSteps > 0;
+    if (sampleTrial || sampleProduction) {
       readDeviceBufferDemand = reinterpret_cast<ReadBufferSizes>(
           findRuntime("", "mdrtDeviceReadBufferDemand"));
       if (!readDeviceBufferDemand)
-        return fail("distributed reach trials require CUDA buffer demand accounting support");
+        return fail("distributed execution requires CUDA buffer demand accounting support");
     }
     if (pin && checkTrialMemory(control->pairlistDistance, distributedBufferTotal(*pin),
                                 mdrtMPITrialMemoryAvailable(), ranks, writer, "pinned"))
       return fail("distributed buffer pin exceeds available device memory");
-    mdrtMPIBeginDistributedBuffers(pin ? pin->data() : nullptr,
-                                  readDeviceBufferDemand != nullptr, firstStep);
-    beginBufferSizes(pin ? pin->data() : nullptr, readDeviceBufferDemand != nullptr);
-    if (!trial && !distributedTrial && control->numSteps > 0) {
+    mdrtMPIBeginDistributedBuffers(pin ? pin->data() : nullptr, sampleTrial, firstStep);
+    beginBufferSizes(pin ? pin->data() : nullptr, sampleTrial);
+    if (sampleProduction) {
       auto beginProduction = reinterpret_cast<void (*)()>(
           findRuntime("", "mdrtDeviceBeginBufferProduction"));
       readDeviceBufferProduction = reinterpret_cast<ReadBufferProduction>(
@@ -3132,10 +3106,14 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     std::array<MdirBufferPlacement, MdirDistributedBuffers> placement{};
     readDeviceBufferProduction(placement.data());
     mdrtMPIReadBufferProduction(placement.data());
+    auto productionDemand = gatherDistributedBufferSamples(
+        distLog->takeBufferDemandSamples(), ranks, writer);
     productionRecord = gatherProductionBuffers(placement, ranks, writer, trialBufferPin,
+                                               productionDemand, control->numSteps,
                                                productionPin, output);
     if (writer) {
       llvm::json::Object buffers{{"production", llvm::json::Array(productionRecord)},
+                                 {"production_samples", distributedBufferSamplesJSON(productionDemand)},
                                  {"qualified_steps", control->numSteps}};
       if (!trialBufferPin.empty())
         buffers["trial_bytes_by_rank"] = distributedBuffersJSON(trialBufferPin);
