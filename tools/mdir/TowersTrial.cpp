@@ -90,8 +90,6 @@ struct TowersTrial {
   CUcontext context{};
   CUstream stream{};
   static constexpr int iterations = 9;
-  static constexpr size_t virialBytes =
-      kernels::towersVirialLimbs * 9 * sizeof(int64_t);
   CUevent boundaries[2 * iterations + 1]{};
   CUdeviceptr positions{}, edgesBox{}, raw{}, box{}, charge{}, types{}, map{},
       counts{}, rebuildStatus{}, geometry{}, keys{}, local{}, packed{},
@@ -133,16 +131,19 @@ struct TowersTrial {
     llvm::sort(pairs);
     std::vector<int32_t> edges;
     edges.reserve(2 * pairs.size());
-    std::vector<uint32_t> indexRows(2ULL * atoms);
+    using Index = kernels::TowersExclusionIndex;
+    std::vector<uint32_t> indexRows(size_t(atoms) * Index::Columns);
     for (auto [i, j] : pairs) {
-      if (j > i && j - i <= 32)
-        indexRows[2ULL * i] |= 1u << (j - i - 1);
-      indexRows[2ULL * i + 1] = std::max(indexRows[2ULL * i + 1], j);
+      size_t row = size_t(i) * Index::Columns;
+      unsigned gap = j - i;
+      if (gap >= 1 && gap <= 32)
+        indexRows[row + Index::ForwardMask] |= uint32_t{1} << (gap - 1);
+      auto &maximum = indexRows[row + Index::Maximum];
+      maximum = std::max(maximum, j);
       edges.push_back(i);
       edges.push_back(j);
     }
     const TowersTrialBufferSizes bytes(layout, exclusions);
-    size_t n = atoms;
     fields = buffers.fields;
     for (auto &event : boundaries)
       if (!check(api().cuEventCreate(&event, 0), "create trial boundary"))
@@ -178,8 +179,9 @@ struct TowersTrial {
         !allocate(arrivals, bytes.arrivals) || !allocate(virial, bytes.virial) ||
         !allocate(output, bytes.output))
       return false;
-    if (exclusions && (!allocate(bonds, bytes.bonds, edges.data()) ||
-                       !allocate(index, 8 * n, indexRows.data())))
+    if (exclusions &&
+        (!allocate(bonds, bytes.bonds, edges.data()) ||
+         !allocate(index, bytes.exclusionIndex, indexRows.data())))
       return false;
     parameters.resize(buffers.values.size());
     for (size_t i = 0; i < parameters.size(); ++i)

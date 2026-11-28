@@ -1,13 +1,14 @@
 #pragma once
 
-#include "mdir/Conversion/TowersBuild.h"
+#include "mdir/Conversion/TowersForce.h"
 #include <cstddef>
 #include <cstdint>
 
 namespace mdir::tool {
 struct TowersTrialBufferSizes {
   // Reserve room for the full tensor, including for diagonal virial kernels.
-  static constexpr size_t virial = 9 * sizeof(double);
+  static constexpr size_t virial =
+      kernels::towersVirialLimbs * 9 * sizeof(int64_t);
 
   explicit TowersTrialBufferSizes(const kernels::TowersLayout &g,
                                   int exclusions) {
@@ -31,6 +32,7 @@ struct TowersTrialBufferSizes {
     failed = sizeof(int64_t);
     words = low = high = 3 * n * sizeof(int64_t);
     bonds = size_t(exclusions) * 2 * sizeof(int32_t);
+    exclusionIndex = n * kernels::TowersExclusionIndex::Columns * sizeof(int32_t);
     // One frame serves either split. The pressure-coupled finish publishes
     // integer force words.
     retries = 2 * cells * sizeof(int64_t);
@@ -39,6 +41,7 @@ struct TowersTrialBufferSizes {
 
   size_t positions, edgesBox, raw, box, geometry, map, spans, counts, keys,
       inverse, charge, types, local, packed, packedTypes, ids, rebuildStatus,
-      arrivals, state, failed, words, low, high, bonds, retries, output;
+      arrivals, state, failed, words, low, high, bonds, exclusionIndex, retries,
+      output;
 };
 } // namespace mdir::tool

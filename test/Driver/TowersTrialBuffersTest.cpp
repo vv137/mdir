@@ -6,18 +6,16 @@
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Parser/Parser.h"
 #include "llvm/Support/raw_ostream.h"
-#include <optional>
 
 using namespace mlir;
 using namespace mdir;
 
 namespace {
-// Zero denotes a scalar passed by value. An empty entry defers the check of
-// the exclusion index until its layout is settled.
-using Sizes = SmallVector<std::optional<size_t>>;
+// Zero denotes a scalar passed by value.
+using Sizes = SmallVector<size_t>;
 
 bool matches(gpu::GPUModuleOp module, StringRef name,
-             ArrayRef<std::optional<size_t>> sizes) {
+             ArrayRef<size_t> sizes) {
   auto kernel = module.lookupSymbol<gpu::GPUFuncOp>(name);
   if (!kernel || kernel.getFunctionType().getNumInputs() != sizes.size()) {
     llvm::errs() << name << ": missing kernel or unexpected argument count\n";
@@ -25,8 +23,6 @@ bool matches(gpu::GPUModuleOp module, StringRef name,
   }
   bool ok = true;
   for (auto [i, bytes] : llvm::enumerate(sizes)) {
-    if (!bytes)
-      continue;
     Type type = kernel.getFunctionType().getInput(i);
     size_t required = 0;
     if (auto mem = dyn_cast<MemRefType>(type)) {
@@ -43,9 +39,9 @@ bool matches(gpu::GPUModuleOp module, StringRef name,
       }
       required = elements * element.getIntOrFloatBitWidth() / 8;
     }
-    if (*bytes != required) {
+    if (bytes != required) {
       llvm::errs() << name << " argument " << i << " (" << type << "): trial "
-                   << *bytes << " bytes, kernel " << required << " bytes\n";
+                   << bytes << " bytes, kernel " << required << " bytes\n";
       ok = false;
     }
   }
@@ -80,10 +76,10 @@ bool check(kernels::TowersLayout g, md_exec::PairForOp term,
     inputs.push_back(s.map);
   Sizes force{s.spans, s.packed, s.ids, s.geometry, s.words, s.state, 0,
               s.failed, s.bonds, s.inverse, g.triclinic ? s.raw : s.positions,
-              s.box, std::nullopt, field, s.packedTypes, table};
+              s.box, s.exclusionIndex, field, s.packedTypes, table};
   Sizes finish = force;
   finish[4] = s.low;
-  finish.append({s.high, s.words, s.arrivals, s.output});
+  finish.append({s.high, s.words, s.arrivals, s.output, s.virial});
   force.push_back(s.virial);
   Sizes retries = force;
   retries.push_back(s.retries);
