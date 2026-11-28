@@ -1040,6 +1040,27 @@ miss. `mdir pin` exports the rank tables, numeric reach, and
 `buffer_qualified_steps`. The runtime reserves the named arenas on
 replay, returns retired list storage to them, and logs any growth.
 
+**Measured replay.** On 2 V100 GPUs with NCCL, 5 of 5 replays of the
+Argon deck (directed traversal, double precision, 1,024 steps) kept
+every role at its pin with 0 overflows. The peak-only pin from the
+previous build overflowed 26 to 31 times per replay on the same deck.
+With unique traversal and mixed precision, 0 of 10 replays were exact.
+In each replay and in the AUTO run, rank 0 `transport_scratch` grew by
+39,680 bytes, from 495,360 to 535,040. Trial demand peaked at step 57
+and then decreased. Production demand exceeded that peak after the
+256-step trial window, identically in all 10 replays. At 800 steps,
+STMV and Cellulose in mixed precision, with AUTO selecting 12 Å for both, each had 0 of 2 exact
+replays with the projected pin. The misses were whole allocations of
+about 3.34 MB for `halo_exchange`, 2.69 MB for `matrix_rows`, and 12.84 MB
+for `transport_scratch` in STMV, and 1.11 MB for `halo_plans` and
+`halo_exchange` and 0.4 to 1.7 MB for `matrix_entries` in Cellulose. Pins
+from the final reservation of the full 800-step AUTO run also overflowed
+1 or 2 times per replay, with 0 of 2 exact for each system. Whole-block
+reallocations exceeded the margin at the trial arena end, and
+non-monotonic demand can peak after the trial window.
+The conditional bound held only for the measured directed Argon case.
+Exact replay on these systems remains open.
+
 Distributed halo fallback, observer, energy, and coupling transfers use
 page-locked DMA staging. Enqueue copies on the stream that orders their
 producer and consumer. Host consumers that need values immediately wait

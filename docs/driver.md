@@ -1750,7 +1750,10 @@ computes the nonnegative least-squares slope $g$ and the residual
 extrema $r_{\max}$ and $r_{\min}$ over the same retained samples. For
 $N$ production steps, it rounds $\max(P, gN + r_{\max} + (r_{\max} - r_{\min}))$
 up to the role's allocation granule. With fewer than two retained
-samples, it rounds up $P$. Admission compares the pin's total on each
+samples, it rounds up $P$. The bound is conditional on the same cell,
+starting state, rank layout, and settings, and on production demand
+staying within the padded projection. It was met only in the measured
+directed Argon case. Admission compares the pin's total on each
 rank with the available bytes recorded before the trial. The log prints
 the observed peak, slope, residual spread, pinned bytes, and retained
 sample count $n$ by rank and role. The manifest's `resolved_choices.distributed_buffers`
