@@ -14,7 +14,8 @@ Thread 0 now loads the nine (triclinic) or three (rectangular) words of the box 
 2. [derived] The box buffer starts as NaN, written once by a kernel after its allocation. A NaN word fails the comparison, so the first evaluation computes the geometry, and a cell with a NaN word recomputes it at every evaluation, as before.
 3. [derived] Sites of one entry share scratch buffers by name (`Dispatch::buffer`). The box and geometry buffers are now named by the grid (`box 6x6x14`, `geometry 6x6x14`), so two sites share them only when their geometries agree.
 4. [derived] Only thread 0 of the input kernel writes the box and geometry buffers. The force kernels and `towers_setup` read them. With more cells than atoms, `towers_setup` still computes the geometry from the box at every evaluation.
-5. [derived] Under a barostat the cell changes at each scaling, and the evaluation after it recomputes the geometry. In graph replay (D450) the kernel reads the cell from the mirror and compares it in the same way. The setup trial (`tools/mdir/TowersSpecialization.cpp`) allocates its own buffers and keeps the computation at every evaluation.
+5. [derived] On a rectangular pressure-coupled grid (D456) the geometry also takes the bin widths and active bin counts of the adaptive grid (`towersMovingBinGeometry`). They are computed from the cell edges and constants of the program, so they too change only with the lattice words, and a change of the active count recomputes the geometry with the scaling that caused it. The buffers are named by the grid and by the cutoff of the adaptive grid.
+6. [derived] Under a barostat the cell changes at each scaling, and the evaluation after it recomputes the geometry. In graph replay (D450) the kernel reads the cell from the mirror and compares it in the same way. The setup trial (`tools/mdir/TowersSpecialization.cpp`) allocates its own buffers and keeps the computation at every evaluation.
 
 ## 2. The probe: which thread costs the time
 
@@ -60,7 +61,7 @@ From single traces of each build under NPT (C-rescale every 10 steps; separate j
 ## 5. What remains
 
 1. [measured] With the geometry skipped, the input kernel on the triclinic cells is bimodal: about 15% of the launches take 3.1–3.6 µs, the rest 4.5–5.1 µs. The pack kernel that follows (`towers_pack`) is slower in the same steps (median 7.2 against 4.7 µs, ff19SB), on main as well, and is not bimodal on the rectangular cell (2.6 µs).
-2. [hypothesis] Both kernels take a longer path in the same steps because of the population of the cells: members beyond the capacity go to the overflow lists of the build. Not tested here; left to a separate issue. The 3 µs of the rectangular cells is therefore not reached on the triclinic cells.
+2. [hypothesis] Both kernels take a longer path in the same steps because of the population of the cells: members beyond the capacity go to the overflow lists of the build. Not tested here; left to #1056. The 3 µs of the rectangular cells is therefore not reached on the triclinic cells.
 
 ## 6. Validation
 
@@ -89,7 +90,18 @@ TOWERS runs only on the GPU in mixed precision, so there is no CPU or `double` a
 | main | | | | pass |
 | geometry computed only while the box is NaN (a stale geometry) | 3.0e-2 (1e-5) | | | fails |
 
+The test also runs the contracting case of D456: at a cutoff of 7.35 Å the y edge of the dipeptide starts at 29.718 Å with four active bins and contracts across 29.4 Å (2.902 nm at step 100, 2.880 nm at step 200), so the active count of y drops to three. The continued run agrees within the bound (positions 4.7e-6 against a bound of 6.8e-5). Measured on main fbd4be159 with this change rebased; the trajectory identity of Section 6 was repeated there on both Trp-cage inputs, the octahedron and TIP3P 10k, NVT and NPT, with the same result.
+
 ## 7. Throughput
+
+On main fbd4be159 (after D453–D456), Trp-cage NVT only, two jobs in opposite orders, three runs per arm per job:
+
+| Input | main (µs/step) | change (µs/step) | change/main, per job |
+|---|---:|---:|---|
+| Trp-cage ff19SB+OPC | 131.33 ± 3.22 | 123.81 ± 3.01 | 0.943, 0.943 |
+| Trp-cage ff14SB+TIP3P | 103.65 ± 2.41 | 96.07 ± 2.45 | 0.929, 0.925 |
+
+[measured] The step saves 7.5 and 7.6 µs: D453 made thread 0's geometry longer (the diagonal axes and supports), which the skip removes as well. The table below is on the earlier base 7c4780269.
 
 RTX 4090, 2 fs, TOWERS, two jobs (main then change, change then main), three runs per arm per job, trimmed stationary rate:
 
