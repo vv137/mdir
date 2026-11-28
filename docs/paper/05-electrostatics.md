@@ -1517,11 +1517,15 @@ bound on $\max_{i\ne j}(\lVert\mathbf x_i-\mathbf x_i^p\rVert +
 \lVert\mathbf x_j-\mathbf x_j^p\rVert)$ exceeds $s_\text{in}$.
 The triangle inequality bounds the decrease in separation of any two
 distinct rows by this sum, including rows for periodic images with equal
-displacements.
-Only the remaining neighbors need the current midpoint test. A direct
-comparison with an unpruned selection across sixteen JAC steps checked
-the active pairs at every evaluation, including steps on which the
-prefix was refreshed.
+displacements. Under either refresh rule, each midpoint component moves
+by at most $(\lvert \Delta x_i \rvert + \lvert \Delta x_j \rvert)/2
+\le s_\text{in}/2$ between refreshes. With
+`MDIR_DIST_MIDPOINT_RECLASSIFY` enabled, this bound lets the filter
+classify more midpoint owners at each refresh and reserve per-call
+midpoint tests for neighbors that can still cross a face. A direct
+comparison of stable-prefix buffering with an unpruned selection across
+sixteen JAC steps checked the active pairs at every evaluation, including
+steps on which the prefix was refreshed.
 
 The disjoint constraint projections produce additive corrections on a
 retained group layout. When the other operand of a vector addition

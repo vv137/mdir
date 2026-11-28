@@ -348,14 +348,29 @@ reuse of a cached stable selection adds no stable candidate tests.
 The 96-step mixed-precision Cellulose run (2 fs, 2 Å pair-list skin, four
 MPI ranks, 16 domains) logged 1,584 filter calls, 256 candidate rebuilds,
 832 prune refreshes, and $4.13 \times 10^9$ stable and $1.66 \times 10^9$
-uncertain candidate tests. The refresh total was about 63% of the
-non-rebuild call count. `MDIR_DIST_PRUNE_INNER_SKIN` lets the runtime vary
+uncertain candidate tests. Excluding the 256 rebuilds, about 43% of calls
+refreshed the prune cache. `MDIR_DIST_PRUNE_INNER_SKIN` lets the runtime vary
 the fraction of pair-list skin used for the stable prefix. With the setting enabled,
 the sum of the two largest displacements bounds the approach of every
 pair by the triangle inequality. Endpoints occupy distinct explicit rows,
 so equal displacements of periodic images count separately. The runtime
 rounds the displacement bound conservatively. A wider buffer can reduce
 refreshes while increasing the work in the pair loop. Timing is pending.
+
+The same run tested about 1.05 million uncertain candidates per domain
+on every call and about 3.8 million stable candidates per non-rebuild
+refresh. In the distributed timing run, the non-rebuild filter cost about
+7.7 ms per step out of 93.6 ms per distributed step, compared with
+55.7 ms per ordinary step. With `MDIR_DIST_MIDPOINT_RECLASSIFY=1` on every
+rank, each buffered refresh reclassifies the uncertain candidates using
+half the inner skin as the midpoint motion bound under either refresh
+rule. Midpoints proved outside cannot enter before the next refresh.
+Midpoints proved inside join the cached prefix if they pass the buffered
+distance test, since the pair can close by at most one inner skin before
+the next refresh. The other candidates keep their per-call midpoint and
+distance checks, and the pair kernel applies its cutoff to the entire
+selection. This preserves the set of active pairs at the same coordinates.
+Pair order and floating-point summation can change. Timing is pending.
 
 With `MDIR_DIST_REUSE_TUPLE_SCHEDULES=1` on every rank, the MPI runtime
 retains the last bonded schedule for each registered immutable relation.

@@ -142,7 +142,9 @@ of the repository.
 
 For spatial decomposition, $r_c$ denotes the interaction cutoff, $s$ the
 neighbor-list skin, and $e$ the largest half-diagonal of an unwrapped
-topology tuple's Cartesian bounding box.
+topology tuple's Cartesian bounding box. In the midpoint motion bound,
+$\Delta x_i$ is a Cartesian displacement component of explicit row $i$
+since the last prune refresh.
 
 For distributed PME, $S$ is the particle-to-mesh assignment matrix
 and $G$ the diagonal

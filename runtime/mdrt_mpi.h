@@ -16,6 +16,7 @@ int mdrtMPINodeSize(void);
 int mdrtMPIReuseTupleSchedules(void);
 void mdrtMPICountTupleSchedule(int reused);
 int mdrtMPIFilterCountsEnabled(void);
+int mdrtMPIMidpointReclassify(void);
 void mdrtMPICountMidpointFilter(int rebuild, int refresh, uint64_t stable,
                                uint64_t uncertain);
 

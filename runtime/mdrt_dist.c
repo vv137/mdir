@@ -210,7 +210,8 @@ struct DomainMatrix {
   int64_t domain, centers, rows, raw, selected;
   double cutoff, skin, box[3];
   double *reference, *shifts;
-  struct MidpointBounds *bounds;
+  struct MidpointBounds *bounds, *pruneBounds;
+  double rebuildCoordinateBound;
   int32_t *counts, *selectedCounts;
   int valid;
   int64_t candidateRule, candidates;
@@ -218,7 +219,7 @@ struct DomainMatrix {
   uint64_t exclusionVersion;
   int candidatesValid, midpointList;
   int buffered;
-  struct MidpointRow { int32_t stable, selected; } *midpointRows;
+  struct MidpointRow { int32_t stable, selected, narrowEnd; } *midpointRows;
   double *pruneReference;
   int32_t maxRawCount;
 };
@@ -863,6 +864,40 @@ static int refreshPruneReference(struct DomainMatrix *m, struct Memref2D *x,
   return rebuild;
 }
 
+static double boundPruneMidpoints(struct DomainMatrix *m, int64_t n,
+                                  struct Memref3D *owned, struct Memref3D *ghost,
+                                  double innerSkin) {
+  if (!m->pruneBounds) {
+    m->pruneBounds = calloc(m->rows ? m->rows : 1,sizeof *m->pruneBounds);
+    if (!m->pruneBounds) fail("out of memory bounding prune midpoint candidates");
+  }
+  double halfSkin = 0.5*innerSkin;
+  double coordinateBound = fmax(m->rebuildCoordinateBound,halfSkin);
+  #pragma omp parallel for schedule(static) reduction(max:coordinateBound) if(m->rows > 512)
+  for (int64_t i = 0; i < m->rows; ++i)
+    for (int c = 0; c < 3; ++c) {
+      double x = i<n ? *at3(owned,m->domain,i,c) : *at3(ghost,m->domain,i-n,c);
+      m->pruneBounds[i].low[c] = x-halfSkin;
+      m->pruneBounds[i].high[c] = x+halfSkin;
+      m->pruneBounds[i].shift[c] = m->bounds[i].shift[c];
+      coordinateBound = fmax(coordinateBound,fabs(m->pruneBounds[i].low[c]));
+      coordinateBound = fmax(coordinateBound,fabs(m->pruneBounds[i].high[c]));
+    }
+  /* Both refresh rules bound the sum of two distinct packed-row motions
+     by innerSkin, so the affine midpoint moves by at most halfSkin in
+     each component. With the two-largest rule the endpoints here bound
+     the midpoint's motion jointly, even if one row moves farther.
+     The rebuild bounds enclose the unshifted coordinates throughout
+     reuse. Include their endpoints, the fixed image shifts, halfSkin,
+     and the new endpoints in the magnitude bound. Packing x+shift
+     adds at most two epsilons times that bound per coordinate, at each
+     time. The default squared displacement test can exceed halfSkin
+     by a few ulps, with any underflow error covered by the magnitude
+     floor of one. Double the padding budget to cover these errors in
+     addition to the endpoint and midpoint arithmetic. */
+  return midpointPadding(2.0*coordinateBound);
+}
+
 int64_t _mlir_ciface_mdrtDistFilterMatrix(int64_t handle, int64_t matrix,
     int64_t exclusions, int64_t rule, struct Memref3D *owned, struct Memref3D *ghost,
     struct Memref2D *packed, int64_t prune) {
@@ -909,6 +944,11 @@ int64_t _mlir_ciface_mdrtDistFilterMatrix(int64_t handle, int64_t matrix,
   double radius = m->cutoff + innerSkin;
   double buffered2 = radius*radius*(1.0 + 32.0*FLT_EPSILON);
   int buffered = rule == 2 && prune && innerSkin > 0 && isfinite(buffered2);
+#ifdef MDIR_ENABLE_MPI
+  const int reclassify = buffered && l->mpi && mdrtMPIMidpointReclassify();
+#else
+  const int reclassify = 0;
+#endif
   int rebuild = !m->candidatesValid || m->candidateRule != rule ||
                 version != m->exclusionVersion || buffered != m->buffered;
   if ((buffered || countFilter) && !m->midpointRows) {
@@ -951,6 +991,7 @@ int64_t _mlir_ciface_mdrtDistFilterMatrix(int64_t handle, int64_t matrix,
           coordinateBound = fmax(coordinateBound, fabs(m->bounds[i].high[c]));
           coordinateBound = fmax(coordinateBound, fabs(m->bounds[i].shift[c]));
         }
+      if (reclassify) m->rebuildCoordinateBound = coordinateBound;
     }
   }
   if (rebuild) {
@@ -1032,6 +1073,8 @@ int64_t _mlir_ciface_mdrtDistFilterMatrix(int64_t handle, int64_t matrix,
      and sum to binary32. The kernel still applies its own cutoff. */
   int refresh = buffered &&
                 refreshPruneReference(m,packed,innerSkin,rebuild,innerFraction != 0.0);
+  double prunePadding = reclassify && refresh ?
+      boundPruneMidpoints(m,n,owned,ghost,innerSkin) : 0.0;
   const int64_t *images = m->rows > n ? h->image+3*(d-h->idBase)*h->capacity : NULL;
   const double *ownedRows = n ? at3(owned,d,0,0) : NULL;
   const double *ghostRows = images ? at3(ghost,d,0,0) : NULL;
@@ -1052,14 +1095,15 @@ int64_t _mlir_ciface_mdrtDistFilterMatrix(int64_t handle, int64_t matrix,
       int32_t stable = m->midpointRows[i].stable;
       /* A cached stable selection skips the stable prefix. */
       if (!buffered || refresh) stableTested += stable;
-      uncertainTested += counts[i]-stable;
+      int32_t end = reclassify && !refresh ? m->midpointRows[i].narrowEnd : counts[i];
+      uncertainTested += end-stable;
     }
 #endif
     int32_t *selected = (int32_t *)dst.aligned+i*dst.strides[0];
-    const int32_t *neighbors = (int32_t *)candidates.aligned+i*candidates.strides[0];
+    int32_t *neighbors = (int32_t *)candidates.aligned+i*candidates.strides[0];
     double center[3];
     for (int c = 0; c < 3; ++c) center[c] = *at2(packed,i,c);
-    int32_t begin = 0, count = 0;
+    int32_t begin = 0, end = counts[i], count = 0;
     if (buffered) {
       begin = m->midpointRows[i].stable;
       if (refresh) {
@@ -1092,15 +1136,40 @@ int64_t _mlir_ciface_mdrtDistFilterMatrix(int64_t handle, int64_t matrix,
           count += !(distanceToRow(center,packed,neighbors[k]) > buffered2);
         }
         m->midpointRows[i].selected = count;
+        if (reclassify) m->midpointRows[i].narrowEnd = begin;
       } else {
         count = m->midpointRows[i].selected;
+        if (reclassify) end = m->midpointRows[i].narrowEnd;
       }
-      if (begin == counts[i]) {
+      if (begin == end) {
         m->selectedCounts[i] = count;
         continue;
       }
     }
     const int64_t *image = i<n ? primaryImage : images+3*(i-n);
+    struct MidpointRange ranges[3];
+    rowRanges(l,cell,common,image,ranges);
+    if (reclassify && refresh) {
+      int32_t narrowEnd = begin;
+      for (int32_t k = begin; k < end; ++k) {
+        int32_t j = neighbors[k];
+        int membership = classifyMidpoint(&m->pruneBounds[i],&m->pruneBounds[j],
+                                          ranges,prunePadding);
+        if (!membership) {
+          /* Partition in place and retain the full suffix for the next
+             refresh. Any displaced entry has already been tested. */
+          neighbors[k] = neighbors[narrowEnd];
+          neighbors[narrowEnd++] = j;
+        } else if (membership > 0 && !(distanceToRow(center,packed,j) > buffered2)) {
+          /* The pair can close by at most innerSkin before the next
+             refresh. The kernel checks the cutoff on every call. */
+          selected[count++] = j;
+        }
+      }
+      m->midpointRows[i].selected = count;
+      m->midpointRows[i].narrowEnd = narrowEnd;
+      end = narrowEnd;
+    }
     const double *position = i<n ? ownedRows+i*ownedRowStride :
         ghostRows+(i-n)*ghostRowStride;
     int64_t stride = i<n ? ownedStride : ghostStride;
@@ -1109,9 +1178,7 @@ int64_t _mlir_ciface_mdrtDistFilterMatrix(int64_t handle, int64_t matrix,
       xi[c] = position[c*stride];
       a[c] = image[c]*l->edges[c];
     }
-    struct MidpointRange ranges[3];
-    rowRanges(l,cell,common,image,ranges);
-    for (int32_t k = begin; k < counts[i]; ++k) {
+    for (int32_t k = begin; k < end; ++k) {
       int32_t j = neighbors[k];
       if (prune) {
         int32_t neighbor = j < 0 ? ~j : j;
@@ -4322,6 +4389,7 @@ void mdrtDistReleaseHalo(int64_t handle) {
     free(m->reference);
     free(m->shifts);
     free(m->bounds);
+    free(m->pruneBounds);
     free(m->midpointRows);
     free(m->pruneReference);
     free(m);

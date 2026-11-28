@@ -14,7 +14,7 @@ static int nodeSize, *nodeRanks;
 static uint64_t (*rankInfo)[3]; /* Node leader, option bits, inner skin fraction bits. */
 static MPI_Datatype wideWord = MPI_DATATYPE_NULL;
 static int initializedHere, rank, size;
-enum { ReuseTupleSchedules = 1, FilterCounts = 2 };
+enum { ReuseTupleSchedules = 1, FilterCounts = 2, MidpointReclassify = 4 };
 static int runOptions;
 enum RunCounter {
   Routed, Reused, FilterCalls, CandidateRebuilds, PruneRefreshes,
@@ -108,11 +108,13 @@ static void initialize(void) {
      require every rank to opt in, and the pruning fraction must match. */
   const char *reuse = getenv("MDIR_DIST_REUSE_TUPLE_SCHEDULES");
   const char *counts = getenv("MDIR_DIST_FILTER_COUNTS");
+  const char *reclassify = getenv("MDIR_DIST_MIDPOINT_RECLASSIFY");
   double innerFraction = mdrtDistPruneInnerSkinFraction();
   uint64_t local[3] = {nodeRanks[0], 0, 0};
   memcpy(&local[2],&innerFraction,sizeof innerFraction);
   if (reuse && strcmp(reuse,"1") == 0) local[1] |= ReuseTupleSchedules;
   if (counts && strcmp(counts,"1") == 0) local[1] |= FilterCounts;
+  if (reclassify && strcmp(reclassify,"1") == 0) local[1] |= MidpointReclassify;
   MPI_Allgather(local, 3, MPI_UINT64_T, rankInfo, 3, MPI_UINT64_T, comm);
   runOptions = local[1];
   for (int i = 0; i < size; ++i) {
@@ -132,6 +134,7 @@ int mdrtMPIReuseTupleSchedules(void) {
 }
 
 int mdrtMPIFilterCountsEnabled(void) { return (runOptions & FilterCounts) != 0; }
+int mdrtMPIMidpointReclassify(void) { return (runOptions & MidpointReclassify) != 0; }
 
 void mdrtMPICountTupleSchedule(int reused) {
   ++runCounts[reused ? Reused : Routed];
@@ -147,7 +150,7 @@ void mdrtMPICountMidpointFilter(int rebuild, int refresh, uint64_t stable,
 }
 
 int mdrtMPICollectRunCounts(struct MDRTMPIRunCounts *counts) {
-  if (!runOptions) return 0;
+  if (!(runOptions & (ReuseTupleSchedules | FilterCounts))) return 0;
   uint64_t totals[NumRunCounters];
   MPI_Reduce(runCounts, totals, NumRunCounters, MPI_UINT64_T, MPI_SUM, 0, comm);
   memset(runCounts, 0, sizeof runCounts);
