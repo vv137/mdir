@@ -2708,7 +2708,7 @@ LogicalResult Force::emit() {
     return MemRefType::get(shape, t);
   };
   int64_t slots = g.slots();
-  types = {mem({g.cells(), 5 + 2 * g.reach, 2}, i32),
+  types = {mem({g.cells(), g.stencilFields(), 2}, i32),
            mem({slots}, v4),
            mem({slots}, i32),
            packedChargeType && !g.host ? mem({g.packedGeometrySize()}, f32)

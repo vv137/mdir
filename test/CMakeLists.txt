@@ -87,6 +87,13 @@ target_link_libraries(mdir-towers-trial-inputs-test PRIVATE
   MDIRDriver MLIRGPUDialect MLIRParser)
 target_include_directories(mdir-towers-trial-inputs-test PRIVATE ${PROJECT_SOURCE_DIR}/tools/mdir)
 
+add_llvm_executable(mdir-towers-trial-buffers-test Driver/TowersTrialBuffersTest.cpp
+  ${PROJECT_SOURCE_DIR}/tools/mdir/TowersSpecialization.cpp
+  ${PROJECT_SOURCE_DIR}/tools/mdir/TowersTrialInputs.cpp)
+llvm_update_compile_flags(mdir-towers-trial-buffers-test)
+target_link_libraries(mdir-towers-trial-buffers-test PRIVATE MDIRCompiler MLIRParser)
+target_include_directories(mdir-towers-trial-buffers-test PRIVATE ${PROJECT_SOURCE_DIR}/tools/mdir)
+
 add_llvm_executable(mdir-device-policy-test Driver/DevicePolicyTest.cpp)
 llvm_update_compile_flags(mdir-device-policy-test)
 target_link_libraries(mdir-device-policy-test PRIVATE MDIRMDExec)
@@ -121,6 +128,7 @@ set(MDIR_TEST_DEPENDS
   mdir-device-policy-test
   mdir-towers-height-test
   mdir-towers-trial-inputs-test
+  mdir-towers-trial-buffers-test
   mdir
   mdir-opt
   mdrt

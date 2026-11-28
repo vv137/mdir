@@ -1,0 +1,1 @@
+# RUN: mdir-towers-trial-buffers-test %S/Inputs/towers-trial-buffers.mlir

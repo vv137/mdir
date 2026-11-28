@@ -1,6 +1,7 @@
 // Device timing of a private, rebuilt and certified frame at a fixed grid.
 #include "TowersTrial.h"
 #include "TowersCell.h"
+#include "TowersTrialBuffers.h"
 #include "mdir/Conversion/TowersForce.h"
 #include "mdir/Conversion/TowersLaunch.h"
 #include "mdir/Support/ForceWords.h"
@@ -81,15 +82,14 @@ const Api &api() {
 } // namespace
 namespace mdir::tool {
 struct TowersTrial {
-  int device, atoms, cells, reach, capacity, exclusions;
+  int device, atoms, cells, exclusions;
+  kernels::TowersLayout layout;
   int sms = 1;
   size_t fields = 0;
-  bool adaptive, cartesian = false;
+  bool cartesian = false;
   CUcontext context{};
   CUstream stream{};
   static constexpr int iterations = 9;
-  static constexpr size_t virialBytes =
-      kernels::towersVirialLimbs * 9 * sizeof(int64_t);
   CUevent boundaries[2 * iterations + 1]{};
   CUdeviceptr positions{}, edgesBox{}, raw{}, box{}, charge{}, types{}, map{},
       counts{}, rebuildStatus{}, geometry{}, keys{}, local{}, packed{},
@@ -131,16 +131,19 @@ struct TowersTrial {
     llvm::sort(pairs);
     std::vector<int32_t> edges;
     edges.reserve(2 * pairs.size());
-    std::vector<uint32_t> indexRows(2ULL * atoms);
+    using Index = kernels::TowersExclusionIndex;
+    std::vector<uint32_t> indexRows(size_t(atoms) * Index::Columns);
     for (auto [i, j] : pairs) {
-      if (j > i && j - i <= 32)
-        indexRows[2ULL * i] |= 1u << (j - i - 1);
-      indexRows[2ULL * i + 1] = std::max(indexRows[2ULL * i + 1], j);
+      size_t row = size_t(i) * Index::Columns;
+      unsigned gap = j - i;
+      if (gap >= 1 && gap <= 32)
+        indexRows[row + Index::ForwardMask] |= uint32_t{1} << (gap - 1);
+      auto &maximum = indexRows[row + Index::Maximum];
+      maximum = std::max(maximum, j);
       edges.push_back(i);
       edges.push_back(j);
     }
-    size_t n = atoms, c = cells, slots = c * capacity + n;
-    size_t entries = c * (5 + 2 * reach);
+    const TowersTrialBufferSizes bytes(layout, exclusions);
     fields = buffers.fields;
     for (auto &event : boundaries)
       if (!check(api().cuEventCreate(&event, 0), "create trial boundary"))
@@ -156,27 +159,29 @@ struct TowersTrial {
                 "query cooperative grid size")) ||
         !check(api().cuStreamCreate(&stream, CU_STREAM_NON_BLOCKING),
                "cuStreamCreate") ||
-        !allocate(retries, 2 * c * sizeof(int64_t)) ||
-        !allocate(positions, 24 * n, system.positions.data()) ||
-        !allocate(edgesBox, cell.triclinic ? 48 : 24, cellEdges.data()) ||
-        !allocate(raw, 24 * n) ||
-        !allocate(box, cell.triclinic ? 72 : 24,
+        !allocate(retries, bytes.retries) ||
+        !allocate(positions, bytes.positions, system.positions.data()) ||
+        !allocate(edgesBox, bytes.edgesBox, cellEdges.data()) ||
+        !allocate(raw, bytes.raw) ||
+        !allocate(box, bytes.box,
                   cell.triclinic ? cell.lattice.data() : system.box) ||
-        !allocate(map, 4 * entries) || !allocate(counts, 4 * (2 * c + 1)) ||
-        !allocate(rebuildStatus, 4) ||
-        !allocate(geometry, 24 * (cell.triclinic ? 13 : adaptive ? 4 : 3)) ||
-        !allocate(charge, 4 * n) || !allocate(types, 4 * n) ||
-        !allocate(keys, 4 * (slots + n)) || !allocate(local, 16 * n) ||
-        !allocate(packed, 16 * slots) || !allocate(packedTypes, 4 * slots) ||
-        !allocate(ids, 4 * slots) || !allocate(inverse, 8 * n) ||
-        !allocate(spans, 8 * entries) || !allocate(state, 8) ||
-        !allocate(failed, 8) || !allocate(words, 24 * n) ||
-        !allocate(low, 24 * n) || !allocate(high, 24 * n) ||
-        !allocate(arrivals, 4) || !allocate(virial, virialBytes) ||
-        !allocate(output, 24 * n))
+        !allocate(map, bytes.map) || !allocate(counts, bytes.counts) ||
+        !allocate(rebuildStatus, bytes.rebuildStatus) ||
+        !allocate(geometry, bytes.geometry) ||
+        !allocate(charge, bytes.charge) || !allocate(types, bytes.types) ||
+        !allocate(keys, bytes.keys) || !allocate(local, bytes.local) ||
+        !allocate(packed, bytes.packed) ||
+        !allocate(packedTypes, bytes.packedTypes) ||
+        !allocate(ids, bytes.ids) || !allocate(inverse, bytes.inverse) ||
+        !allocate(spans, bytes.spans) || !allocate(state, bytes.state) ||
+        !allocate(failed, bytes.failed) || !allocate(words, bytes.words) ||
+        !allocate(low, bytes.low) || !allocate(high, bytes.high) ||
+        !allocate(arrivals, bytes.arrivals) || !allocate(virial, bytes.virial) ||
+        !allocate(output, bytes.output))
       return false;
-    if (exclusions && (!allocate(bonds, 8ULL * exclusions, edges.data()) ||
-                       !allocate(index, 8 * n, indexRows.data())))
+    if (exclusions &&
+        (!allocate(bonds, bytes.bonds, edges.data()) ||
+         !allocate(index, bytes.exclusionIndex, indexRows.data())))
       return false;
     parameters.resize(buffers.values.size());
     for (size_t i = 0; i < parameters.size(); ++i)
@@ -232,7 +237,7 @@ struct Sample {
         &f.local,         &f.words,    &f.state, &f.failed, &f.arrivals};
     for (size_t i = 0; i < f.fields; ++i)
       args.push_back(&f.parameters[i]);
-    if (f.adaptive)
+    if (f.layout.adaptiveCutoff)
       args.push_back(&f.map);
     if (!launch(Inputs, (f.atoms + 127) / 128, 128, args))
       return false;
@@ -266,7 +271,9 @@ struct Sample {
         kernels::towersForceBlocks(f.cells, split, f.exclusions, threads);
     if (pressure) {
       args.push_back(&f.virial);
-      if (!f.check(api().cuMemsetD8Async(f.virial, 0, f.virialBytes, f.stream),
+      if (!f.check(api().cuMemsetD8Async(f.virial, 0,
+                                         TowersTrialBufferSizes::virial,
+                                         f.stream),
                    "clear virial"))
         return false;
     }
@@ -392,18 +399,15 @@ struct Sample {
 };
 } // namespace
 
-llvm::Expected<TrialFrame> createTowersTrial(int device,
-                                             const driver::System &system,
-                                             int cells, int reach, int capacity,
-                                             const TowersBuffers &buffers,
-                                             bool adaptive) {
+llvm::Expected<TrialFrame>
+createTowersTrial(int device, const driver::System &system,
+                  kernels::TowersLayout layout, const TowersBuffers &buffers) {
   if (!api().complete())
     return llvm::createStringError(
         "towers_shape: missing CUDA graph trial entry points");
   TrialFrame f(new TowersTrial{
-      device, int(system.getNumParticles()), cells, reach, capacity,
-      system.topology ? int(system.topology->exclusions.size()) : 0});
-  f->adaptive = adaptive;
+      device, layout.atoms, layout.cells(),
+      system.topology ? int(system.topology->exclusions.size()) : 0, layout});
   if (!f->check(api().cuDevicePrimaryCtxRetain(&f->context, device),
                 "retain trial context") ||
       !f->check(api().cuCtxPushCurrent(f->context), "enter trial context"))
@@ -434,7 +438,7 @@ llvm::Expected<TowersPopulation> readTowersPopulation(TowersTrial &f,
   CUDA_MEMCPY2D copy{};
   copy.srcMemoryType = CU_MEMORYTYPE_DEVICE;
   copy.srcDevice = f.spans + sizeof(int);
-  copy.srcPitch = 2 * sizeof(int) * (5 + 2 * f.reach);
+  copy.srcPitch = 2 * sizeof(int) * f.layout.stencilFields();
   copy.dstMemoryType = CU_MEMORYTYPE_HOST;
   copy.dstHost = counts.data();
   copy.dstPitch = copy.WidthInBytes = sizeof(int);

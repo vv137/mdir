@@ -483,7 +483,15 @@ setup adds `rebuild_us` to `pair_us`. The smallest median combined time
 wins. Each timed entry in `cells` represents the best launch for a split,
 with its initial trials under `candidates`. The initial scores are
 `initial_us`. Cells and `finalists` give `median_us` and the components from
-that sample. `stripe_retries` counts capacity overflows on one untimed
+that sample. The private frame sizes its rebuild buffers from the layout used to emit the
+trial kernels. Triclinic geometry uses three rows of 18 binary64 values
+(432 bytes), including the lateral axes and supports from D453. The trial
+uses the shared exclusion column definitions for the forward mask and
+maximum partner. Its existing fill matches the dispatch layout that D457
+restored to two columns. The trial allocates and clears the pressure virial
+buffer using the same limb count as the force and finish kernels
+(D[towers-trial-buffers]).
+`stripe_retries` counts capacity overflows on one untimed
 diagnostic traversal when records are below full capacity. Each overflow
 retries the same target start with the stripe size halved, rounded up.
 Each record uses eight shared-memory bytes. More records can reduce the
