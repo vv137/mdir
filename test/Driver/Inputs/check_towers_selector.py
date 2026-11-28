@@ -41,14 +41,14 @@ def run(height=None, text=template, pack=None):
     assert 0 < record["mean_population"] <= record["maximum_population"]
     expected = pack or ("WIDE" if record["maximum_population"] > 128 else "COMPACT")
     assert record["effective"]["pack"] == expected
-    # The cell capacity leaves 3 sqrt(m) slots of headroom above the largest
-    # starting population m (D[towers-pack-occupancy]); without it, cells
-    # whose population starts at a multiple of 8 overflow in most steps.
-    start, capacity = record["start_maximum_population"], record["cell_capacity"]
-    assert start == record["maximum_population"], record
-    assert capacity % 8 == 0 and capacity >= 32, record
-    assert capacity >= start + math.ceil(3 * math.sqrt(start)), record
-    assert capacity - 8 < max(32, start + math.ceil(3 * math.sqrt(start))), record
+    # The cell capacity covers two square roots of the mean population of the
+    # occupied cells above that mean, and at least the largest starting
+    # population (D[towers-pack-occupancy]).
+    start, mean = record["start_maximum_population"], record["start_mean_population"]
+    capacity = record["cell_capacity"]
+    assert start == record["maximum_population"] and 0 < mean <= start, record
+    cover = max(32, start, math.ceil(mean + 2 * math.sqrt(mean)))
+    assert capacity == (cover + 7) // 8 * 8, record
     return record
 
 

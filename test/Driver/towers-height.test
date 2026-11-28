@@ -5,9 +5,11 @@
 # CHECK-NEXT: factorix FULL
 # CHECK-NEXT: cellulose FULL
 # CHECK-NEXT: stmv FULL
-# The cell capacity keeps ceil(3 sqrt(m)) slots above the starting maximum m.
-# CHECK: capacity 208 256
-# CHECK-NEXT: capacity 160 200
-# CHECK-NEXT: capacity 51 80
-# CHECK-NEXT: capacity 44 64
-# CHECK-NEXT: capacity 10 32
+# The cell capacity covers the mean population of the occupied cells plus two
+# square roots of it, and at least the starting maximum.
+# CHECK: capacity 208 191.16 224
+# CHECK-NEXT: capacity 160 145.44 176
+# CHECK-NEXT: capacity 51 39.96 56
+# CHECK-NEXT: capacity 44 32.05 48
+# CHECK-NEXT: capacity 10 5.00 32
+# CHECK-NEXT: capacity 100 99.00 120

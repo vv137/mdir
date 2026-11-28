@@ -158,6 +158,7 @@ struct FrameSpans {
   int64_t column = 1, plate = 1;
   int capacity = 32, cells = 1;
   int startMaximum = 0;
+  double startMean = 0;
 };
 
 llvm::Expected<FrameSpans> measureSpans(const System &system, double cutoff,
@@ -204,7 +205,10 @@ llvm::Expected<FrameSpans> measureSpans(const System &system, double cutoff,
     maximum.column = std::max(maximum.column, entry.second[0]);
     maximum.plate = std::max(maximum.plate, entry.second[1]);
   }
-  maximum.capacity = mdir::tool::towersCellCapacity(maximum.startMaximum);
+  maximum.startMean =
+      counts.empty() ? 0 : double(system.getNumParticles()) / counts.size();
+  maximum.capacity = mdir::tool::towersCellCapacity(maximum.startMaximum,
+                                                    maximum.startMean);
   // Slot offsets, including the growth pool, are signed 32-bit indices.
   int64_t limit =
       (INT32_MAX - int64_t(system.getNumParticles())) / maximum.capacity;
@@ -650,9 +654,10 @@ mdir::tool::checkTowersShape(const Control &control, const System &system,
   if (!maximum->cells)
     return refusal("tower grid exceeds the signed 32-bit slot range");
   result["start_maximum_population"] = maximum->startMaximum;
+  result["start_mean_population"] = maximum->startMean;
   result["cell_capacity"] = maximum->capacity;
   result["capacity_rule"] =
-      "multiple of 8 at least start_maximum_population + ceil(3 sqrt(start_maximum_population)), at least 32";
+      "multiple of 8 at least start_mean_population + 2 sqrt(start_mean_population), start_maximum_population and 32";
   auto candidates = launchCandidates(given, system, reach, *maximum, **limits);
   llvm::json::Array proposals;
   for (const auto &candidate : candidates)
