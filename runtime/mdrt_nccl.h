@@ -8,7 +8,7 @@
 void mdrtNCCLStart(MPI_Comm world);
 void mdrtNCCLFinish(void);
 uint64_t mdrtNCCLTrialMemoryAvailable(void);
-void mdrtNCCLBeginDistributedBuffers(const uint64_t *pin, int trial);
+void mdrtNCCLBeginDistributedBuffers(const uint64_t *pin, int trial, int64_t firstStep, int rank);
 void mdrtNCCLReadDistributedBuffers(uint64_t *out);
 void mdrtNCCLReadBufferDemand(uint64_t *out);
 void mdrtNCCLRowsReady(void);
@@ -48,16 +48,18 @@ void mdrtNCCLBuildTupleRows(const int *, int, int, const int *, const int *, con
     const int64_t *, const double *, int, int, int, const int *, const int *, int,
     int *, int *, int *);
 int *mdrtNCCLMigrationSpans(const void *, int, int);
-int *mdrtNCCLUploadIndices(const int *rows, int64_t n);
 void mdrtNCCLDownloadRows(const double *source, const int *indices, int64_t rows,
                           int width, double *host);
 void mdrtNCCLMigrateRows(const double *owned, const int *exportRows, const int *counts,
                          const int *map, double *result, int64_t rows, int width);
 void mdrtNCCLNarrow(const double *, void *, long long);
 void mdrtNCCLFreePositions(double *positions);
-double *mdrtNCCLAllocate(size_t bytes);
-double *mdrtNCCLAllocateBuffer(size_t bytes, int role);
-int *mdrtNCCLUploadIndexBuffer(const int *rows, int64_t n, int role);
+double *mdrtNCCLAllocateBufferAt(size_t bytes, int role, const char *site);
+int *mdrtNCCLUploadIndexBufferAt(const int *rows, int64_t n, int role, const char *site);
+#define mdrtNCCLAllocateBuffer(bytes, role) mdrtNCCLAllocateBufferAt(bytes, role, __func__)
+#define mdrtNCCLAllocate(bytes) mdrtNCCLAllocateBuffer(bytes, MdirTransportScratch)
+#define mdrtNCCLUploadIndexBuffer(rows, n, role) mdrtNCCLUploadIndexBufferAt(rows, n, role, __func__)
+#define mdrtNCCLUploadIndices(rows, n) mdrtNCCLUploadIndexBuffer(rows, n, MdirTransportScratch)
 struct PairIds;
 int64_t *mdrtNCCLPairIds(struct PairIds **head, void *stream, const int64_t *owned,
                          int64_t n, const int64_t *ghost, int64_t g);

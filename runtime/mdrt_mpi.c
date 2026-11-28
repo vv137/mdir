@@ -112,9 +112,9 @@ uint64_t mdrtMPITrialMemoryAvailable(void) {
   return 0;
 }
 
-void mdrtMPIBeginDistributedBuffers(const uint64_t *pin, int trial) {
+void mdrtMPIBeginDistributedBuffers(const uint64_t *pin, int trial, int64_t firstStep) {
 #ifdef MDIR_ENABLE_NCCL
-  if (useNCCL) mdrtNCCLBeginDistributedBuffers(pin, trial);
+  if (useNCCL) mdrtNCCLBeginDistributedBuffers(pin, trial, firstStep, rank);
 #endif
 }
 

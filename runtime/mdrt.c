@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include "mdrt_dist_stats.h"
 #include "mdir/Support/PhysicalConstants.h"
 
 /* D184: a diagnostic central-difference comparison failed.
@@ -25,7 +26,10 @@ void mdrtDerivativeFailure(void *allocated, const char *aligned, int64_t offset,
    since the library was loaded. */
 static int64_t numBuilds = 0;
 
-void mdrtCountBuild(void) { ++numBuilds; }
+void mdrtCountBuild(void) {
+  ++numBuilds;
+  if (mdrtBufferTracing) mdrtBufferTraceCountBuild();
+}
 
 int64_t mdrtGetBuildCount(void) { return numBuilds; }
 

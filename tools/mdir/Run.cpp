@@ -2918,7 +2918,8 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     if (pin && checkTrialMemory(control->pairlistDistance, distributedBufferTotal(*pin),
                                 mdrtMPITrialMemoryAvailable(), ranks, writer, "pinned"))
       return fail("distributed buffer pin exceeds available device memory");
-    mdrtMPIBeginDistributedBuffers(pin ? pin->data() : nullptr, readDeviceBufferDemand != nullptr);
+    mdrtMPIBeginDistributedBuffers(pin ? pin->data() : nullptr,
+                                  readDeviceBufferDemand != nullptr, firstStep);
     beginBufferSizes(pin ? pin->data() : nullptr, readDeviceBufferDemand != nullptr);
   }
 #endif

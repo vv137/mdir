@@ -83,6 +83,8 @@ struct TransportBuffer {
   size_t offset, capacity;
   struct TransportArena *arena;
   int role;
+  size_t bytes;
+  const char *site;
 };
 static struct TransportArena *transportArenas;
 /* Ordered by offset so first fit needs only one pass. */
@@ -118,7 +120,7 @@ static void resetTransportDemand(void) {
   }
 }
 
-void mdrtNCCLBeginDistributedBuffers(const uint64_t *pin, int trial) {
+void mdrtNCCLBeginDistributedBuffers(const uint64_t *pin, int trial, int64_t firstStep, int rank) {
   // Calibration and replay must grow these persistent buffers from the
   // same empty state. Earlier trials can leave different sizes and offsets.
   if (pin || trial) {
@@ -132,6 +134,7 @@ void mdrtNCCLBeginDistributedBuffers(const uint64_t *pin, int trial) {
     ownedCapacity = ghostCapacity = outCapacity = inCapacity = 0;
     if (rowPool) checkCuda(cudaMemPoolTrimTo(rowPool, 0));
   }
+  mdrtBufferTraceBegin(rank, firstStep, pin, trial);
   measureTransport = 1;
   pinTransport = pin != NULL;
   memset(transportPeak, 0, sizeof(transportPeak));
@@ -176,10 +179,19 @@ static size_t transportOffset(int role, const struct TransportArena *arena,
   return offset;
 }
 
-static void *transportAllocate(size_t bytes, int role, cudaStream_t queue, int pooled) {
+static void traceTransportBuffer(const char *event, const struct TransportBuffer *buffer) {
+  const struct TransportArena *arena = buffer->arena;
+  mdrtBufferTrace(event, buffer->role, buffer->bytes, buffer->offset,
+                  arena ? (uintptr_t)arena->base : 0,
+                  arena ? arena->capacity : SIZE_MAX, buffer->site);
+}
+
+static void *transportAllocate(size_t bytes, int role, cudaStream_t queue, int pooled,
+                               const char *site) {
   // Alignment of CUDA allocations also covers every interior address.
   size_t aligned = (bytes + 255) & ~(size_t)255;
   struct TransportBuffer buffer = {.capacity = aligned, .role = role};
+  int overflow = 0;
   if (pinTransport) {
     for (struct TransportArena *arena = transportArenas; arena; arena = arena->next) {
       if (arena->role != role) continue;
@@ -195,6 +207,7 @@ static void *transportAllocate(size_t bytes, int role, cudaStream_t queue, int p
               mdirDistributedBufferName(role), aligned);
       buffer.arena = transportArena(role, aligned);
       buffer.address = buffer.arena->base;
+      overflow = 1;
     }
   } else if (pooled && rowPool) {
     checkCuda(cudaMallocFromPoolAsync(&buffer.address, bytes, rowPool, queue));
@@ -211,6 +224,11 @@ static void *transportAllocate(size_t bytes, int role, cudaStream_t queue, int p
         transportPeak[role] = end;
       if (end > transportIntervalPeak[role])
         transportIntervalPeak[role] = end;
+    }
+    if (mdrtBufferTracing) {
+      buffer.bytes = bytes;
+      buffer.site = site;
+      traceTransportBuffer(overflow ? "overflow" : "alloc", &buffer);
     }
     if (transportCount == transportRoom) {
       transportRoom = transportRoom ? 2 * transportRoom : 64;
@@ -234,6 +252,8 @@ static void transportFree(void *address, cudaStream_t queue, int pooled) {
   for (size_t i = transportCount; i-- > 0;) {
     struct TransportBuffer buffer = transportBuffers[i];
     if (buffer.address != address) continue;
+    if (mdrtBufferTracing)
+      traceTransportBuffer("free", &buffer);
     --transportCount;
     memmove(&transportBuffers[i], &transportBuffers[i + 1],
             (transportCount - i) * sizeof(*transportBuffers));
@@ -327,10 +347,10 @@ struct NCCLPlan {
   cudaEvent_t producerReady, haloReady;
 };
 
-static void *upload(const void *host, size_t bytes) {
+static void *upload(const void *host, size_t bytes, const char *site) {
   void *device = NULL;
   if (bytes) {
-    device = transportAllocate(bytes, MdirHaloPlans, 0, 0);
+    device = transportAllocate(bytes, MdirHaloPlans, 0, 0, site);
     mdrtNCCLWriteHostBuffer((CUdeviceptr)device, host, bytes);
   }
   return device;
@@ -393,9 +413,9 @@ struct NCCLPlan *mdrtNCCLPlan(int64_t ownedRows, int64_t domains, const int64_t 
       if (!sources || !targets || !shifts) mdrtMPIAbort("out of memory mapping halo rows");
     }
   }
-  p->source = upload(sources, (size_t)p->sendRows*sizeof(int));
-  p->dest = upload(targets, (size_t)p->recvRows*sizeof(int));
-  p->shifts = upload(shifts, (size_t)p->recvRows*3*sizeof(double));
+  p->source = upload(sources, (size_t)p->sendRows*sizeof(int), __func__);
+  p->dest = upload(targets, (size_t)p->recvRows*sizeof(int), __func__);
+  p->shifts = upload(shifts, (size_t)p->recvRows*3*sizeof(double), __func__);
   if (size > 1) {
     p->ownedRows = ownedRows;
     p->exported = sources;
@@ -505,7 +525,7 @@ static void preparePairRows(struct NCCLPlan *p, const uint32_t *faces, const int
       masks[rows+p->exported[r]] = 1;
     }
   }
-  p->centerMasks = upload(masks, 3*(rows ? rows : 1)*sizeof(int));
+  p->centerMasks = upload(masks, 3*(rows ? rows : 1)*sizeof(int), __func__);
   // Each owned row has one slot in the two compact launch lists. Reserve
   // place zero for an empty phase (its center mask suppresses the row).
   int *slots = calloc(ownedRows + 1, sizeof(*slots));
@@ -516,13 +536,13 @@ static void preparePairRows(struct NCCLPlan *p, const uint32_t *faces, const int
   for (int64_t r = 0; r < ownedRows; ++r)
     slots[r] = masks[r] ? interior++ : boundary++;
   p->boundaryRows = ownedRows - p->interiorRows;
-  p->centerSlots = upload(slots, (ownedRows + 1) * sizeof(*slots));
+  p->centerSlots = upload(slots, (ownedRows + 1) * sizeof(*slots), __func__);
   free(slots);
   int *places = calloc(1 + ownedRows + rows, sizeof(*places));
   if (!places) mdrtMPIAbort("out of memory allocating pair row lists");
   for (size_t r = 0; r < rows; ++r)
     places[1 + ownedRows + r] = r;
-  p->pairPlaces = upload(places, (1 + ownedRows + rows) * sizeof(*places));
+  p->pairPlaces = upload(places, (1 + ownedRows + rows) * sizeof(*places), __func__);
   free(places);
   free(masks);
   checkCuda(cudaEventCreateWithFlags(&p->producerReady, cudaEventDisableTiming));
@@ -596,10 +616,10 @@ void mdrtNCCLFreePlan(struct NCCLPlan *p) {
   free(p);
 }
 
-static void reserve(double **buffer, size_t *capacity, size_t bytes) {
+static void reserve(double **buffer, size_t *capacity, size_t bytes, const char *site) {
   if (bytes <= *capacity) return;
   transportFree(*buffer, stream, 0);
-  *buffer = transportAllocate(bytes, MdirHaloExchange, stream, 0);
+  *buffer = transportAllocate(bytes, MdirHaloExchange, stream, 0, site);
   *capacity = bytes;
 }
 
@@ -619,15 +639,15 @@ static void exchange(const struct NCCLPlan *p, double *owned, int64_t nOwned,
     return;
   }
   if (!packed && !resident) {
-    reserve(&ownedField, &ownedCapacity, nOwned*row);
-    reserve(&ghostField, &ghostCapacity, p->recvRows*row);
+    reserve(&ownedField, &ownedCapacity, nOwned*row, "owned");
+    reserve(&ghostField, &ghostCapacity, p->recvRows*row, "ghost");
   }
   double *ownedDevice = packed ? packed : resident ? owned : ownedField;
   double *ghostDevice = packed ? packed + nOwned*k : resident ? ghosts : ghostField;
   int send = reverse ? p->recvRows : p->sendRows;
   int recv = reverse ? p->sendRows : p->recvRows;
-  reserve(&outgoing, &outCapacity, send*row);
-  reserve(&incoming, &inCapacity, recv*row);
+  reserve(&outgoing, &outCapacity, send*row, "outgoing");
+  reserve(&incoming, &inCapacity, recv*row, "incoming");
   char *staged = NULL;
   const size_t ownedBytes = nOwned * row, ghostBytes = p->recvRows * row;
   if (!packed && !resident) {
@@ -791,12 +811,8 @@ void mdrtNCCLFreePositions(double *positions) {
   transportFree(positions, 0, 1);
 }
 
-double *mdrtNCCLAllocateBuffer(size_t bytes, int role) {
-  return transportAllocate(bytes ? bytes : sizeof(double), role, 0, 1);
-}
-
-double *mdrtNCCLAllocate(size_t bytes) {
-  return mdrtNCCLAllocateBuffer(bytes, MdirTransportScratch);
+double *mdrtNCCLAllocateBufferAt(size_t bytes, int role, const char *site) {
+  return transportAllocate(bytes ? bytes : sizeof(double), role, 0, 1, site);
 }
 
 /* The row table is immutable for the lifetime of the halo. Each consumer
@@ -816,7 +832,7 @@ int64_t *mdrtNCCLPairIds(struct PairIds **head, void *stream, const int64_t *own
   p->stream = stream;
   size_t count = (size_t)n + g;
   size_t bytes = (count ? count : 1) * sizeof(*p->rows);
-  p->rows = transportAllocate(bytes, MdirHaloPairIds, stream, 1);
+  p->rows = transportAllocate(bytes, MdirHaloPairIds, stream, 1, __func__);
   if (n || g) {
     int64_t *staging = hostStaging(bytes);
     if (n) memcpy(staging, owned, n * sizeof(*owned));
@@ -893,18 +909,14 @@ int *mdrtNCCLMigrationSpans(const void *host, int spans, int rows) {
   return map;
 }
 
-int *mdrtNCCLUploadIndexBuffer(const int *rows, int64_t n, int role) {
-  int *device = (int *)mdrtNCCLAllocateBuffer(n*sizeof(int), role);
+int *mdrtNCCLUploadIndexBufferAt(const int *rows, int64_t n, int role, const char *site) {
+  int *device = (int *)mdrtNCCLAllocateBufferAt(n*sizeof(int), role, site);
   mdrtNCCLWriteHostBuffer((CUdeviceptr)device, rows, n * sizeof(int));
   return device;
 }
 
-int *mdrtNCCLUploadIndices(const int *rows, int64_t n) {
-  return mdrtNCCLUploadIndexBuffer(rows, n, MdirTransportScratch);
-}
-
-void *mdrtNCCLAllocateKernelScratch(size_t bytes) {
-  return transportAllocate(bytes, MdirTransportScratch, 0, 0);
+void *mdrtNCCLAllocateKernelScratch(size_t bytes, const char *site) {
+  return transportAllocate(bytes, MdirTransportScratch, 0, 0, site);
 }
 
 void mdrtNCCLFreeKernelScratch(void *address) {

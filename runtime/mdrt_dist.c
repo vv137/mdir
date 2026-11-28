@@ -13,6 +13,7 @@
    the schedule as it runs. */
 
 #include "mdrt_dist_stats.h"
+#include "mdir/Runtime/DistributedBuffers.h"
 #ifdef MDIR_ENABLE_NCCL
 #include "mdrt_nccl.h"
 #include "mdrt_tuples.h"
@@ -21,8 +22,9 @@
 #ifdef MDIR_ENABLE_MPI
 #include "mdrt_mpi.h"
 #endif
-#include <limits.h>
 #include <float.h>
+#include <inttypes.h>
+#include <limits.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -60,11 +62,79 @@ static double *at3(struct Memref3D *m, int64_t d, int64_t r, int64_t c) {
 
 static _Thread_local struct DistObserver *observer;
 
+int mdrtBufferTracing;
+static int bufferTraceRank, bufferTraceInStep, bufferTraceInList;
+static int64_t bufferTraceStep, bufferTraceBuilds;
+static const char *bufferTraceScope;
+
+void mdrtBufferTraceBegin(int rank, int64_t firstStep, const uint64_t *pin, int trial) {
+  static int enabled = -1;
+  if (enabled < 0) {
+    const char *value = getenv("MDIR_DIST_BUFFER_TRACE");
+    enabled = value && *value && strcmp(value, "0") != 0;
+  }
+  if (!enabled) return;
+  mdrtBufferTracing = 1;
+  bufferTraceRank = rank;
+  bufferTraceInStep = 0;
+  bufferTraceInList = 0;
+  bufferTraceStep = firstStep;
+  bufferTraceBuilds = 0;
+  bufferTraceScope = pin ? "pinned" : trial ? "trial" : "unmeasured";
+  char sizes[64 * MdirDistributedBuffers] = "";
+  size_t length = 0;
+  if (pin)
+    for (int role = 0; role < MdirDistributedBuffers; ++role)
+      length += snprintf(sizes + length, sizeof(sizes) - length, " %s=%" PRIu64,
+                         mdirDistributedBufferName(role), pin[role]);
+  fprintf(stderr, "mdrt: buffer trace rank %d step %" PRId64 " scope %s begin%s\n",
+          rank, firstStep, bufferTraceScope, sizes);
+}
+
+void mdrtBufferTrace(const char *event, int role, uint64_t bytes, uint64_t offset,
+                     uint64_t arena, uint64_t capacity, const char *site) {
+  fprintf(stderr, "mdrt: buffer trace rank %d step %" PRId64 " scope %s "
+                  "%s role %s bytes %" PRIu64 " offset %" PRIu64
+                  " arena %" PRIu64 " capacity %" PRIu64 " site %s\n",
+          bufferTraceRank, bufferTraceInStep ? bufferTraceStep : bufferTraceBuilds,
+          bufferTraceScope, event, mdirDistributedBufferName(role),
+          bytes, offset, arena, capacity, site ? site : "unknown");
+}
+
+static void traceBuild(const char *kind) {
+  fprintf(stderr, "mdrt: buffer trace rank %d step %" PRId64 " scope %s "
+                  "%s build count %" PRId64 "\n",
+          bufferTraceRank, bufferTraceInStep ? bufferTraceStep : bufferTraceBuilds,
+          bufferTraceScope, kind, bufferTraceBuilds);
+}
+
+void mdrtBufferTraceCountBuild(void) {
+  // A distributed list with phase markers was already logged at its start.
+  if (bufferTraceInList) return;
+  ++bufferTraceBuilds;
+  traceBuild("list");
+}
+
 void mdrtDistObserve(struct DistObserver *value) { observer = value; }
 
 int mdrtDistObserving(void) { return observer != NULL; }
 
 void mdrtDistPhase(int64_t phase) {
+  if (mdrtBufferTracing) {
+    if (phase == DistStep) {
+      // The first marker opens the step after the initial or restored state.
+      bufferTraceInStep = 1;
+      ++bufferTraceStep;
+    } else if (phase == DistList) {
+      ++bufferTraceBuilds;
+      bufferTraceInList = 1;
+      traceBuild("list");
+    } else if (phase == -DistList) {
+      bufferTraceInList = 0;
+    } else if (phase == DistHaloBuild) {
+      traceBuild("halo");
+    }
+  }
   if (observer)
     observer->phase(observer->context, phase);
 }

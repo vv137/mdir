@@ -11,7 +11,7 @@
 
 extern "C" void mdrtNCCLWriteHostBuffer(CUdeviceptr device, const void *host, size_t bytes);
 extern "C" void mdrtNCCLReadHostBuffer(void *host, CUdeviceptr device, size_t bytes);
-extern "C" void *mdrtNCCLAllocateKernelScratch(size_t bytes);
+extern "C" void *mdrtNCCLAllocateKernelScratch(size_t bytes, const char *site);
 extern "C" void mdrtNCCLFreeKernelScratch(void *address);
 
 namespace {
@@ -641,7 +641,8 @@ extern "C" int mdrtNCCLCoverage(const double *x, const double *ref,
                                 long long rows, double limit) {
   if (!rows) return 0;
   if (!module) compile();
-  if (!coverageFlag) coverageFlag = reinterpret_cast<CUdeviceptr>(mdrtNCCLAllocateKernelScratch(sizeof(int)));
+  if (!coverageFlag)
+    coverageFlag = reinterpret_cast<CUdeviceptr>(mdrtNCCLAllocateKernelScratch(sizeof(int), __func__));
   check(cuMemsetD32(coverageFlag,0,1));
   void *args[] = {&x,&ref,&rows,&limit,&coverageFlag};
   check(cuLaunchKernel(coverage,(rows+255)/256,1,1,256,1,1,0,nullptr,args,nullptr));
@@ -707,7 +708,7 @@ extern "C" void mdrtNCCLEpochBoxes(const double *x, int rows, const int64_t *gri
   if (!module) compile();
   CUdeviceptr storage;
   constexpr size_t bytes = 27 * 6 * sizeof(double);
-  storage = reinterpret_cast<CUdeviceptr>(mdrtNCCLAllocateKernelScratch(bytes + sizeof bounds));
+  storage = reinterpret_cast<CUdeviceptr>(mdrtNCCLAllocateKernelScratch(bytes + sizeof bounds, __func__));
   CUdeviceptr boundsDevice = storage + bytes;
   mdrtNCCLWriteHostBuffer(storage, host, bytes);
   mdrtNCCLWriteHostBuffer(boundsDevice, bounds, sizeof bounds);
@@ -735,7 +736,7 @@ extern "C" int64_t *mdrtNCCLEpochRoutes(const double *x, int rows, int local,
   size_t listsBytes = maskBytes + tileBytes + 2 * countBytes + sizeof(int);
   size_t auxOffset = (listsBytes + 7) & ~size_t(7);
   CUdeviceptr storage;
-  storage = reinterpret_cast<CUdeviceptr>(mdrtNCCLAllocateKernelScratch(auxOffset + auxBytes));
+  storage = reinterpret_cast<CUdeviceptr>(mdrtNCCLAllocateKernelScratch(auxOffset + auxBytes, __func__));
   CUdeviceptr masks = storage, tiles = masks + maskBytes;
   CUdeviceptr counts = tiles + tileBytes, offsets = counts + countBytes;
   CUdeviceptr deviceOwners = 0, deviceBoxes = 0;
@@ -771,7 +772,7 @@ extern "C" int64_t *mdrtNCCLEpochRoutes(const double *x, int rows, int local,
     size_t bytes = 2 * size_t(count) * sizeof(int64_t);
     host = static_cast<int64_t *>(std::malloc(bytes));
     if (!host) mdrtMPIAbort("out of memory collecting device epoch routes");
-    records = reinterpret_cast<CUdeviceptr>(mdrtNCCLAllocateKernelScratch(bytes));
+    records = reinterpret_cast<CUdeviceptr>(mdrtNCCLAllocateKernelScratch(bytes, __func__));
     check(cuLaunchKernel(epochRoutes, tilesPerRank, domains, 1, 256, 1, 1,
                          0, nullptr, args, nullptr));
     mdrtNCCLReadHostBuffer(host, records, bytes);
@@ -828,7 +829,8 @@ extern "C" int64_t *mdrtNCCLFaceRecords(const double *positions, long long rows,
   if ((size_t)rows > faceRecordCapacity) {
     if (faceRecordBuffer) mdrtNCCLFreeKernelScratch(reinterpret_cast<void *>(faceRecordBuffer));
     faceRecordCapacity = ((size_t)rows + 255) / 256 * 256;
-    faceRecordBuffer = reinterpret_cast<CUdeviceptr>(mdrtNCCLAllocateKernelScratch((2 * faceRecordCapacity + 1) * sizeof(int64_t)));
+    faceRecordBuffer = reinterpret_cast<CUdeviceptr>(
+        mdrtNCCLAllocateKernelScratch((2 * faceRecordCapacity + 1) * sizeof(int64_t), __func__));
   }
   CUdeviceptr deviceCount = faceRecordBuffer;
   CUdeviceptr records = faceRecordBuffer + sizeof(int64_t);

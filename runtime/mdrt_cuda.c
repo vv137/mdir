@@ -968,6 +968,7 @@ struct Block {
   /* The current request's role, which can differ from the arena's role. */
   int demandRole;
   uint64_t demandOffset;
+  const char *traceSite;
   /* The bytes of the piece that it occupies from `pointer`: at least
      `size`, and a multiple of POOL_ALIGNMENT unless the piece ends its
      arena. */
@@ -982,6 +983,7 @@ struct Block {
 /* The alignment of the pieces of an arena: the driver aligns an
    allocation to at least 256 bytes, and the code may rely on that. */
 #define POOL_ALIGNMENT 256u
+#define DEMAND_CAPACITY (UINT64_MAX & ~(uint64_t)(POOL_ALIGNMENT - 1))
 static struct Block *liveBlocks = NULL;
 static int numLive = 0, roomLive = 0;
 static struct Block *freeBlocks = NULL;
@@ -1318,6 +1320,13 @@ static void placeBufferDemand(struct Block *block) {
   noteBufferDemand(role, piece.pointer + piece.extent);
 }
 
+static void traceBufferBlock(const char *event, const struct Block *block) {
+  mdrtBufferTrace(event, block->demandRole, block->size,
+                  trialBuffers ? block->demandOffset : block->pointer - block->base,
+                  trialBuffers ? 0 : block->base,
+                  trialBuffers ? DEMAND_CAPACITY : block->baseSize, block->traceSite);
+}
+
 /* Stops the run if a block of the pool is allocated or freed on a stream
    other than the runtime's first one: while the second stream of
    mdrtSideBegin is current, or with a stream named that is not the first.
@@ -1335,8 +1344,8 @@ static void checkPoolStream(CUstream stream, const char *what) {
   abort();
 }
 
-static void *allocateBlock(uint64_t size, CUstream stream, bool isHostShared,
-                           bool dedicated, int buffer) {
+static void *allocateBlockAt(uint64_t size, CUstream stream, bool isHostShared,
+                             bool dedicated, int buffer, const char *site) {
   enter();
   CUdeviceptr pointer = 0;
   if (size == 0)
@@ -1443,11 +1452,18 @@ static void *allocateBlock(uint64_t size, CUstream stream, bool isHostShared,
   liveBytes += size;
   if (trialBuffers)
     placeBufferDemand(&block);
+  if (mdrtBufferTracing && (trialBuffers || pinnedBuffers)) {
+    block.traceSite = site;
+    traceBufferBlock(pinnedBuffers && best < 0 ? "overflow" : "alloc", &block);
+  }
   recordLiveBlock(block);
   noteBytes();
   end(ALLOCATE, start);
   return (void *)pointer;
 }
+
+#define allocateBlock(size, stream, shared, dedicated, role) \
+  allocateBlockAt(size, stream, shared, dedicated, role, __func__)
 
 void *mgpuMemAlloc(uint64_t size, CUstream stream, bool isHostShared) {
   return allocateBlock(size, stream, isHostShared, false, MdirDeviceScratch);
@@ -1549,6 +1565,8 @@ static void addIdle(struct Block block, int gone, int replaced, int merge) {
    (mergeIdle), where an arena that the merge finds idle as a whole goes
    back to the driver. */
 static void poolBlock(struct Block block, int gone, int replaced) {
+  if (mdrtBufferTracing && (trialBuffers || pinnedBuffers) && block.demandRole >= 0)
+    traceBufferBlock("free", &block);
   if (trialBuffers && block.demandRole >= 0) {
     struct Block piece = {.pointer = block.demandOffset,
                           .extent = roleExtent(block.size, UINT64_MAX),
@@ -2137,8 +2155,7 @@ void mdrtDeviceBeginDistributedBuffers(const uint64_t *pin, int trial) {
         abort();
       }
       demandFree[numDemandFree++] = (struct Block){
-          .retained = true, .buffer = role,
-          .extent = UINT64_MAX & ~(uint64_t)(POOL_ALIGNMENT - 1)};
+          .retained = true, .buffer = role, .extent = DEMAND_CAPACITY};
     }
     for (int i = 0; i < numLive; ++i)
       if (liveBlocks[i].demandRole >= 0)
