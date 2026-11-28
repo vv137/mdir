@@ -132,6 +132,18 @@ static void fail(const char *message) {
   abort();
 }
 
+#ifdef MDIR_ENABLE_MPI
+/* Assign versions at MPI layout numbering and halo construction events.
+   Zero marks tables outside the opt-in path. */
+static uint64_t lastTupleEpoch;
+
+static uint64_t nextTupleEpoch(void) {
+  if (!mdrtMPIReuseTupleSchedules()) return 0;
+  if (++lastTupleEpoch == 0) fail("tuple epoch version exhausted");
+  return lastTupleEpoch;
+}
+#endif
+
 /* Layouts and halos count their references (D399): the
    op that makes one holds the first, a md_dist.state holds one while it
    carries it, and a halo holds one of its layout. */
@@ -143,6 +155,7 @@ struct Layout {
   double edges[3];
   double *cuts[3];
 #ifdef MDIR_ENABLE_MPI
+  uint64_t rowVersion;
   struct TupleDonation {
     int destination;
     double fraction;
@@ -216,6 +229,7 @@ struct Halo {
 #ifdef MDIR_ENABLE_MPI
   struct TransferPlan plans[2];
   double tupleMargin;
+  uint64_t rowVersion, layoutVersion;
   struct Exclusions *exclusions;
   uint64_t directoryVersion;
   struct GhostLink *links;
@@ -1091,6 +1105,9 @@ static void numberRows(struct Layout *l, const int64_t *ids, int64_t count) {
     }
   }
   free(offset);
+#ifdef MDIR_ENABLE_MPI
+  if (l->mpi) l->rowVersion = nextTupleEpoch();
+#endif
 }
 
 #ifdef MDIR_ENABLE_MPI
@@ -1105,6 +1122,7 @@ static void releaseCollection(struct Collection *p);
 
 #ifdef MDIR_ENABLE_MPI
 static void releaseGroupSchedules(struct TupleSchedule *head);
+void mdrtDistReleaseSchedule(int64_t handle);
 #endif
 void mdrtDistReleaseLayout(int64_t handle);
 
@@ -1264,7 +1282,9 @@ int64_t _mlir_ciface_mdrtDistMPIPartition(struct Memref2D *x, int64_t gx,
     int64_t gy, int64_t gz, double lx, double ly, double lz) {
   mdrtMPIDomainBound(gx * gy * gz, 0);
   int64_t handle = _mlir_ciface_mdrtDistPartition(x, gx, gy, gz, lx, ly, lz);
-  ((struct Layout *)(intptr_t)handle)->mpi = 1;
+  struct Layout *l = (struct Layout *)(intptr_t)handle;
+  l->mpi = 1;
+  l->rowVersion = nextTupleEpoch();
   return handle;
 }
 
@@ -1582,8 +1602,9 @@ static void fillLocalField(struct Layout *old, struct Layout *next,
 }
 
 /* Build the inverse identity maps only for consumers that require an
-   explicitly global view. Migration and ordinary redistributions use the
-   old local rows and the receive schedule directly. */
+   explicitly global view. This copies the existing row numbering.
+   Migration and ordinary redistributions use the old local rows and
+   the receive schedule directly. */
 static void materializeRows(struct Layout *l) {
   if (!l->mpi || l->owner) return;
   int64_t n = l->count ? l->count : 1;
@@ -1735,6 +1756,7 @@ static void migrateLocal(struct Layout *old, struct Layout *next, struct Memref3
     free(moves);
   }
   free(targets);
+  next->rowVersion = nextTupleEpoch();
 }
 
 #endif
@@ -2332,6 +2354,7 @@ void mdrtDistEndPartition(int64_t handle) {
   free(cursor); free(in); free(out); free(route.send);
   free(l->initial);
   l->initial = NULL;
+  l->rowVersion = nextTupleEpoch();
 }
 
 struct Collection {
@@ -2708,6 +2731,7 @@ int64_t _mlir_ciface_mdrtDistBeginHalo(int64_t layout, struct Memref3D *x,
   build->lists = calloc(domains,sizeof *build->lists);
   if (!build->lists) fail("out of memory building domain halos");
 #ifdef MDIR_ENABLE_MPI
+  h->layoutVersion = l->rowVersion;
   if (l->mpi && mdrtMPISize() > 1) {
     migrated = 0;
     if (midpoint & 2) {
@@ -2755,6 +2779,7 @@ int64_t _mlir_ciface_mdrtDistFinishHalo(int64_t handle, struct Memref3D *x) {
   struct GhostList *lists = build->lists;
   int64_t domains = l->domains;
 #ifdef MDIR_ENABLE_MPI
+  if (l->mpi) h->rowVersion = nextTupleEpoch();
   if (build->sites) {
     routeGhostRows(h,lists,build->sites);
     free(build->sites);
@@ -3048,7 +3073,7 @@ struct TupleGeometry {
 static _Atomic uint64_t lastTopologySnapshot;
 struct TopologyShard {
   int64_t first, count;
-  uint64_t snapshot;
+  uint64_t snapshot, layoutVersion;
   struct TopologySite sites[];
 };
 int64_t _mlir_ciface_mdrtDistTopologyShard(int64_t layout, struct Memref3D *x) {
@@ -3060,6 +3085,7 @@ int64_t _mlir_ciface_mdrtDistTopologyShard(int64_t layout, struct Memref3D *x) {
   if (!shard) fail("out of memory storing topology sites");
   shard->first = rank*q+(rank < rem ? rank : rem);
   shard->count = n;
+  shard->layoutVersion = l->rowVersion;
   shard->snapshot = atomic_fetch_add_explicit(&lastTopologySnapshot,1,memory_order_relaxed)+1;
   if (!shard->snapshot) fail("topology snapshot version exhausted");
   struct Route route = beginRoute();
@@ -3101,6 +3127,9 @@ struct TuplePlan {
   struct SiteRequests *requests;
   struct Members slice;
   int64_t *slots;
+  int registered;
+  struct TupleSchedule *schedule;
+  uint64_t haloVersion;
 };
 
 struct SiteRequests {
@@ -3138,6 +3167,7 @@ int64_t _mlir_ciface_mdrtDistRegisterTuplePlan(int64_t handle, struct Members *m
   p->slice = *members;
   p->slice.offset += first*p->slice.strides[0];
   p->slice.sizes[0] = q+(rank < rem);
+  p->registered = 1;
   return (int64_t)(intptr_t)p;
 }
 
@@ -3146,6 +3176,7 @@ void mdrtDistFreeSiteRequests(int64_t handle) {
   struct TuplePlan *p = requests->plans;
   while (p) {
     struct TuplePlan *next = p->next;
+    if (p->schedule) mdrtDistReleaseSchedule((int64_t)(intptr_t)p->schedule);
     free(p->slots);
     free(p);
     p = next;
@@ -3458,9 +3489,9 @@ static int64_t groupSchedule(struct Layout *l, struct Members *m) {
    when several ranks contribute to the same midpoint domain. */
 int64_t _mlir_ciface_mdrtDistScheduleTuples(int64_t handle, int64_t groups, int64_t directory, int64_t plan,
     struct Memref3D *positions, struct Members *members) {
-  struct Layout *l = groups ? (struct Layout *)(intptr_t)handle :
-                              ((struct Halo *)(intptr_t)handle)->layout;
-  if (groups) return groupSchedule(l,members);
+  if (groups) return groupSchedule((struct Layout *)(intptr_t)handle,members);
+  struct Halo *h = (struct Halo *)(intptr_t)handle;
+  struct Layout *l = h->layout;
   int peers = mdrtMPISize(), rank = mdrtMPIRank();
   int64_t total = members->sizes[0], width = members->sizes[1]+1;
   int64_t q = total/peers, rem = total%peers;
@@ -3470,6 +3501,40 @@ int64_t _mlir_ciface_mdrtDistScheduleTuples(int64_t handle, int64_t groups, int6
   slice.sizes[0] = count;
   if (count > INT_MAX || width < 3 || width >= INT_MAX/(int)sizeof(int64_t))
     fail("tuple schedule exceeds MPI range");
+  struct TuplePlan *p = (struct TuplePlan *)(intptr_t)plan;
+  struct TopologyShard *shard = (struct TopologyShard *)(intptr_t)directory;
+  int cache = 0;
+  if (mdrtMPIReuseTupleSchedules()) {
+    /* The plan owns this slot and is scoped to an immutable relation.
+       Compare the registered view, whose backing storage is live for the
+       plan's lifetime. The directory's ownership version follows the
+       layout. Its per-step coordinate snapshot serves routing on misses. */
+    cache = p && p->registered && h->rowVersion && h->layoutVersion == l->rowVersion &&
+        (shard ? shard->layoutVersion == l->rowVersion : peers == 1) &&
+        slice.aligned == p->slice.aligned && slice.offset == p->slice.offset &&
+        slice.sizes[0] == p->slice.sizes[0] && slice.sizes[1] == p->slice.sizes[1] &&
+        slice.strides[0] == p->slice.strides[0] && slice.strides[1] == p->slice.strides[1];
+    int hit = cache && p->schedule && p->haloVersion == h->rowVersion;
+    /* Routing (including the shared geometry reply) is collective, so
+       reconcile every rank's cache and members view before returning. */
+    if (peers > 1) hit = mdrtMPIAllTrue(hit);
+    if (hit) {
+      ++p->schedule->references;
+      return (int64_t)(intptr_t)p->schedule;
+    }
+    if (p && p->schedule) {
+      mdrtDistReleaseSchedule((int64_t)(intptr_t)p->schedule);
+      p->schedule = NULL;
+    }
+  }
+  /* Midpoint routing chooses a domain with every member present as an
+     owned or explicit ghost row. The halo reach and tupleMargin select
+     rows and routes at build time. Halo copies refresh every stored row
+     without testing distance, so motion within the skin cannot evict a
+     member, even if its image moves beyond the original reach. The tuple
+     kernel uses the current coordinates and takes the minimum image.
+     Retaining the domain changes placement, image roundoff and the order
+     of floating-point sums while preserving the periodic force law. */
   int64_t recordWidth = directory ? 1+4*(width-1) : width;
   int64_t *rows = malloc((count ? count : 1)*recordWidth*sizeof *rows);
   if (!rows) fail("out of memory locating topology interval");
@@ -3477,8 +3542,6 @@ int64_t _mlir_ciface_mdrtDistScheduleTuples(int64_t handle, int64_t groups, int6
   struct TupleGeometry geometry;
   struct TopologySite *remote = NULL;
   if (directory) {
-    struct TuplePlan *p = (struct TuplePlan *)(intptr_t)plan;
-    struct TopologyShard *shard = (struct TopologyShard *)(intptr_t)directory;
     const struct TopologySite *sites = readRemoteSites(p,shard,&slice,l->count,&remote);
     geometry = (struct TupleGeometry){p->slots,shard->sites,sites};
   }
@@ -3495,6 +3558,11 @@ int64_t _mlir_ciface_mdrtDistScheduleTuples(int64_t handle, int64_t groups, int6
   if (!schedule) fail("out of memory creating tuple schedule");
   schedule->references = 1;
   schedule->width = width;
+  if (cache) {
+    p->schedule = schedule;
+    p->haloVersion = h->rowVersion;
+    ++schedule->references; /* The plan and the returned schedule. */
+  }
   if (peers == 1) {
     schedule->rows = rows;
     schedule->count = count;
@@ -3579,7 +3647,7 @@ int64_t _mlir_ciface_mdrtDistScheduleTuples(int64_t handle, int64_t groups, int6
           int imageCode = (int)~code;
           int64_t image[] = {imageCode/9-1, (imageCode/3)%3-1, imageCode%3-1};
           int64_t id = members->aligned[memberOffset+a*members->strides[1]];
-          code = imageRow((struct Halo *)(intptr_t)handle,local[0],id,image,record[0]);
+          code = imageRow(h,local[0],id,image,record[0]);
         }
         local[1+a] = code;
       }
@@ -3587,7 +3655,7 @@ int64_t _mlir_ciface_mdrtDistScheduleTuples(int64_t handle, int64_t groups, int6
       for (int64_t a = 0; a < width-1; ++a) {
         const int64_t *ref = record+2+4*a;
         local[1+a] = ref[0] >= 0 ? ref[0] :
-            imageRow((struct Halo *)(intptr_t)handle,local[0],-1-ref[0],ref+1,record[0]);
+            imageRow(h,local[0],-1-ref[0],ref+1,record[0]);
       }
     }
   }

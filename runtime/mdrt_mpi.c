@@ -4,6 +4,7 @@
 #include <mpi.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static MPI_Comm comm = MPI_COMM_NULL;
 static MPI_Comm nodeComm = MPI_COMM_NULL;
@@ -12,6 +13,7 @@ static int pencilPx, pencilPy, pencilGx, pencilGy, pencilRankBase;
 static int nodeSize, *nodeRanks, *rankNodes;
 static MPI_Datatype wideWord = MPI_DATATYPE_NULL;
 static int initializedHere, rank, size;
+static int reuseTupleSchedules;
 
 static void freePencilCommunicators(void) {
   for (int i = 0; i < 3; ++i)
@@ -94,13 +96,22 @@ static void initialize(void) {
   rankNodes = malloc(size*sizeof *rankNodes);
   if (!nodeRanks || !rankNodes) mdrtMPIAbort("out of memory indexing shared-memory ranks");
   MPI_Allgather(&rank, 1, MPI_INT, nodeRanks, 1, MPI_INT, nodeComm);
-  MPI_Allgather(nodeRanks, 1, MPI_INT, rankNodes, 1, MPI_INT, comm);
+  /* Use the sign of the node leader rank to agree on the runtime option
+     in the existing startup exchange. Every rank must opt in. */
+  const char *setting = getenv("MDIR_DIST_REUSE_TUPLE_SCHEDULES");
+  int leader = setting && strcmp(setting,"1") == 0 ? ~nodeRanks[0] : nodeRanks[0];
+  MPI_Allgather(&leader, 1, MPI_INT, rankNodes, 1, MPI_INT, comm);
+  reuseTupleSchedules = 1;
+  for (int i = 0; i < size; ++i)
+    if (rankNodes[i] < 0) rankNodes[i] = ~rankNodes[i];
+    else reuseTupleSchedules = 0;
   atexit(finish);
 }
 
 int mdrtMPIRank(void) { initialize(); return rank; }
 int mdrtMPISize(void) { initialize(); return size; }
 int mdrtMPINodeSize(void) { initialize(); return nodeSize; }
+int mdrtMPIReuseTupleSchedules(void) { initialize(); return reuseTupleSchedules; }
 
 int64_t mdrtMPIDomainBound(int64_t domains, int64_t end) {
   initialize();

@@ -1567,7 +1567,16 @@ The five bonded relations can request the same particle from the identity
 directory. Sharing their requests reduced the Cellulose coordinate reply
 from 29.82 to 18.43 MB per step in a one-node trace. Across the same
 eight-step measurement window, each rank made 48 tuple-schedule record
-exchanges, down from 80. Row routing still takes place for each relation.
+exchanges, down from 80. That run still routed rows for each relation.
+
+With tuple schedule reuse enabled, the domain and member rows for tuple
+$t$ persist while the relation, directory ownership, and owned and halo
+rows are unchanged. Each ghost row keeps the identity of member
+$j'_{t,k}$ and receives its current coordinate at the stored periodic
+translation. The kernel takes minimum-image displacements at those
+coordinates. The reach and skin bound the halo construction and renewal.
+Every row used by the schedule stays present until renewal. All ranks
+agree on reuse before omitting the routing exchange.
 
 The candidate and selected neighbor matrices use the maximum occupied
 raw row as their initial stride. A Cellulose snapshot needed at most 431

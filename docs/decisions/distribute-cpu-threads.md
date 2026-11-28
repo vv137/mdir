@@ -338,3 +338,15 @@ neighbors and compacts their indices in row order. The Verlet coverage
 check batches contiguous coordinate differences while keeping the
 three-component sum order. Compact tuple packets recover remote member
 identities from the topology row and column strides.
+
+With `MDIR_DIST_REUSE_TUPLE_SCHEDULES=1` on every rank, the MPI runtime
+retains the last bonded schedule for each registered immutable relation.
+All ranks must match the member view and the halo and owned-row
+generations, including the directory's ownership generation. The kernels
+read the current coordinates at the retained rows and apply the minimum
+image. Reuse changes which domain evaluates a tuple, so image arithmetic
+and summation can differ by rounding in floating-point modes. Fixed-point
+addition is independent of placement for identical contribution words,
+though image rounding can change a word before accumulation. The
+topology coordinate directory is still refreshed each step. Timing is
+pending.
