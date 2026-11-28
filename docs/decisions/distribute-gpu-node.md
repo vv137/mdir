@@ -1144,8 +1144,31 @@ removed all STMV and Argon misses. One Cellulose comparison still missed rank ze
 another replay's high-water. Neither the extra block nor the fitted
 projection is a proven bound on another trajectory's placement demand.
 
-<final: exact replay counts with the combined pin rule for Argon
-(10 replays), STMV (3), and Cellulose (3), and any role overflows>.
+**Measured replay with the combined pin rule.** On two V100 ranks with
+NCCL, unique traversal, mixed precision, and a 2 fs step, standalone
+replays pinned from the AUTO manifest were exact in 10 of 10 Argon runs
+(1,024 steps, 10 Å) and 6 of 6 runs each for STMV and Cellulose
+(800 steps, 12 Å). Argon used two jobs of five AUTO and replay pairs.
+STMV and Cellulose each used two independent AUTO runs with three
+replays per pin. The first AUTO production still used the trial
+projection and overflowed on each system, including `transport_scratch`
+in STMV and `halo_plans` and `transport_scratch` in Cellulose. The
+production pin is available from the second run on. These measurements
+apply to the same deck, length, reach, and rank layout.
+
+The offline cross-check used the first four streams each for STMV and
+Cellulose. Every stream's pin covered every observed $H$ of its system.
+The unique replay lit test passed 10 of 10 repeats, and the directed
+replay and AUTO pin lit tests passed. The unique test deck overflowed
+`transport_scratch` by 39,680 bytes on the earlier trial-projection build.
+
+From trial projection to production pin, total bytes on ranks zero and one
+increased by 4.1% and 3.0% for Argon. For STMV they rose from 13,370.5 to
+14,147.7 MiB (5.8%) and from 13,245.8 to 14,040.2 MiB (6.0%). For
+Cellulose they rose from 5,662.1 to 6,111.5 MiB (7.9%) and from 5,722.1
+to 6,128.0 MiB (7.1%). Replay rates measured from step 400 were
+40.97 ms/step for STMV versus 41.27 in the earlier pinned replays, and
+16.18 versus 16.19 for Cellulose.
 
 Distributed halo fallback, observer, energy, and coupling transfers use
 page-locked DMA staging. Enqueue copies on the stream that orders their
