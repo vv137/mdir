@@ -74,3 +74,55 @@ one-tenth criterion. The three-limb Q60 tensor also matched bit for bit
 on all 11 stress frames when the excluded sites were disabled.
 
 The control keys, defaults, file formats and overwrite behavior are unchanged.
+
+## RTX 4090 timing at the rebased head
+
+For JAC NPT with pressure coupling every ten steps, six paired
+measurements at `ed2cd07c5` and main `059c5d3e8` gave
+0.116173 ± 0.000347 ms/step and 0.119867 ± 0.000187 ms/step,
+respectively. The paired change was −3.082 ± 0.232%. All uncertainties
+are sample standard deviations.
+
+The feature's fused traversal took 51.58 ± 0.42 µs and force only took
+37.50 ± 0.26 µs. The paired ratio of 1.375 ± 0.003× exceeds the 1.2×
+target by 0.175×. The 14.08 µs difference needs to fall to 7.50 µs
+to reach the target at the measured force-only duration.
+
+The separate residual planes use native 32-bit shared additions. The
+fused traversal still converts and accumulates the Q28 residuals,
+forms the slot products, reduces the three-limb tensor, and subtracts
+the exclusion products in the staged images. These operations preserve
+the exact stress cancellation.
+
+### Residual-plane phase measurement
+
+The same-frame JAC instrumentation measured 38.912 µs for force only
+and 61.440 µs for fused. The shares weight the measured launch span by
+CTA phase cycles. The instrumented fused kernel used 80 bytes of local
+storage per thread, versus 8 bytes for the force-only kernel. The
+instrumented 22.528 µs gap and independently profiled 14.08 µs gap
+describe their respective runs.
+
+| Phase | Force only (µs) | Fused (µs) | Change (µs) |
+| --- | ---: | ---: | ---: |
+| Pair loop | 20.519 | 23.142 | +2.623 |
+| Tower virial reduction | 0.069 | 13.682 | +13.613 |
+| Slot writeback and slot products | 2.295 | 4.727 | +2.432 |
+| Exclusion blocks, including their reduction | 2.038 | 5.078 | +3.040 |
+| Staging, screening, records, and tail | 13.993 | 14.810 | +0.817 |
+| Total | 38.912 | 61.440 | +22.528 |
+
+The three-limb tower reduction accounted for the largest measured
+difference. Exclusion blocks spent 2.323 µs in their fused virial
+reduction. The pair loop still converts and updates the Q28 residuals,
+and slot writeback also forms the products. These fixed-point
+operations preserve exact exclusion cancellation.
+
+One candidate computes the product of the difference between the
+separately rounded Q32 endpoints and the Q28 exclusion force as a
+single wide integer product. A second uses two limbs for the narrow
+warp sum at supported atom counts where the existing bound fits in
+signed 128 bits, then sign-extends before publication. A third skips
+a source slot's three residual additions when all three words are zero.
+These candidates preserve the fixed-point result and require GPU timing
+and validation.
