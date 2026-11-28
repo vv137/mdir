@@ -79,7 +79,7 @@ int main(int argc, char **argv) {
                     : "HALF");
   // Starting maxima and mean populations of the occupied cells of the two
   // Trp-cage cells, TIP3P 10k and JAC, a sparse frame and a uniform one
-  // (D[towers-pack-occupancy]).
+  // (D461).
   const std::pair<int, double> starts[] = {{208, 8602 / 45.},  {160, 6545 / 45.},
                                            {51, 9989 / 250.},  {44, 23558 / 735.},
                                            {10, 5},            {100, 99}};

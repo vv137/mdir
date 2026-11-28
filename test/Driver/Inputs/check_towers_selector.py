@@ -43,7 +43,7 @@ def run(height=None, text=template, pack=None):
     assert record["effective"]["pack"] == expected
     # The cell capacity covers two square roots of the mean population of the
     # occupied cells above that mean, and at least the largest starting
-    # population (D[towers-pack-occupancy]).
+    # population (D461).
     start, mean = record["start_maximum_population"], record["start_mean_population"]
     capacity = record["cell_capacity"]
     assert start == record["maximum_population"] and 0 < mean <= start, record

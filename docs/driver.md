@@ -508,7 +508,7 @@ frame and the mean $\bar p$ over its occupied cells, both on the host, and
 `cell_capacity`, the primary slots of each cell: the least multiple of 8
 that is at least $\bar p + 2\sqrt{\bar p}$, $m$ and 32 (`capacity_rule`). A
 cell that holds more atoms takes the exact overflow chain in that rebuild,
-at a cost in the input and pack kernels (D[towers-pack-occupancy]).
+at a cost in the input and pack kernels (D461).
 An explicit field pins
 its value. A TOWERS continuation uses the saved height when present.
 The optional `screen` field accepts `"AUTO"` (default), `"MMA"`, or

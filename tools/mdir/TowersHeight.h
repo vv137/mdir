@@ -53,7 +53,7 @@ inline int selectTowersReach(const double heights[3], double cutoff,
   const double population = atoms / towers;
   return towers <= 0.25 * population * population ? 2 : 1;
 }
-// The primary slots of a TOWERS cell (D[towers-pack-occupancy]). A key past
+// The primary slots of a TOWERS cell (D461). A key past
 // them takes the exact overflow chain, whose serial walk lengthens the input
 // and pack kernels of every evaluation in which any cell overflows. The bulk
 // standard deviation of a cell's population is below the square root of its

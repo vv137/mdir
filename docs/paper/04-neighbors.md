@@ -1451,7 +1451,7 @@ Each cell has $C_\text{cell}$ primary slots. Insertion chains a key past
 them to the cell's list with an atomic exchange, and the pack walks that
 list in one lane before it sorts. The walk is exact but serial, so an
 evaluation in which any cell overflows pays for it in both kernels
-(D[towers-pack-occupancy]). The capacity must therefore cover the
+(D461). The capacity must therefore cover the
 fluctuations of the populations, not only the starting frame. In an open
 subvolume of a fluid that is large compared with the range of the
 correlations, the number of molecules fluctuates by

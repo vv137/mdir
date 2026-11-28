@@ -756,6 +756,7 @@ specification follow those made with it.
 | [D458](decisions/D458.md) | The per-atom input kernel of the TOWERS moving dispatch recomputes the cell geometry only when the lattice words of the cell change. It keeps the words of the last geometry in the box buffer, which starts as NaN. The divisions of the fractional conversion stay. | 2026-11-28 |
 | [D459](decisions/D459.md) | **The TOWERS setup trial allocates rebuild buffers from the layout used to emit its kernels.** Issue #1059. | 2026-11-28 |
 | [D460](decisions/D460.md) | The diagnostics of `rebuild_interval`, `pruned_distance`, and `mdir pin` follow what an explicit TOWERS run uses. | 2026-11-28 |
+| [D461](decisions/D461.md) | The primary capacity of a TOWERS cell is the least multiple of 8 that is at least $\bar p + 2\sqrt{\bar p}$, the largest cell population $m$ of the starting frame, and 32, where $\bar p$ is the mean starting population of the occupied cells. It was $m$ rounded up to a multiple of 8. The overflow chain stays the exact fallback, and the pack choice (D434) does not change. | 2026-11-29 |
 <!-- end decisions-table -->
 
 
