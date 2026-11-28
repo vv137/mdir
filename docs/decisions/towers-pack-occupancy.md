@@ -56,7 +56,10 @@ The setup record (log and manifest `effective.towers_shape`) gives `start_maximu
 
 ## 3. Validation
 
-Pending.
+1. [measured] Force words. An interposer of the CUDA driver (in the scratch area, not committed) copied the certified force words ($N \times 3$ fixed-point 64-bit integers) after each `towers_finish` launch of 50-step runs in `step_graph = "LAUNCH"`, with PME, RTX 4090. Four runs per input: main, main again, this change, and main with the capacity lowered by 16 slots below the starting maximum (through a variable of the probe build: 192, 144, 40 and 32 slots), so that the overflow chain runs from the first evaluation. The last three took the launch shape that main's setup chose. At the first evaluation the words of all four runs were bitwise equal on Trp-cage ff19SB+OPC, Trp-cage ff14SB+TIP3P, TIP3P 10k and JAC, each in NVT and in NPT (eight inputs, $3N$ words each, none zero on ff19SB+OPC).
+2. [measured] Later evaluations are not comparable this way: two runs of main already differ in the positions of a few atoms after the first step (in the last bits; for example 72 of the 8,602 atoms of ff19SB+OPC under NVE with reaction field), and the trajectories separate from there. The comparison is therefore of the words of one frame, with the overflow chain, the old pitch and the new pitch.
+3. [measured] The exact overflow path keeps its own coverage: the rebuild test sorts dense fixtures with cells above both network limits against independently sorted keys at an explicit capacity (D434), independent of this rule.
+4. The CPU test `test/Driver/towers-height.test` checks the rule at the starting maxima 208, 160, 51, 44 and 10 (capacities 256, 200, 80, 64 and 32). The old rule gives 208 and 160 for the first two and fails it. `test/Driver/towers-selector-gpu.test` checks on the device that the setup record's `cell_capacity` follows the rule from its `start_maximum_population`, and that this equals the device's maximum population.
 
 ## 4. Timing
 
