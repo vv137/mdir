@@ -59,9 +59,12 @@ Insertion groups particles by cell.
 Sort/pack orders each cell by quarter-cell coordinates and stable particle
 ID, writes positions relative to the cell center, charges, types and the two
 ID maps, and scatters each occupied span to its owners. Empty spans have
-count zero. The moving-step build keeps one reserve slot per atom. When a cell exceeds
-its primary allocation, insertion chains the excess particle keys on the
-device. Pack allocates a span of the required size and rebuilds its sorted
+count zero. The moving-step build keeps one reserve slot per atom. The primary
+allocation of a cell is the least multiple of 8 that is at least
+$m + \lceil 3\sqrt{m}\,\rceil$ and at least 32, for the largest cell
+population $m$ of the starting frame, so that populations rarely exceed it
+(D[towers-pack-occupancy]). When a cell exceeds its primary allocation,
+insertion chains the excess particle keys on the device. Pack allocates a span of the required size and rebuilds its sorted
 contents from both sets of keys before publishing its descriptors. The host reference and device
 entries can also enumerate candidate multiplicities for validation.
 [Rectangular ownership](paper/04-neighbors.md#48-rectangular-tower-and-plate-ownership-d428)

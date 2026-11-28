@@ -1436,6 +1436,30 @@ to 4,373 and from 21,720 to 4,405 SM cycles with the eight-key limit.
 Each specialization uses rank counting above its network limit, so the
 same launch remains valid as atoms move between cells.
 
+Each cell has $C_\text{cell}$ primary slots. Insertion chains a key past
+them to the cell's list with an atomic exchange, and the pack walks that
+list in one lane before it sorts. The walk is exact but serial, so an
+evaluation in which any cell overflows pays for it in both kernels
+(D[towers-pack-occupancy]). The capacity must therefore cover the
+fluctuations of the populations, not only the starting frame. In an open
+subvolume of a fluid that is large compared with the range of the
+correlations, the number of molecules fluctuates by
+$\langle\delta N_\text{mol}^2\rangle = \langle N_\text{mol}\rangle\,
+\rho_\text{mol}k_BT\kappa_T$. For rigid molecules of $n_\text{site}$ sites
+that lie whole in the cell the atom count $p = n_\text{site}N_\text{mol}$
+has $\sigma_p^2 = n_\text{site}^2\langle\delta N_\text{mol}^2\rangle =
+n_\text{site}\langle p\rangle\,\rho_\text{mol}k_BT\kappa_T$. For water at
+300 K, $\rho_\text{mol}k_BT\kappa_T = 0.062$, so $\sigma_p^2 < \langle
+p\rangle$ for up to 16 sites a molecule, and $\sigma_p < \sqrt{p_\text{start}}$
+when the starting maximum is above the mean. Molecules cut by a face of a
+cell of 6–12 Å and the solute add to this, which the measurement below
+bounds. Setup takes $C_\text{cell}$ as the least multiple of 8 that is at
+least $p_\text{start} + \lceil 3\sqrt{p_\text{start}}\,\rceil$ and at
+least 32, where it took $p_\text{start}$ rounded up to a multiple of 8.
+Over 100,000 steps of NVT and of NPT the largest population exceeded
+$p_\text{start}$ by at most $2.1\sqrt{p_\text{start}}$ on the two Trp-cage
+cells, TIP3P 10k and JAC.
+
 The rectangular force entry realizes the screen in the owning box's image.
 It rounds the scaled positions to a lattice and rounds the encoded source
 squared norm downward. A padded distance threshold accounts for the endpoint
