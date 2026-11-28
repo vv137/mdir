@@ -636,12 +636,13 @@ word with the same partition and arithmetic. `integer-direct` additionally
 sends each owned slot to the global word array. The latter two modes
 isolate instruction packing and shared accumulation, respectively.
 
-Moving TOWERS can retain its certified force words for subsequent work
-units that add to the same destination. Its PME exclusion correction
-then participates as another tuple family. The last consumer converts the
-combined word array once. A consumer that requires the floating-point
-destination ends that sharing window. The diagnostic strategy uses a
-separate zero-initialized plane to compare just the tuple contributions.
+Moving TOWERS can retain its certified force words for eligible work units
+that add to the same destination on the same stream. An eligible PME
+exclusion correction participates as another tuple family. The last
+consumer triggers one conversion of the combined word array. A side
+stream or a dependency on the floating-point destination ends the sharing
+window. The diagnostic strategy uses a separate zero-initialized plane to
+compare just the tuple contributions.
 
 ### Fixed frames, dynamics, and timing
 

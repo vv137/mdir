@@ -1373,7 +1373,8 @@ mean that the generated path took fewer microseconds per step.
 The T20 whole-step difference changed sign. Cellulose slowed down in both
 orders. Both mixed backends exceeded the $3\times10^{-5}$ relative force
 tolerance against an independent double reference on Cellulose and STMV.
-The automatic rule keeps cuFFT on all three.
+The earlier selection kept cuFFT on all three. The current Gaussian
+AUTO rule uses the qualified range above (D451).
 
 ## The axes of the grid
 
@@ -1395,7 +1396,8 @@ B-spline transform on each axis. D445 uses the same tables between the forward a
 transforms for either assignment window. The double mesh uses binary64
 butterflies and cross phases. On observed steps the X pass accumulates the
 energy and six independent virials before scaling the coefficient. The
-setup log and manifest record the backend and reason. AUTO uses the axis
+`MDIR: PME FFT plans` log line and `effective.pme.fft_plans` in the
+manifest record the `backend` and `reason`. AUTO uses the axis
 plan only for mixed TOWERS on `sm_89` with `continuity = 2`,
 `basis_terms = 8` and `window = "BSPLINE"` (four points), on the
 orthorhombic meshes where it was faster in both timing orders: 30³, 48³
@@ -1406,9 +1408,10 @@ cuFFT on 189 × 90 × 90, where the axis plan was slower, and reports its
 reason when a mesh, split, precision or target falls outside the rule.
 The prolate window (`window = "PROLATE"`, of any order) uses cuFFT under
 AUTO. The override can request the axis plan for this window and other
-supported meshes. The automatic
-grids of the B-spline window are not in the list yet (#1003). The
-override also permits measuring unqualified meshes and double precision.
+supported meshes. The rule compares the resulting mesh with the list,
+whether its grid was specified or derived. Qualification of further
+automatic B-spline grids is tracked in #1003. The override also permits
+measuring unqualified meshes and double precision.
 Unsupported lengths such as 188 (prime factor 47) keep cuFFT. The split bandwidth comes from `bandwidth` or the usual
 `tolerance` rule. The initial automatic grid spacing is $\pi r_c/c$.
 The aliasing refinement of eq. 10 applies to the original density with the
