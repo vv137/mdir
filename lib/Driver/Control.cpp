@@ -3505,7 +3505,7 @@ StringRef mdir::driver::Control::stepGraphRefusal(size_t constraints) const {
 llvm::Error mdir::driver::validateControl(Control &control, StringRef path) {
   // Under `AUTO` a dual list is kept where the groups are chosen, which
   // they never are on the CPU or in the deterministic mode
-  // (D261). TOWERS keeps no list (D[towers-audit]).
+  // (D261). TOWERS keeps no list (D460).
   if (control.prunedDistance != 0.0 &&
       (control.neighborStructure == NeighborStructure::Matrix ||
        control.neighborStructure == NeighborStructure::Towers ||

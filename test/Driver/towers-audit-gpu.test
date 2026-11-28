@@ -1,6 +1,6 @@
 # A TOWERS run with `rebuild_interval` warns that the key has no effect,
 # not that pairs may be missed, and its manifest pins the resolved screen
-# (D[towers-audit], #1060). The interval changes nothing: the state is that
+# (D460, #1060). The interval changes nothing: the state is that
 # of the run without it. The pinned keys run.
 # REQUIRES: cuda, towers-mma
 # RUN: rm -rf %t && mkdir %t

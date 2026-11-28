@@ -753,6 +753,9 @@ specification follow those made with it.
 | [D455](decisions/D455.md) | **Reduce the cost of the fused TOWERS force and direct virial traversal on pressure-coupled steps.** Issue #1039. | 2026-11-28 |
 | [D456](decisions/D456.md) | Use the fine TOWERS grid in rectangular pressure-coupled dynamics, and rebuild at the reserved count on an axis when the current cell becomes too short. | 2026-11-28 |
 | [D457](decisions/D457.md) | Compute the TOWERS direct virial from staged slot forces. | 2026-11-28 |
+| [D458](decisions/D458.md) | The per-atom input kernel of the TOWERS moving dispatch recomputes the cell geometry only when the lattice words of the cell change. It keeps the words of the last geometry in the box buffer, which starts as NaN. The divisions of the fractional conversion stay. | 2026-11-28 |
+| [D459](decisions/D459.md) | **The TOWERS setup trial allocates rebuild buffers from the layout used to emit its kernels.** Issue #1059. | 2026-11-28 |
+| [D460](decisions/D460.md) | The diagnostics of `rebuild_interval`, `pruned_distance`, and `mdir pin` follow what an explicit TOWERS run uses. | 2026-11-28 |
 <!-- end decisions-table -->
 
 

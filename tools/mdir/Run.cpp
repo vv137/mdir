@@ -610,7 +610,7 @@ static int runControlImpl(StringRef controlFile, Emit emit,
   // pairs within the cutoff, whose forces are then missing (D88). Warn at
   // the start, always, on the standard error.
   // TOWERS rebuilds and certifies its grid at each direct evaluation and
-  // takes no interval (D[towers-audit]).
+  // takes no interval (D460).
   if (control->rebuildPeriod > 0 &&
       control->neighborStructure == NeighborStructure::Towers)
     warn(llvm::formatv(

@@ -1,4 +1,4 @@
-"""The TOWERS input kernel keeps the cell geometry of the last cell (D[towers-input-geometry]).
+"""The TOWERS input kernel keeps the cell geometry of the last cell (D458).
 
 Thread 0 of the per-atom input kernel recomputes the geometry only when the
 lattice words change. The oracle is a fresh process: a run continued from a

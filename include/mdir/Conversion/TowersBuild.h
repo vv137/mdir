@@ -54,7 +54,7 @@ struct TowersMovingRow {
       map;
   // The caller initializes `box` to NaN once and keeps `box` and `geometry`
   // to this layout: thread 0 then recomputes the geometry only when the
-  // lattice words change (D[towers-input-geometry]).
+  // lattice words change (D458).
   bool cachedGeometry = false;
   void emit(mlir::OpBuilder &b, mlir::Location loc, mlir::Value atom,
             mlir::ValueRange binsInfo, mlir::ValueRange fields) const;

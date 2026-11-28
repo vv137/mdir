@@ -1,5 +1,5 @@
 # The TOWERS input kernel recomputes the cell geometry only when the cell
-# changes (D[towers-input-geometry]): under a barostat that compresses the
+# changes (D458): under a barostat that compresses the
 # cell, a run continued from a checkpoint, which starts without a geometry,
 # matches the uninterrupted run, in a rectangular and a triclinic cell, with
 # LAUNCH and GRAPH, and across a change of the active bins of the

@@ -751,7 +751,7 @@ void mdir::kernels::TowersMovingRow::emit(OpBuilder &k, Location loc, Value i,
     // the words of the last geometry; NaN, as initialized, matches no cell.
     // A cell equal bit for bit to those words therefore finds the same
     // geometry in memory, and thread 0 skips its serial chain of divisions
-    // and square roots (D[towers-input-geometry]).
+    // and square roots (D458).
     Type bits = at.getI64Type();
     Value same = arith::ConstantIntOp::create(at, l, 1, 1);
     for (auto [j, v] : llvm::enumerate(lattice)) {

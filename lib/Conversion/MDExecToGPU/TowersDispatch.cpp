@@ -110,7 +110,7 @@ struct Dispatch {
     // The moving rows keep the geometry of the last cell in these two
     // buffers. Sites of one entry share them only when their grids (and the
     // cutoff of an adaptive grid) agree, and the box starts as NaN, which
-    // matches no cell (D[towers-input-geometry]).
+    // matches no cell (D458).
     std::string grid =
         (Twine(g.nx) + "x" + Twine(g.ny) + "x" + Twine(g.nz)).str();
     if (g.adaptiveCutoff)

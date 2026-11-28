@@ -1616,9 +1616,9 @@ direct term and its conversion vote.
 The geometry of the bins depends only on the lattice $H$ and the bin
 counts. In a run, thread 0 of the per-atom input kernel compares the words
 of $H$ with those of the last geometry and recomputes it only when one
-differs (D[towers-input-geometry]). On a triclinic cell the computation is
+differs (D458). On a triclinic cell the computation is
 a serial chain of 27 binary64 divisions and three square roots. On RTX
 4090, in NVT, the kernel's median went from 9.4 to 4.7 µs on Trp-cage
 ff19SB+OPC (8,602 atoms) and from 10.2 to 4.6 µs on Trp-cage ff14SB+TIP3P
 (6,545 atoms), from 3.6 to 3.3 µs on JAC, and stayed at 3.3 µs on the
-rectangular TIP3P 10k cell (paired traces, D[towers-input-geometry]).
+rectangular TIP3P 10k cell (paired traces, D458).

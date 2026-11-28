@@ -400,7 +400,7 @@ static Preflight inspect(const Control &control) {
       backUp("checkpoint", previous);
   }
   // TOWERS rebuilds and certifies its grid at each direct evaluation and
-  // takes no interval (D[towers-audit]).
+  // takes no interval (D460).
   if (control.rebuildPeriod > 0 &&
       control.neighborStructure == NeighborStructure::Towers)
     report.warnings.push_back(

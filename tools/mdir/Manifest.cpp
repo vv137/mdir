@@ -68,7 +68,7 @@ llvm::Expected<std::string> mdir::tool::getExecutionPins(StringRef path) {
       os << "pack = \"" << *pack << "\", ";
     }
     // The screen resolved for the device (D442), which AUTO may choose
-    // differently on another one (D[towers-audit]).
+    // differently on another one (D460).
     auto screen = shape->getString("screen");
     if (screen != "MMA" && screen != "SCALAR")
       return llvm::createStringError("incomplete TOWERS screen");

@@ -1,4 +1,4 @@
-# TOWERS diagnostics follow what TOWERS uses (D[towers-audit], #1060).
+# TOWERS diagnostics follow what TOWERS uses (D460, #1060).
 # `rebuild_interval` has no effect on TOWERS, which rebuilds at each force
 # evaluation: the warning says so and not that pairs may be missed, which
 # the matrix still warns. `pruned_distance` keeps a dual list, which TOWERS

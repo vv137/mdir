@@ -76,7 +76,7 @@ cell the lattice rows, bin steps, unit face normals and slab heights). Its
 thread 0 recomputes it only when the lattice words differ, bit for bit,
 from those of the last geometry, which it keeps in the box buffer; the
 buffer starts as NaN, so the first evaluation and every evaluation after a
-scaling compute it (D[towers-input-geometry]).
+scaling compute it (D458).
 [Rectangular ownership](paper/04-neighbors.md#48-rectangular-tower-and-plate-ownership-d428)
 
 The optional `force-body` pass argument names a function containing a mixed
