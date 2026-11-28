@@ -11,6 +11,7 @@ two uninterrupted runs. A geometry kept from an earlier cell moves the
 cell offsets of the force kernel by the compression and fails the bound by
 orders of magnitude (checked by keeping the first geometry).
 """
+import json
 import os
 from pathlib import Path
 import shutil
@@ -36,10 +37,12 @@ lines[-1] = "".join(f"{float(v):12.7f}" for v in box)
 (tilted / "dipeptide.inpcrd").write_text("\n".join(lines) + "\n")
 
 
-def run(name, mode, steps, source, checkpoint=None, barostat=True):
+def run(name, mode, steps, source, checkpoint=None, barostat=True, cutoff=8.0, timestep=0.001):
     directory = work / name
     directory.mkdir()
     control = deck.format(inputs=source, mode=mode, steps=steps, period=10)
+    control = control.replace("cutoff            = 8.0", f"cutoff = {cutoff}")
+    control = control.replace("time_step  = 0.001", f"time_step = {timestep}")
     control = control.replace("checkpoint_interval = 10", "checkpoint_interval = 100")
     if barostat:
         control = control.replace('ensemble    = "NVT"', 'ensemble    = "NPT"\npressure    = 500.0')
@@ -55,7 +58,8 @@ def run(name, mode, steps, source, checkpoint=None, barostat=True):
         group = f["particles/all"]
         edges = group["box/edges"]
         edges = (edges["value"] if isinstance(edges, h5py.Group) else edges)[()]
-        return {"position": group["position/value"][()], "velocity": group["velocity/value"][()],
+        return {"log": proc.stdout + proc.stderr,
+                "position": group["position/value"][()], "velocity": group["velocity/value"][()],
                 "edges": np.asarray(edges, dtype=float).ravel(),
                 "step": int(np.asarray(group["position/step"][()]).ravel()[-1])}
 
@@ -73,18 +77,41 @@ def compare(whole, again, resumed, label):
     assert cell <= max(10 * spread, 1e-6), (label, cell, spread)
 
 
-for label, source, mode in (("rectangular", inputs, "LAUNCH"), ("triclinic", tilted, "LAUNCH"),
-                            ("triclinic graph", tilted, "GRAPH")):
+def volume(state):
+    edges = state["edges"]
+    return np.prod(edges[[0, 4, 8]] if edges.size == 9 else edges[:3])
+
+
+def active_grid(state):
+    marker = "MDIR: TOWERS launch shape "
+    return next(json.loads(line[len(marker):]) for line in state["log"].splitlines()
+                if line.startswith(marker))
+
+
+# The last case is the adaptive rectangular grid of D456: at a cutoff of
+# 7.35 A the y edge of 29.718 A starts with four active bins and the
+# barostat contracts it across 4 * 7.35 A = 29.4 A, so the active count of
+# y drops to three. That count is part of the kept geometry.
+cases = (("rectangular", inputs, "LAUNCH", {}), ("triclinic", tilted, "LAUNCH", {}),
+         ("triclinic graph", tilted, "GRAPH", {}),
+         ("contracting grid", inputs, "LAUNCH", {"cutoff": 7.35, "timestep": 0.002}))
+for label, source, mode, options in cases:
     tag = label.replace(" ", "-")
-    start = run(f"{tag}-start", "LAUNCH", 200, source)
-    again = run(f"{tag}-again", "LAUNCH", 200, source)
-    first = run(f"{tag}-first", "LAUNCH", 100, source)
-    resumed = run(f"{tag}-resumed", mode, 100, source, checkpoint=work / f"{tag}-first" / "state.h5")
-    # The barostat moved the cell: the edges at step 200 differ from those
-    # at step 100 by more than a percent of volume.
-    change = abs(np.prod(start["edges"][[0, 4, 8]] if start["edges"].size == 9 else start["edges"][:3])
-                 / np.prod(first["edges"][[0, 4, 8]] if first["edges"].size == 9 else first["edges"][:3]) - 1)
+    start = run(f"{tag}-start", "LAUNCH", 200, source, **options)
+    again = run(f"{tag}-again", "LAUNCH", 200, source, **options)
+    first = run(f"{tag}-first", "LAUNCH", 100, source, **options)
+    resumed = run(f"{tag}-resumed", mode, 100, source, checkpoint=work / f"{tag}-first" / "state.h5",
+                  **options)
+    # The barostat moved the cell: the volume at step 200 differs from that
+    # at step 100 by more than a percent.
+    change = abs(volume(start) / volume(first) - 1)
     print(f"{label}: volume change from step 100 to 200 {change:.3%}")
     assert change > 0.01, (label, change)
+    if options:
+        shape = active_grid(start)
+        assert shape["adaptive_grid"] and shape["grid_bins"] == [3, 4, 3], shape
+        y = [s["edges"][4 if s["edges"].size == 9 else 1] for s in (first, start)]
+        print(f"{label}: y edge at steps 100 and 200 {y[0]:.4f}, {y[1]:.4f} nm")
+        assert 3 * 0.735 < y[1] < 4 * 0.735, y
     compare(start, again, resumed, label)
 print("towers input geometry: ok")
