@@ -5,3 +5,9 @@
 # CHECK-NEXT: factorix FULL
 # CHECK-NEXT: cellulose FULL
 # CHECK-NEXT: stmv FULL
+# The cell capacity keeps ceil(3 sqrt(m)) slots above the starting maximum m.
+# CHECK: capacity 208 256
+# CHECK-NEXT: capacity 160 200
+# CHECK-NEXT: capacity 51 80
+# CHECK-NEXT: capacity 44 64
+# CHECK-NEXT: capacity 10 32

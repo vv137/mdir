@@ -76,4 +76,9 @@ int main(int argc, char **argv) {
                 mdir::tool::selectTowersReach(f.heights, f.cutoff, f.atoms) == 1
                     ? "FULL"
                     : "HALF");
+  // Starting maxima of the two Trp-cage cells, TIP3P 10k and JAC, and a
+  // sparse frame (D[towers-pack-occupancy]).
+  for (int start : {208, 160, 51, 44, 10})
+    std::printf("capacity %d %d\n", start,
+                mdir::tool::towersCellCapacity(start));
 }

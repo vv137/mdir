@@ -160,20 +160,6 @@ struct FrameSpans {
   int startMaximum = 0;
 };
 
-// The primary slots of a cell (D[towers-pack-occupancy]). A key past them
-// takes the exact overflow chain, whose serial walk costs a fixed 1.5 µs in
-// the input kernel and 3 to 4 µs in the pack kernel of every evaluation in
-// which any cell overflows. The population of a cell fluctuates about its
-// mean with a standard deviation of at most about the square root of the
-// mean, so the headroom above the largest starting population m is
-// 3 sqrt(m) slots, rounded up, and the capacity a multiple of 8.
-constexpr double capacityDeviations = 3;
-int cellCapacity(int startMaximum) {
-  int headroom =
-      int(std::ceil(capacityDeviations * std::sqrt(double(startMaximum))));
-  return int(llvm::alignTo(std::max(32, startMaximum + headroom), 8));
-}
-
 llvm::Expected<FrameSpans> measureSpans(const System &system, double cutoff,
                                         int reach, bool reserve) {
   mdir::tool::TowersCell geometry(system);
@@ -218,7 +204,7 @@ llvm::Expected<FrameSpans> measureSpans(const System &system, double cutoff,
     maximum.column = std::max(maximum.column, entry.second[0]);
     maximum.plate = std::max(maximum.plate, entry.second[1]);
   }
-  maximum.capacity = cellCapacity(maximum.startMaximum);
+  maximum.capacity = mdir::tool::towersCellCapacity(maximum.startMaximum);
   // Slot offsets, including the growth pool, are signed 32-bit indices.
   int64_t limit =
       (INT32_MAX - int64_t(system.getNumParticles())) / maximum.capacity;

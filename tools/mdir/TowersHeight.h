@@ -1,6 +1,7 @@
 // System-only height selection for the mixed tower traversal.
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <string_view>
@@ -51,5 +52,17 @@ inline int selectTowersReach(const double heights[3], double cutoff,
     return 1;
   const double population = atoms / towers;
   return towers <= 0.25 * population * population ? 2 : 1;
+}
+// The primary slots of a TOWERS cell (D[towers-pack-occupancy]). A key past
+// them takes the exact overflow chain, whose serial walk lengthens the input
+// and pack kernels of every evaluation in which any cell overflows. A cell's
+// population fluctuates about its mean with a bulk standard deviation below
+// the square root of the mean (docs/paper/04-neighbors.md, Section 4.8), so
+// the headroom above the largest starting population m is ceil(3 sqrt(m))
+// slots, and the capacity a multiple of 8 and at least 32.
+inline int towersCellCapacity(int startMaximum) {
+  int headroom = int(std::ceil(3 * std::sqrt(double(startMaximum))));
+  int slots = std::max(32, startMaximum + headroom);
+  return (slots + 7) / 8 * 8;
 }
 } // namespace mdir::tool
