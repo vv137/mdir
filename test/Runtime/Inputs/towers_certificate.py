@@ -64,6 +64,10 @@ def check(directory, gpu, workers):
         (line, -(2**64), [1] * n, True, 1),  # +2^63 fails physical conversion
         (line, float("inf"), [1] * n, True, 1),
         (corners, 2**63, [-1, -1, 1, 1, 1, 1, -1], True, 0),  # seven owning boxes
+        # Every component fits i32 but the diagonal pairs have norms of at
+        # least 2^31: the sum-of-squares screen of a central force must fall
+        # back to the endpoint tests and accept them (D[towers-pair-tail]).
+        (corners, 3 * 2**30, [1] * n, True, 0),
         (line, 4, [1] * n, False, 0),  # reuse after failure
     ]
     for reverse, (points, coefficient, charges, retry, error) in enumerate(fixtures):
@@ -162,7 +166,7 @@ def check(directory, gpu, workers):
         assert state[1] == int(balance != 0)
     e.close()
     print(
-        f"{workers} workers: twelve frame evaluations and eight range endpoints passed"
+        f"{workers} workers: thirteen frame evaluations and eight range endpoints passed"
     )
 
 
