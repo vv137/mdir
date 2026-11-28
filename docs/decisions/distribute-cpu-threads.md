@@ -350,3 +350,10 @@ addition is independent of placement for identical contribution words,
 though image rounding can change a word before accumulation. The
 topology coordinate directory is still refreshed each step. Timing is
 pending.
+
+The filter rebuild reads identities from a contiguous array in owned
+then ghost row order. The midpoint bounds store only the lower and upper
+coordinates and image shifts. The filter reads each center's image
+separately and skips the scan for centers with an empty exclusion range.
+The candidate rows, stable counts, and index encodings remain bitwise
+identical. Timing is pending.

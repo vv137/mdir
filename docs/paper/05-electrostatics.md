@@ -1555,8 +1555,10 @@ and lists outside the supported reach use binary64 image subtraction.
 The deterministic and double paths keep their displacement arithmetic.
 
 The distributed neighbor filter bounds midpoint motion at the coordinate
-extrema. The affine expression contains each coordinate once. A margin
-of 32 machine epsilons times the largest coordinate or image-shift
+extrema. During a rebuild it reads particle identities in a contiguous
+row-indexed array and classifies pairs using compact coordinate bounds
+and image shifts. The affine expression contains each coordinate once.
+A margin of 32 machine epsilons times the largest coordinate or image-shift
 magnitude (with a lower bound of one) covers roundoff in the original
 midpoint arithmetic. If that magnitude exceeds one sixteenth of the
 largest finite binary64 number, the filter checks current coordinates.

@@ -72,7 +72,6 @@ static struct MidpointRange midpointCutRange(double edge, int64_t image,
 
 struct MidpointBounds {
   double low[3], high[3], shift[3];
-  int64_t image[3];
 };
 
 static double midpointPadding(double coordinateBound) {

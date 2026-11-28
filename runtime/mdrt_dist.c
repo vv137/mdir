@@ -880,7 +880,6 @@ int64_t _mlir_ciface_mdrtDistFilterMatrix(int64_t handle, int64_t matrix,
           m->bounds[i].low[c] = x - 0.5*m->skin;
           m->bounds[i].high[c] = x + 0.5*m->skin;
           int64_t image = i<n ? 0 : h->image[3*((d-h->idBase)*h->capacity+i-n)+c];
-          m->bounds[i].image[c] = image;
           m->bounds[i].shift[c] = image*l->edges[c];
           coordinateBound = fmax(coordinateBound, fabs(m->bounds[i].low[c]));
           coordinateBound = fmax(coordinateBound, fabs(m->bounds[i].high[c]));
@@ -893,29 +892,44 @@ int64_t _mlir_ciface_mdrtDistFilterMatrix(int64_t handle, int64_t matrix,
        bound. Include the additions at both enclosing endpoints. For
        extreme scales, defer the decision to the per-evaluation test. */
     double padding = midpointPadding(coordinateBound);
+    int64_t ghostOffset = m->rows > n ? (d-h->idBase)*h->capacity : 0;
+    int64_t *ids = NULL;
+    if (m->centers) {
+      ids = malloc(m->rows*sizeof *ids);
+      if (!ids) fail("out of memory indexing filter rows");
+      if (n) memcpy(ids,domainIds(l,d),n*sizeof *ids);
+      if (m->rows > n)
+        memcpy(ids+n,h->ids+ghostOffset,(m->rows-n)*sizeof *ids);
+    }
+    int hasExclusions = e && e->count;
+    const int64_t primaryImage[3] = {0,0,0};
     #pragma omp parallel for schedule(static,8) if(m->centers > 256)
     for (int64_t i = 0; i < m->centers; ++i) {
-      int64_t idi = i<n ? domainIds(l,d)[i] : h->ids[(d-h->idBase)*h->capacity+i-n];
+      int64_t idi = ids[i];
       uint64_t prefix = (uint64_t)idi << 32;
-      size_t lo = e && rule ? firstKey(e,prefix) : 0;
-      size_t hi = e && rule ? firstKey(e,prefix+(UINT64_C(1)<<32)) : 0;
+      size_t lo = hasExclusions && rule ? firstKey(e,prefix) : 0;
+      size_t hi = hasExclusions && rule ? firstKey(e,prefix+(UINT64_C(1)<<32)) : 0;
       struct MidpointRange ranges[3];
-      if (rule == 2) rowRanges(l,cell,common,m->bounds[i].image,ranges);
+      if (rule == 2) {
+        const int64_t *image = i<n ? primaryImage : h->image+3*(ghostOffset+i-n);
+        rowRanges(l,cell,common,image,ranges);
+      }
       int32_t count = 0, uncertain = 0;
+      const int32_t *rawRow = (const int32_t *)src.aligned+i*src.strides[0];
       int32_t *candidateRow = (int32_t *)candidates.aligned+i*candidates.strides[0];
       int32_t *scratch = (int32_t *)dst.aligned+i*dst.strides[0];
       for (int32_t k = 0; k < m->counts[i]; ++k) {
-        int32_t j = ((int32_t *)src.aligned)[i*src.strides[0]+k];
-        int64_t idj = j<n ? domainIds(l,d)[j] : h->ids[(d-h->idBase)*h->capacity+j-n];
+        int32_t j = rawRow[k];
+        int64_t idj = ids[j];
         if (rule && idi >= idj) continue;
-        if (e && rule) {
+        if (lo < hi) {
           uint64_t key = prefix | (uint32_t)idj;
           size_t t = lo;
           while (t < hi && e->pairs[t] < key) ++t;
           if (t < hi && e->pairs[t] == key) continue;
         }
-        if (e && !rule && !mdrtDistPairAllowed(exclusions,idi<idj ? idi : idj,
-                                                idi<idj ? idj : idi)) continue;
+        if (hasExclusions && !rule && !mdrtDistPairAllowed(exclusions,idi<idj ? idi : idj,
+                                                          idi<idj ? idj : idi)) continue;
         if (rule == 2) {
           int membership = classifyMidpoint(&m->bounds[i],&m->bounds[j],ranges,padding);
           if (membership < 0) continue;
@@ -933,6 +947,7 @@ int64_t _mlir_ciface_mdrtDistFilterMatrix(int64_t handle, int64_t matrix,
       }
       counts[i] = count+uncertain;
     }
+    free(ids);
     m->exclusionVersion = version;
     m->candidateRule = rule;
     m->buffered = buffered;
