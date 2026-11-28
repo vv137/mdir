@@ -64,4 +64,33 @@ The setup record (log and manifest `effective.towers_shape`) gives `start_maximu
 
 ## 4. Timing
 
-PENDING-TIMING
+RTX 4090, 2 fs, the gap-table controls of the four inputs under TOWERS. The launch shape was pinned in every arm to the effective shape of main's setup, so that only the capacity differs.
+
+1. [measured] Whole step. 100,000 steps a run, rate from step 50,000 on, three passes per arm interleaved with main in each of two jobs of opposite orders; mean ± sample SD of the six runs, and the paired change ± SD:
+
+   | Input | Ensemble | Capacity | main (ns/day) | This change (ns/day) | Change |
+   |---|---|---|---:|---:|---:|
+   | Trp-cage ff19SB+OPC | NVT | 208 → 224 | 1344.7 ± 8.4 | 1369.6 ± 7.4 | +1.86% ± 0.11% |
+   | Trp-cage ff19SB+OPC | NPT | 208 → 224 | 888.5 ± 4.9 | 901.2 ± 4.8 | +1.44% ± 0.08% |
+   | Trp-cage ff14SB+TIP3P | NVT | 160 → 176 | 1700.5 ± 10.6 | 1740.0 ± 12.9 | +2.32% ± 0.41% |
+   | Trp-cage ff14SB+TIP3P | NPT | 160 → 176 | 1158.9 ± 12.4 | 1179.7 ± 11.7 | +1.80% ± 1.38% |
+   | TIP3P 10k | NVT | 56 | 2525.6 ± 13.6 | 2526.8 ± 13.2 | +0.05% ± 0.16% |
+   | TIP3P 10k | NPT | 56 | 2281.1 ± 12.9 | 2283.1 ± 10.1 | +0.09% ± 0.16% |
+   | JAC | NVT | 48 | 1796.6 ± 10.5 | 1795.5 ± 9.2 | −0.06% ± 0.17% |
+   | JAC | NPT | 48 | 1503.4 ± 8.9 | 1503.0 ± 9.0 | −0.03% ± 0.17% |
+
+   TIP3P 10k and JAC keep their capacities and compile the same kernels, so their rows are a null control.
+2. [measured] Kernels. Nsight Systems, 4,000 steps after an untimed run, median over 4,003 launches of the input kernel (the per-atom `pair_for` launch before each pack) and of `towers_pack`, in µs, two jobs of opposite arm orders (first; second). "#1053" is the head of that PR, with and without this change:
+
+   | Input | main | This change | #1053 | #1053 with this change |
+   |---|---|---|---|---|
+   | Trp-cage ff19SB+OPC NVT | 12.13 / 7.11; 12.54 / 7.10 | 12.16 / 4.61; 12.54 / 4.74 | 4.96 / 7.01; 5.12 / 7.26 | 3.52 / 4.58; 3.65 / 4.74 |
+   | Trp-cage ff19SB+OPC NPT | 12.16 / 7.10; 12.38 / 7.04 | 12.10 / 4.58; 12.54 / 4.77 | 4.99 / 6.88; 5.12 / 7.10 | 3.49 / 4.54; 3.62 / 4.74 |
+   | Trp-cage ff14SB+TIP3P NVT | 13.28 / 6.30; 13.25 / 6.46 | 12.22 / 4.19; 12.51 / 4.29 | 4.80 / 6.46; 4.99 / 6.59 | 3.68 / 4.48; 3.68 / 4.54 |
+   | Trp-cage ff14SB+TIP3P NPT | 13.15 / 6.34; 12.54 / 6.08 | 12.13 / 4.22; 12.54 / 4.29 | 4.86 / 6.27; 4.99 / 6.40 | 3.36 / 4.13; 3.49 / 4.32 |
+   | TIP3P 10k NVT | 3.30 / 2.53; 3.30 / 2.56 | 3.30 / 2.56; 3.17 / 2.46 | 2.53 / 2.37; 2.75 / 2.59 | 2.72 / 2.56; 2.66 / 2.50 |
+   | TIP3P 10k NPT | 3.30 / 2.56; 3.33 / 2.56 | 3.30 / 2.53; 3.20 / 2.46 | 3.33 / 2.53; 3.23 / 2.46 | 3.36 / 2.56; 3.26 / 2.50 |
+   | JAC NVT | 3.84 / 3.07; 4.03 / 3.17 | 4.00 / 3.17; 3.87 / 3.07 | 3.68 / 3.20; 3.71 / 3.20 | 3.42 / 3.01; 3.68 / 3.17 |
+   | JAC NPT | 3.58 / 3.01; 3.55 / 3.04 | 3.49 / 2.98; 3.62 / 3.14 | 3.42 / 2.98; 3.55 / 3.07 | 3.42 / 2.98; 3.58 / 3.07 |
+
+   Each entry is input / pack. On the Trp-cage cells the pack kernel's median falls by 1.8 to 2.5 µs on either base. The input kernel's falls by 1.1 to 1.5 µs on the #1053 head, where it is no longer set by thread 0's geometry; on main that geometry hides it. No launch of these traces took the recovery path (`towers_recover`).

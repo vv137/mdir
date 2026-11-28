@@ -1462,7 +1462,9 @@ and a rule measured from it would move capacities that already cover the
 fluctuations. Molecules cut by a face of a cell of 6–12 Å and the solute
 add to $\sigma_\text{cell}$, which the measurement bounds: over 100,000 steps of NVT
 and of NPT, at most 1.5% of the evaluations overflowed at the new
-capacities of the two Trp-cage cells, against 73–85% at the old ones.
+capacities of the two Trp-cage cells, against 73–85% at the old ones. On
+RTX 4090 their pack kernel became 1.8–2.5 µs shorter and their rate at
+2 fs rose by 1.4–2.3%; TIP3P 10k and JAC keep their capacities.
 
 The rectangular force entry realizes the screen in the owning box's image.
 It rounds the scaled positions to a lattice and rounds the encoded source
