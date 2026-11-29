@@ -220,12 +220,13 @@ where $h_a$ is the perpendicular face height, $r_x=r_y=1$, and $r_z$ is
 least $2r_a+1$ bins on each axis, giving three bins laterally and three
 at FULL or five at HALF axially. A fixed pressure-coupled grid reserves one bin of contraction on
 each axis where the stencil fits after removing it. On a rectangular
-pressure-coupled box with at most one fine-grid cell per atom and at
-least one axis with a reserve, the moving build uses the fine count on
-each axis while its current bin width covers $r_c/r_a$. An axis that
-becomes too short uses its reserve count where available. The allocation
-and launch dimensions retain the fine-grid size, and the device checks
-that the current widths cover the stencil (D456).
+(D456) or triclinic (D465) pressure-coupled cell
+with at most one fine-grid cell per atom and at least one axis with a
+reserve, the moving build uses the fine count on each axis while its
+current perpendicular bin width covers $r_c/r_a$. An axis that becomes
+too short uses its reserve count where available. The allocation and
+launch dimensions retain the fine-grid size, and the device checks that
+the current widths cover the stencil.
 
 In a moving force-only evaluation, the input kernel prepares geometry,
 clears the provisional force and inserts particles when the grid has at
@@ -738,6 +739,13 @@ matrix and for `GROUPS` given), and the log says why:
   at about 4 ns a particle and a step. `MDIR_SKIN_SEARCH=always` searches
   whatever the length, `never` never.
 
+A run that fails only the last condition, too short to search, takes the
+rule of short runs where `neighbor_structure = "AUTO"` chose the groups
+(Section 6.6): the outer reach at the cutoff + 4 Å instead of + 3 Å, the
+inner reach as in D261, the source `rule`. A cell whose least edge is
+shorter than the reach / 0.999 keeps D261's, as does
+`MDIR_SKIN_SEARCH=never` and `GROUPS` given.
+
 The search (`lib/Compiler/Skins.cpp`, `chooseSkins`):
 
 1. **The reference**, the dual list of D261 for the skins that are chosen
@@ -842,7 +850,8 @@ searched: the reference alone measured, in 13.2 s, a budget of 0; not
 cached: the budget of 0 is below 3, ...)`), with a line for each
 candidate. The manifest's `effective`
 has `pairlist_distance_source` and `pruned_distance_source` (`given`,
-`default`, `cached`, or `measured`) and `skin_search`: the source, the
+`default`, `rule`, `cached`, or `measured`; `rule` is the outer reach of
+the rule of short runs, whose inner reach stays `default`) and `skin_search`: the source, the
 reason, `searched` (whether this run searched), the file of the cache,
 `cache_refused` and `not_cached` (why an entry was refused, why nothing
 was cached, or null), the seconds of this run's search, the `budget` and
@@ -894,6 +903,61 @@ the candidates within 2% of its time (Section 6.3).
 On an RTX PRO 6000 Blackwell (Max-Q), three rounds in one job, the search
 chose other skins than on the RTX 4090 (Factor IX 13.5 / 8.7 Å, JAC
 13.5 / 9 Å, STMV 12.5 / 8.8 Å), but the reference's blocks varied by up to several percent (its noise 2.9 to 7% on JAC), and the rounds of one setting by up to 4% (STMV with the cached skins: 3326 and 3456 µs), on a node of six devices that other users' jobs share. Where the noise covered the gain the search kept the default, as it should (JAC at 4 fs, JAC NPT at 2 fs, Cellulose NVE; on JAC at 4 fs 13.5 / 8.9 Å was 4.9% faster within a noise of the same size), so against the grid's best `"AUTO"` was 0.983 (JAC 2 fs), 1.032 (JAC 4 fs), 1.005 (Factor IX), 1.005 (Cellulose), 1.004 (STMV), the means of three rounds, and against the default 0.868 to 1.003. A comparison on that device wants a node that runs nothing else.
+
+### 6.6 The rule of short runs
+
+D467, issue #1082. A run too short to search (Section 6.3) used
+to keep D261's 3 Å outer skin. Its candidates do not pay for themselves:
+
+- A search compiles a program per candidate. On a 34,779-atom protein–DNA system in a hexagonal cell (cutoff 12 Å) and on JAC, NPT and NVT, it took 114 to 167 s on an RTX 4090. Compilation was 82–89% of that.
+- The gain was 2.6 to 5.6 µs a step.
+- So a search pays back only after $2.2$ to $5.9\times10^7$ steps, $0.5$ to $1.4\times10^{12}$ particle-steps.
+- A run of $10^4$ steps never pays it back.
+- The cache (Section 6.4) holds a choice only after a long run of the same key.
+
+The rule replaces the search where it cannot run. The cost model of
+Section 6.2 does not give it: with the intervals measured on the 34,779-atom
+system, the model placed 15.5 / 12.6 Å at 0.996 of the reference and
+16.5 / 12.65 Å at 1.004, while the measurements gave 1.004 and 0.982.
+The rule is therefore taken from a sweep of the outer skin at D261's
+inner skin.
+
+**The sweep.** RTX 4090, mixed precision, 2 fs, the keys of the controls
+otherwise not given, the reaches given:
+- the outer skin 3 (D261), 4, 4.5, 5, and 6 Å, at D261's inner skin of 0.6 Å;
+- two jobs, the second in the reverse order;
+- µs a step, the 10%-trimmed mean of the row intervals of the second half.
+
+| System | Atoms | $r_c$ (Å) | 3 Å | 4 Å | 4.5 Å | 5 Å | 6 Å |
+|---|---|---|---|---|---|---|---|
+| Protein–DNA, hexagonal, NPT | 34,779 | 12 | 230.0 / 239.1 | 226.2 / 238.6 | 224.8 / 234.8 | 225.4 / 235.9 | 225.8 / 233.8 |
+| Protein–DNA, hexagonal, NVT | 34,779 | 12 | 223.7 / 234.6 | 218.7 / 228.5 | 217.3 / 223.8 | 219.8 / 224.9 | 219.5 / 221.9 |
+| JAC NPT | 23,558 | 8 | 123.7 / 125.2 | 122.3 / 123.5 | 123.0 / 124.0 | 121.6 / 122.9 | 124.2 / 125.2 |
+| JAC NVT | 23,558 | 8 | 114.3 / 116.0 | 112.9 / 114.4 | 113.5 / 115.4 | 111.8 / 113.3 | 114.2 / 115.8 |
+| Factor IX NPT | 90,906 | 8 | 276.9 / 280.5 | 275.1 / 279.3 | 276.6 / 279.8 | 276.9 / 279.1 | 288.7 / 292.3 |
+| Cellulose NPT | 408,609 | 8 | 1084.5 / 1089.8 | 1076.2 / 1082.9 | 1085.4 / 1090.7 | 1095.0 / 1098.2 | 1117.6 / 1118.3 |
+
+1. [measured] 4 Å was faster than 3 Å in all twelve pairs of a job. The differences were 0.5 to 8.3 µs a step, 0.2% to 2.7%.
+2. [measured] No other skin was faster than 3 Å in every pair.
+   - 4.5 Å was the fastest on the protein–DNA system.
+   - On Cellulose it was 0.1% slower than 3 Å, and on JAC and Factor IX it lay between 3 and 4 Å.
+   - 6 Å was 2.8 to 4.2% slower than 3 Å on Factor IX and Cellulose.
+3. [derived] The outer skin changes the steps between builds and the length of the outer list, not the pairs within the cutoff (Section 6.1). A wider skin builds less often and prunes a longer outer list. The cost of a build per step is largest where the fixed cost $L/N$ of a build matters, in small systems. The length of the list matters most in large ones. This is the trend of the table, with the turning point between 4 and 6 Å.
+
+So a short run takes the outer reach at the cutoff + 4 Å, under these conditions:
+- the reaches are `"AUTO"` (or not given);
+- `neighbor_structure = "AUTO"` chose the groups;
+- the run would search but for its length, and the cache has no entry for its key.
+
+The inner reach keeps D261's. The source is `rule` in the log, in the
+manifest (`pairlist_distance_source`, `skin_search.source`), in `mdir
+check`, and in `Program.plan`; the reason names the rule.
+
+Where the reach of the rule does not fit the cell (0.999 of its least
+edge), the run keeps D261's. So do `MDIR_SKIN_SEARCH=never`, `GROUPS`
+given (whose default is the cutoff + 1.5 Å), and a number given for
+either key. A long run still searches from D261's reference, and a cached
+choice is taken first.
 
 ## The order of the state
 

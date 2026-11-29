@@ -88,8 +88,7 @@ func.func @excess(%f: !vec, %m: !real, %dt: f64) -> vector<3xf64> {
 // The factors of the thermostats and the bath: calls of the host, with the
 // constants of the driver as attributes.
 // CHECK-LABEL: func.func @thermostats(
-// CHECK-SAME:    %[[K:[a-z0-9]+]]: f64, %[[STEP:[a-z0-9]+]]: i64
-// CHECK-NEXT:    %[[SEED:.+]] = arith.constant 314159 : i64
+// CHECK-SAME:    %[[K:[a-z0-9]+]]: f64, %[[STEP:[a-z0-9]+]]: i64, %[[SEED:[a-z0-9]+]]: i64
 // CHECK-NEXT:    %[[TARGET:.+]] = arith.constant 1969.6421502334751 : f64
 // CHECK-NEXT:    %[[FREEDOM:.+]] = arith.constant 2.589000e+03 : f64
 // CHECK-NEXT:    %[[DECAY:.+]] = arith.constant 0.90483741803595952 : f64
@@ -97,9 +96,9 @@ func.func @excess(%f: !vec, %m: !real, %dt: f64) -> vector<3xf64> {
 // CHECK-NEXT:    %[[BETA:[0-9]+]] = call @mdrtNoseHooverFactor(%[[STEP]], %[[K]]) : (i64, f64) -> f64
 // CHECK-NEXT:    call @mdrtAddBath(%[[K]]) : (f64) -> ()
 // CHECK-NEXT:    return %[[ALPHA]], %[[BETA]]
-func.func @thermostats(%k: f64, %step: i64) -> (f64, f64) {
-  %alpha = dyn.velocity_rescaling %k, %step
-      {seed = 314159 : i64, target_kinetic = 1969.6421502334751,
+func.func @thermostats(%k: f64, %step: i64, %seed: i64) -> (f64, f64) {
+  %alpha = dyn.velocity_rescaling %k, %step, %seed
+      {target_kinetic = 1969.6421502334751,
        freedom = 2.589000e+03, decay = 0.90483741803595952} : f64
   %beta = dyn.nose_hoover %k, %step
       {temperature = 300.0, time_constant = 1.0, chain_length = 3 : i64,

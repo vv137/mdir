@@ -759,6 +759,10 @@ specification follow those made with it.
 | [D461](decisions/D461.md) | The primary capacity of a TOWERS cell is the least multiple of 8 that is at least $\bar p + 2\sqrt{\bar p}$, the largest cell population $m$ of the starting frame, and 32, where $\bar p$ is the mean starting population of the occupied cells. It was $m$ rounded up to a multiple of 8. The overflow chain stays the exact fallback, and the pack choice (D434) does not change. | 2026-11-29 |
 | [D462](decisions/D462.md) | `mdir run` uses MDIR's owned host JIT and caches its relocatable host object on disk. | 2026-11-29 |
 | [D463](decisions/D463.md) | The TOWERS setup trial and compiled register check use status-returning entries of the CUDA runtime. | 2026-11-29 |
+| [D464](decisions/D464.md) | The entry takes the outermost dynamics loop count and the random seed as 64-bit integers. | 2026-11-29 |
+| [D465](decisions/D465.md) | Extend the adaptive pressure-coupled TOWERS grid of D456 to triclinic cells, selecting the active bin count on each axis from the perpendicular face heights of the current cell. | 2026-11-29 |
+| [D466](decisions/D466.md) | Where GRAPH is not eligible, `step_graph = "AUTO"` resolves to the value of the key not given, `"SPANS"` (`"LAUNCH"` on the CPU target), with category `rule`, the refusal of GRAPH in `graph_refusal`, and both in `reason`. | 2026-11-29 |
+| [D467](decisions/D467.md) | A run too short to search the skins (D281), whose reaches are `"AUTO"`, on the groups that `neighbor_structure = "AUTO"` chose, and without an entry of the cache for its key, takes the outer reach at the cutoff + 4 Å instead of D261's cutoff + 3 Å; the inner reach stays D261's, and the source is `rule`. | 2026-11-29 |
 <!-- end decisions-table -->
 
 

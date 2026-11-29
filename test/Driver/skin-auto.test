@@ -3,7 +3,9 @@
 # where the reaches come from and why a run would not search. "AUTO" begins
 # at the defaults of D261 (the groups at 3 and 0.6 Å beyond the cutoff, the
 # matrix at 1.5 Å); only `mdir run` of a long run with the groups on a GPU,
-# outside the deterministic mode, measures candidates. A number is fixed,
+# outside the deterministic mode, measures candidates. A short run of the
+# groups that AUTO chose takes the rule of short runs for the outer reach,
+# the cutoff + 4 Å (D467); MDIR_SKIN_SEARCH=never keeps D261's. A number is fixed,
 # and a value that is neither a positive number nor "AUTO" is refused.
 # "AUTO" is read without regard to case (#551): "auto" and "Auto" give what
 # "AUTO" gives (the run of `mdir check --json` and the program of
@@ -28,6 +30,7 @@
 # RUN: cd %t && mdir check long.toml | FileCheck %s --check-prefix=LONG
 # RUN: cd %t && env MDIR_SKIN_SEARCH=always mdir check auto.toml | FileCheck %s --check-prefix=LONG
 # RUN: cd %t && env MDIR_SKIN_SEARCH=never mdir check long.toml | FileCheck %s --check-prefix=NEVER
+# RUN: cd %t && env MDIR_SKIN_SEARCH=never mdir check auto.toml | FileCheck %s --check-prefix=NEVER-SHORT
 # RUN: cd %t && mdir check cpu.toml | FileCheck %s --check-prefix=CPU
 # RUN: cd %t && mdir check deterministic.toml | FileCheck %s --check-prefix=DETERMINISTIC
 # RUN: cd %t && mdir check matrix.toml | FileCheck %s --check-prefix=MATRIX
@@ -53,13 +56,15 @@
 # RUN: cd %t && mdir check --json auto.toml | %python -c "import json, sys; s = json.load(sys.stdin)['run']['skins']; k = s.pop('cache_key'); r = s.pop('cache_key_reason'); print(json.dumps(s, sort_keys=True)); print(k.splitlines()[0], r)" | FileCheck %s --check-prefix=JSON
 # RUN: cd %t && mdir check --json given.toml | %python -c "import json, sys; s = json.load(sys.stdin)['run']['skins']; k = s.pop('cache_key'); r = s.pop('cache_key_reason'); print(json.dumps(s, sort_keys=True)); print(k, r)" | FileCheck %s --check-prefix=JSON-GIVEN
 
-# OMITTED: neighbors: groups of 16, reach 12 Ang, pruned to 9.6 Ang (AUTO: 64000 particles
-# OMITTED-NEXT: skins: default (a short run: 64000 particles times 20 steps, below 5e+12)
-# SHORT: neighbors: groups of 16, reach 12 Ang, pruned to 9.6 Ang (AUTO: 64000 particles
-# SHORT-NEXT: skins: default (a short run: 64000 particles times 20 steps, below 5e+12)
+# OMITTED: neighbors: groups of 16, reach 13 Ang, pruned to 9.6 Ang (AUTO: 64000 particles
+# OMITTED-NEXT: skins: rule (a short run: 64000 particles times 20 steps, below 5e+12; the rule of short runs: the cutoff + 4 Ang)
+# SHORT: neighbors: groups of 16, reach 13 Ang, pruned to 9.6 Ang (AUTO: 64000 particles
+# SHORT-NEXT: skins: rule (a short run: 64000 particles times 20 steps, below 5e+12; the rule of short runs: the cutoff + 4 Ang)
 # LONG: neighbors: groups of 16, reach 12 Ang, pruned to 9.6 Ang
 # LONG-NEXT: skins: default (`mdir run` measures candidates; this does not)
 # NEVER: skins: default (MDIR_SKIN_SEARCH=never)
+# NEVER-SHORT: neighbors: groups of 16, reach 12 Ang, pruned to 9.6 Ang
+# NEVER-SHORT-NEXT: skins: default (MDIR_SKIN_SEARCH=never)
 # CPU: neighbors: matrix, reach 10.5 Ang (AUTO: the target is the CPU)
 # CPU-NEXT: skins: default (the CPU)
 # DETERMINISTIC: neighbors: matrix, reach 10.5 Ang (AUTO: the deterministic mode)
@@ -70,7 +75,7 @@
 # OUTER-NEXT: skins: default (`mdir run` measures candidates; this does not)
 # GIVEN: neighbors: groups of 16, reach 11 Ang, pruned to 9.3 Ang
 # BOOLEAN: expected a positive number or "AUTO" for 'pruned_distance'
-# JSON: {"pairlist_distance_source": "default", "pruned_distance_source": "default", "reason": "a short run: 64000 particles times 20 steps, below 5e+12"}
+# JSON: {"pairlist_distance_source": "rule", "pruned_distance_source": "default", "reason": "a short run: 64000 particles times 20 steps, below 5e+12; the rule of short runs: the cutoff + 4 Ang"}
 # JSON-NEXT: {{^}}mdir skins 2 None{{$}}
 # JSON-GIVEN: {"pairlist_distance_source": "given", "pruned_distance_source": "given", "reason": ""}
 # JSON-GIVEN-NEXT: {{^}}None the reaches are given{{$}}

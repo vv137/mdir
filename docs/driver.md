@@ -412,8 +412,13 @@ not a multiple of an interval (#1014). On eligible inputs with at least 408,609 
 selects LAUNCH before timing. The log and manifest record category `rule`
 and both the particle count and inclusive threshold in `inputs`. On smaller
 eligible inputs AUTO times both paths on disposable states at setup.
-A request for GRAPH outside its scope gives a reason. AUTO uses LAUNCH there
-and includes the reason in the setup log.
+A request for GRAPH outside its scope gives a reason. AUTO there is the key
+not given: it resolves to `"SPANS"` (to `"LAUNCH"` on the CPU target,
+which refuses spans) with category `rule`, records the refusal of GRAPH in
+`graph_refusal`, and gives both in `reason`, e.g. `GRAPH requires TOWERS;
+AUTO keeps the default, SPANS` on the groups and the matrix
+(D466). A setup trial that finds the program outside GRAPH's
+scope resolves the same way.
 
 The `MDIR: step_graph` log line and the start event's
 `resolved_choices.step_graph` object record `requested` and `value`. Four
@@ -554,14 +559,16 @@ which wide force and energy replay read, as does a virial observer that
 the force traversal does not fuse.
 
 The setup report gives `grid_bins` and `adaptive_grid`. The grid adapts
-under a barostat if the cell is rectangular, the fine grid has at most
-one bin per particle, and at least one axis can lose a bin while the
-stencil still fits. The moving build uses the fine counts where the current
+under a barostat if the fine grid has at most one bin per particle and
+at least one axis can lose a bin while the stencil still fits, on both
+rectangular (D456) and triclinic (D465) cells.
+The moving build uses the fine counts where the current perpendicular
 bin widths cover the ownership stencil. When an axis crosses its lower
 width boundary, the build uses the reserved count on that axis and
-rebuilds membership and the periodic stencil before evaluating the force.
-The device checks the resulting widths. Other pressure-coupled grids
-reserve one bin at setup on each axis where the stencil permits it (D456).
+rebuilds membership, bin geometry and the periodic stencil before
+evaluating the force. The device checks the resulting widths. Other
+pressure-coupled grids reserve one bin at setup on each axis where the
+stencil permits it (D456).
 
 An explicit TOWERS run records the resolved `"FULL"` or `"HALF"` in
 `effective.towers_cell_height` in the manifest and the `towers_cell_height`
@@ -792,12 +799,24 @@ before),
 | `dyn.program @step` | `integrator`, with the constraints, the virtual sites, and the restraints. A second program, `@step_energy`, returns the energy and the virial as well, for the last step before an output. With the barostat of Trotter type, `@step_virial`, `@step_trotter`, and `@step_trotter_energy` take the last two steps of a period (dynamics.md, Section 2.4). |
 | `func.func @mdir_run` | The schedule: the loops, the calls that write, and the buffers of the state |
 
-The entry function takes the buffers of the positions, the velocities, the
-masses, the fields of the parameters, the tables of the parameters of
-pairs of types, the members of each tuple set, and the numbers of the
-particles, then the edge lengths of the cell, the time step, and the step
-to start from. The cell and the time step are values of the run, not of
-the program (P1).
+The entry argument order follows D464.
+
+1. The positions, velocities, forces when supplied, and masses.
+2. The particle fields, the parameter tables, and, for each tuple set,
+   its members and then its fields.
+3. The particle identities.
+4. The three cell edges in nm and the time step in ps, each as `f64`.
+5. The step the run begins after, the outermost dynamics loop count, and
+   the random seed, each as `i64`.
+6. For a minimization in segments, its initial step size as `f64`.
+   For an entry that branches at the start, the first-call flag as `i64`.
+7. Any `Program::startValues`, each as `f64` in program order.
+
+The outer count repeats the schedule's outermost period. A program of
+segments receives its counts at the part boundary, a frame evaluator
+takes its frames from the host, and a minimization keeps its own schedule.
+They share the signature and ignore the outer count. Stochastic dynamics
+uses the entry seed for the coupling calls or particle noise.
 
 With leapfrog, the stored velocities are half a step behind the positions.
 The log has the kinetic energy of the time of a row all the same

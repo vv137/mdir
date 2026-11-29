@@ -64,8 +64,6 @@ llvm::Expected<func::FuncOp> mdir::driver::builder::buildSimpleFrameEntry(
       memref::StoreOp::create(at, loc, arguments.start, memory, zero);
       arith::ConstantIntOp::create(at, loc, 1, 64);
     }
-    for (int64_t count : config.counts) arith::ConstantIndexOp::create(at, loc, count);
-    for (int64_t period : config.periods) arith::ConstantIndexOp::create(at, loc, period);
     auto startValue = [&](StringRef name) -> Value {
       auto found = llvm::find_if(program.startValues,
           [&](const auto &value) { return value.name == name; });
@@ -361,7 +359,6 @@ llvm::Expected<func::FuncOp> mdir::driver::builder::buildSimpleFrameEntry(
       if (config.thermostat) {
         const auto &thermostat = *config.thermostat;
         if (config.barostatParameters) buildBarostatParameters(at, *config.barostatParameters);
-        arith::ConstantIntOp::create(at, loc, thermostat.seed, 64);
         for (double value : {thermostat.freedom, thermostat.target, thermostat.decay})
           arith::ConstantOp::create(at, loc, at.getF64FloatAttr(value));
       }

@@ -251,7 +251,9 @@ taken (D424), `Program.plan["pairlist_distance"]` the reach of the
 lists in nm, and `Program.plan["pruned_distance"]` the reach of the inner
 list in nm, `0.0` without one; `Program.plan["pairlist_distance_source"]`
 and `["pruned_distance_source"]` where each came from (`"given"`,
-`"default"`, or `"cached"`), and `["skin_reason"]` why (D281), and
+`"default"`, `"rule"`, or `"cached"`; `"rule"` is the outer reach of the
+rule of short runs where `NeighborStructure.Auto` chose the groups,
+D467), and `["skin_reason"]` why (D281), and
 `["skin_cache_key"]` the key of the cache of the skins where a run reads
 that cache (`mdir.Auto` reaches, the groups on a GPU outside the
 deterministic mode), else `None` with the reason in

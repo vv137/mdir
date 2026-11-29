@@ -78,13 +78,14 @@ private:
 
 /// The program of a run, and what the host must pass to it.
 ///
-/// The entry function takes, in this order: the buffers of the positions
-/// and of the velocities; the buffer of the forces, if `takesForces` is
-/// set; the buffer of the masses; one buffer for each field in `fields`;
-/// the three edge lengths of the cell, in nm; the time step, in ps; and the
-/// number of the step that the run begins after. A minimization in segments
-/// then takes the length of its first step, and a program of segments
-/// whether the call begins the run. Last come the values of `startValues`,
+/// The entry takes positions, velocities, forces if `takesForces` is set,
+/// masses, the buffers in `fields`, the buffers in `tables`, the members
+/// and then the fields of each tuple set, and the particle identities, in
+/// that order. Then come the three cell edges (nm), the time step (ps),
+/// and three i64 values: the step the run begins after, `runCount`, and
+/// the random seed (D464). A minimization in segments then takes
+/// the length of its first step (f64), and a program that branches at the
+/// start takes the first-call flag (i64). Last come the values of `startValues`,
 /// one f64 each, in their order. The entry never writes the buffers of the
 /// masses, of the fields, of the tables, and of the members and fields of
 /// the tuple sets, which it declares `mdrt.read_only` and the compile proves
@@ -384,6 +385,9 @@ struct Program {
     double value = 0.0;
   };
   std::vector<StartValue> startValues;
+  /// The trip count of the outermost loop of a fixed dynamics schedule.
+  /// Segment activations, frame evaluators, and minimizations ignore it.
+  int64_t runCount = 0;
 };
 
 /// The terms of a model that a tunable enters

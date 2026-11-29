@@ -20,7 +20,7 @@ struct EntryArgumentsIR {
   llvm::SmallVector<mlir::Value> fields, tables;
   llvm::SmallVector<EntryTupleBuffersIR> tuples;
   mlir::Value lengthX, lengthY, lengthZ, interval, start;
-  mlir::Value firstSize, firstCall;
+  mlir::Value runCount, seed, firstSize, firstCall;
   llvm::SmallVector<mlir::Value> startValues;
 };
 struct EntryBoundaryConfigIR {

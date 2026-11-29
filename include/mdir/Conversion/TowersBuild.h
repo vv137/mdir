@@ -12,8 +12,8 @@ struct TowersLayout {
   // additional slot per atom. Inverse entries also carry the owning cell.
   bool growCells = false;
   bool widePack = false;
-  // A positive cutoff lets rectangular moving rows contract the active grid
-  // while keeping cell IDs and allocations pitched by the nominal counts.
+  // A positive cutoff lets moving rows contract the active grid while keeping
+  // cell IDs and allocations pitched by the nominal counts.
   double adaptiveCutoff = 0;
   int64_t slots() const {
     return int64_t(cells()) * capacity + (growCells ? atoms : 0);
@@ -27,11 +27,14 @@ struct TowersLayout {
   // Rows 0 and 1 also hold the lateral diagonal axis (n0 + n1)/|n0 + n1|
   // and (n0 - n1)/|n0 - n1|, the support of the row's face normal and that
   // of the row's diagonal axis over the cross-section of a column
-  // (D453).
+  // (D453). An adaptive grid appends one column for the active bin count
+  // (D456, D465).
   static constexpr int lattice = 3, step = 6, normal = 9, slab = 12,
                        diagonal = 13, support = 16;
-  static constexpr int activeBins = 3;
-  int rawColumns() const { return triclinic ? 18 : adaptiveCutoff ? 4 : 3; }
+  int activeBinsColumn() const { return triclinic ? 18 : 3; }
+  int rawColumns() const {
+    return (triclinic ? 18 : 3) + (adaptiveCutoff ? 1 : 0);
+  }
   int cellInputWords() const { return triclinic ? 6 : 3; }
   int boxSize() const { return triclinic ? 9 : 3; }
   int stencilFields() const { return 5 + 2 * reach; }

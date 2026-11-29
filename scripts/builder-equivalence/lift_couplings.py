@@ -207,7 +207,7 @@ class Lifter:
                 return j + 1
         if (kind == "map_particles" and len(gathered) == 3 and
                 any("arith.mului_extended" in l for l in body)):
-            return self.lift_noise(i, j, indent, result, gathered, types, body)
+            return self.lift_noise(j, indent, result, gathered, types, lines, outer)
         return None
 
     def lift_excess(self, i, j, indent, result, f, m, field):
@@ -288,29 +288,39 @@ class Lifter:
             value = name
         return out
 
-    def lift_noise(self, i, j, indent, result, gathered, types, body):
-        text = "\n".join(body)
-        step = re.search(r"= arith\.shrui (%\S+), ", text).group(1)
-        words = [int(w) for w in re.findall(r"= arith\.constant (-?\d+) : i32", text)]
-        # c3, the two multipliers, then the key of round 0.
-        k0, k1 = words[3] & 0xFFFFFFFF, words[4] & 0xFFFFFFFF
-        seed = (k1 << 32) | k0
-        if seed >= 1 << 63:
-            seed -= 1 << 64
+    def lift_noise(self, j, indent, result, gathered, types, lines, outer):
+        # NoiseIR.cpp splits the captured step and seed with the same shift.
+        if lines[:10] != [
+            "#0 = arith.constant 32 : i64",
+            "#1 = arith.shrui @, #0 : i64",
+            "#2 = arith.trunci @ : i64 to i32",
+            "#3 = arith.trunci #1 : i64 to i32",
+            "#4 = arith.constant 33554432 : i32",
+            "#5 = arith.constant -766435501 : i32",
+            "#6 = arith.constant -845247145 : i32",
+            "#7 = arith.shrui @, #0 : i64",
+            "#8 = arith.trunci @ : i64 to i32",
+            "#9 = arith.trunci #7 : i64 to i32",
+        ]:
+            return None
+        step, step_low, seed, seed_low = outer[:4]
+        if step != step_low or seed != seed_low:
+            return None
+        text = "\n".join(lines)
         decay = re.search(r"arith\.constant dense<(\S+)> : vector<3xf64>", text).group(1)
         spread = None
-        for a, b in zip(body, body[1:]):
+        for a, b in zip(lines, lines[1:]):
             if "= math.sqrt" in b:
-                match = re.search(r"= arith\.constant (\S+) : f64$", a.strip())
+                match = re.search(r"= arith\.constant (\S+) : f64$", a)
                 if match:
                     spread = match.group(1)
         if spread is None:
             return None
         v, m, ids = gathered
         self.emit("dyn.noise",
-                  "%s%s = dyn.noise %s, %s, %s, %s {decay = %s : f64, seed = %d : i64, "
+                  "%s%s = dyn.noise %s, %s, %s, %s, %s {decay = %s : f64, "
                   "spread = %s : f64} : %s, %s" %
-                  (indent, result, v, m, step, ids, decay, seed, spread, types[0], types[2]))
+                  (indent, result, v, m, step, ids, seed, decay, spread, types[0], types[2]))
         return j + 1
 
     def lift_call(self, i):
@@ -319,12 +329,11 @@ class Lifter:
         if match:
             indent, result, operands = match.groups()
             seed, step, kinetic, target, freedom, decay = [o.strip() for o in operands.split(",")]
-            values = [self.constant(n, i) for n in (seed, target, freedom, decay)]
+            target, freedom, decay = [self.constant(n, i) for n in (target, freedom, decay)]
             self.emit("dyn.velocity_rescaling",
-                      "%s%s = dyn.velocity_rescaling %s, %s {decay = %s : f64, freedom = %s : "
-                      "f64, seed = %s : i64, target_kinetic = %s : f64} : f64" %
-                      (indent, result, kinetic, step, values[3], values[2], values[0],
-                       values[1]))
+                      "%s%s = dyn.velocity_rescaling %s, %s, %s {decay = %s : f64, "
+                      "freedom = %s : f64, target_kinetic = %s : f64} : f64" %
+                      (indent, result, kinetic, step, seed, decay, freedom, target))
             return True
         match = re.match(r"^(\s*)(%\S+) = func\.call @mdrtNoseHooverFactor\((%\S+), (%\S+)\) : ",
                          line)
@@ -491,9 +500,9 @@ class Lifter:
             edges = self.edges_of(volume, i)
             if not edges:
                 return None
-            attrs = self.strain_attrs(i, "isotropic", seed, target, [beta], rate, kt, None)
-            line = "%s%s = dyn.cell_rescaling %s, %s, %s, %s, %s %s : vector<3xf64>" % (
-                indent, splat.group(1), reduce.group(2), *edges, step, attrs)
+            attrs = self.strain_attrs(i, "isotropic", target, [beta], rate, kt, None)
+            line = "%s%s = dyn.cell_rescaling %s, %s, %s, %s, %s, %s %s : vector<3xf64>" % (
+                indent, splat.group(1), reduce.group(2), *edges, step, seed, attrs)
             return self.replace(i, i + 5, [("dyn.cell_rescaling", line)], [splat.group(1)])
         # Semi-isotropic.
         found = self.match_lines(i, [
@@ -521,10 +530,10 @@ class Lifter:
             edges = self.edges_of(volume, i)
             if not edges or edges[2] != l2:
                 return None
-            attrs = self.strain_attrs(i, "semi_isotropic", seed, target, [beta, h[6]], rate,
-                                      kt, tension)
-            line = "%s%s = dyn.cell_rescaling %s, %s, %s, %s, %s %s : vector<3xf64>" % (
-                indent, out.group(1), px.group(2), *edges, step, attrs)
+            attrs = self.strain_attrs(i, "semi_isotropic", target, [beta, h[6]], rate, kt,
+                                      tension)
+            line = "%s%s = dyn.cell_rescaling %s, %s, %s, %s, %s, %s %s : vector<3xf64>" % (
+                indent, out.group(1), px.group(2), *edges, step, seed, attrs)
             return self.replace(i, i + 9, [("dyn.cell_rescaling", line)], [out.group(1)])
         # Anisotropic.
         patterns = []
@@ -553,20 +562,20 @@ class Lifter:
             edges = self.edges_of(volume, i)
             if not edges:
                 return None
-            attrs = self.strain_attrs(i, "anisotropic", seed, target, betas, rate, kt, None)
-            line = "%s%s = dyn.cell_rescaling %s, %s, %s, %s, %s %s : vector<3xf64>" % (
-                indent, out.group(1), found[0].group(2), *edges, step, attrs)
+            attrs = self.strain_attrs(i, "anisotropic", target, betas, rate, kt, None)
+            line = "%s%s = dyn.cell_rescaling %s, %s, %s, %s, %s, %s %s : vector<3xf64>" % (
+                indent, out.group(1), found[0].group(2), *edges, step, seed, attrs)
             return self.replace(i, i + 10, [("dyn.cell_rescaling", line)], [out.group(1)])
         return None
 
-    def strain_attrs(self, i, coupling, seed, target, betas, rate, kt, tension):
-        values = [self.value(n, i) for n in [seed, target, rate, kt] + betas]
+    def strain_attrs(self, i, coupling, target, betas, rate, kt, tension):
+        values = [self.value(n, i) for n in [target, rate, kt] + betas]
         if any(v is None for v in values):
             raise ValueError("a constant of the strain is not in the text")
-        seed, target, rate, kt = values[:4]
+        target, rate, kt = values[:3]
         text = ("{compressibility = [%s], coupling = \"%s\", kT = %s : f64, rate = %s : f64, "
-                "seed = %s : i64, target = %s : f64" %
-                (", ".join(values[4:]), coupling, kt, rate, seed, target))
+                "target = %s : f64" %
+                (", ".join(values[3:]), coupling, kt, rate, target))
         if tension is not None:
             text += ", tension = %s : f64" % self.value(tension, i)
         return text + "}"

@@ -305,7 +305,7 @@ static void checkNativeVerletBodies() {
   }
   StringRef name = withEnergy ? "step_energy" : "step";
   DescentSiteIR site{6, 7, 8, false, false, "spread_sites_linear"};
-  StepNoiseIR noise{motion != 0, motion == 2, {123, motion == 2 ? 1.0 : 0.8, 0.1}, 2.5};
+  StepNoiseIR noise{motion != 0, motion == 2, {motion == 2 ? 1.0 : 0.8, 0.1}, 2.5};
   if (constrained) {
     auto stop = [&](StringRef symbol, TypeRange inputs, bool reads) {
       auto function = func::FuncOp::create(builder, loc, symbol, builder.getFunctionType(inputs, {}));
@@ -502,7 +502,6 @@ static void checkNativeThermalStepEntry(bool leapfrog, bool constrained, bool no
   config.rescales = control.thermostat && !control.isLangevin();
   config.noseHoover = control.isNoseHoover();
   config.bathParameters = control.thermostat;
-  config.seed = static_cast<int64_t>(control.seed);
   config.freedom = 3.0;
   config.targetKinetic = 0.5 * config.freedom * mdir::driver::units::boltzmann * control.temperature;
   config.decay = std::exp(-static_cast<double>(control.getCouplingPeriod()) * control.timestep / control.tauT);
@@ -1003,7 +1002,7 @@ static void checkNativeConstraintStepEntry() {
     for (bool leapfrog : {false, true}) {
       if (motion == 2 && leapfrog) continue;
       std::string suffix = std::to_string(motion) + (leapfrog ? "_lf" : "_vv");
-      StepNoiseIR noise{motion != 0, motion == 2, {123, motion == 2 ? 1.0 : 0.8, 0.1}, 2.5};
+      StepNoiseIR noise{motion != 0, motion == 2, {motion == 2 ? 1.0 : 0.8, 0.1}, 2.5};
       bool measured = measuresHalfSteps(true, noise.brownian);
       auto step = buildNativeStep(builder, {"step_" + suffix}, parameters, leapfrog, false,
           {placement}, false, false, {}, noise, {group});
@@ -1014,6 +1013,7 @@ static void checkNativeConstraintStepEntry() {
       SimpleStepEntryIRConfig config{2, 3};
       config.checkpointIntervals = 2;
       config.brownian = noise.brownian;
+      config.noise = noise.active;
       config.leapfrog = leapfrog;
       config.sites = {placement};
       config.constraints = {{3, 3, {4, 5}, true}};
@@ -1443,7 +1443,7 @@ static void checkNativeSimpleEntry() {
     for (bool leapfrog : {false, true}) {
       if (motion == 2 && leapfrog) continue;
       std::string suffix = std::to_string(motion) + (leapfrog ? "_lf" : "_vv");
-      StepNoiseIR noise{motion != 0, motion == 2, {123, motion == 2 ? 1.0 : 0.8, 0.1}, 2.5};
+      StepNoiseIR noise{motion != 0, motion == 2, {motion == 2 ? 1.0 : 0.8, 0.1}, 2.5};
       auto plain = buildNativeStep(builder, {"motion_" + suffix}, parameters,
           leapfrog, false, {}, false, false, {}, noise);
       auto energy = buildNativeStep(builder, {"motion_energy_" + suffix, true, true}, parameters,
@@ -1452,7 +1452,7 @@ static void checkNativeSimpleEntry() {
       metadata.entry = "native_motion_" + suffix;
       SimpleStepEntryIRConfig motionConfig{2, 3};
       motionConfig.checkpointIntervals = 2;
-      motionConfig.stepMemory = noise.active;
+      motionConfig.noise = noise.active;
       motionConfig.brownian = noise.brownian;
       motionConfig.leapfrog = leapfrog;
       if (motion == 0 && !leapfrog) {
@@ -1470,10 +1470,16 @@ static void checkNativeSimpleEntry() {
       auto segment = *integrated->getOps<scf::ForOp>().begin();
       require(bool(segment.getInitArgs()[1].getDefiningOp<mdir::dyn::KickOp>()) == leapfrog,
           "native integrator entry lost or introduced the initial half-step kick");
+      auto bound = segment.getUpperBound().getDefiningOp<arith::IndexCastOp>();
+      auto entryArgs = integrated->getArguments().drop_back(metadata.startValues.size());
+      require(bound && bound.getIn() == entryArgs[entryArgs.size() - 2],
+          "native outer loop must take its count from the entry");
       unsigned calls = 0;
       integrated->walk([&](mdir::dyn::StepOp call) {
         ++calls;
         if (noise.active) {
+          require(call.getOperand(call.getNumOperands() - 3) == entryArgs.back(),
+              "native noisy step must take its seed from the entry");
           auto ids = call.getOperands().back();
           require(segment->isProperAncestor(ids.getDefiningOp()),
               "native noisy step reads identities from before segment reordering");
@@ -1622,7 +1628,7 @@ static void checkNativeFrameEntry() {
   config.sites.push_back({3, 4, 5, false, false, "spread_sites_linear"});
   config.constraints.push_back({6, 2, {7}, false});
   config.stepMemory = config.leapfrog = config.coupled = true;
-  config.thermostat = FrameThermostatIR{7, 9.0, 4.5, 0.9};
+  config.thermostat = FrameThermostatIR{9.0, 4.5, 0.9};
   config.barostat = config.changesCell = config.removesMotion = true;
   config.scalesEveryStep = storesBarostatState;
   config.barostatParameters = BarostatParameters{{0.1, 0.1, 0.1}, 1.0, 0.1, 0.2, 2.5, 0.1, 0.0};
@@ -1639,13 +1645,13 @@ static void checkNativeFrameEntry() {
   auto entry = *built;
   auto positions = entry.getArgument(0);
   require(outputCalls == 1 && outputPositions && outputCell &&
-          outputStep == entry.getArgument(entry.getNumArguments() - 2),
+          outputStep == entry.getArgument(entry.getNumArguments() - 4),
           "native frame coordinate output lost its physical state or step");
   require(positions.use_empty(), "native frame entry read outer positions");
   require(bool(entry.getArgAttr(3, "mdrt.read_only")), "native frame entry lost read-only masses");
   require(!checkFrameEvaluation(*entry.getOperation()), "native frame entry lost its actual evaluation");
   auto frame = *entry.getOps<scf::ForOp>().begin();
-  Value rawEdge = entry.getArgument(entry.getNumArguments() - 6);
+  Value rawEdge = entry.getArgument(entry.getNumArguments() - 8);
   {
     OpBuilder::InsertionGuard guard(builder);
     builder.setInsertionPoint(frame);

@@ -617,7 +617,8 @@ std::string mdir::driver::describeDifference(const Program &a,
       a.pme != b.pme || a.reactionField != b.reactionField ||
       a.tunableGradient != b.tunableGradient || a.ljpme != b.ljpme ||
       a.neighborWidth != b.neighborWidth || a.reorders != b.reorders ||
-      a.segmentPeriod != b.segmentPeriod || a.closingSteps != b.closingSteps ||
+      a.runCount != b.runCount || a.segmentPeriod != b.segmentPeriod ||
+      a.closingSteps != b.closingSteps ||
       a.tunable != b.tunable || a.gradientOutcomes != b.gradientOutcomes ||
       a.gradientArguments != b.gradientArguments ||
       !std::equal(std::begin(a.pmeGrid), std::end(a.pmeGrid), b.pmeGrid) ||

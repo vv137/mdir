@@ -1,0 +1,9 @@
+# REQUIRES: cuda
+# The threads with which each test lowers its programs (MDIR_COMPILE_THREADS)
+# are the cores the suite may run on, its affinity, over the tests that run
+# at once, so that the tests together ask for no more threads than those
+# cores. They took the cores of the host before #1068, so a suite bound to
+# half of them asked for twice the threads it may run. The limit applies
+# where the suite sees a device (test/lit.cfg.py), hence the requirement.
+# RUN: %python %S/Inputs/compile_threads.py %suite_gpu_workers %suite_compile_threads_given | FileCheck %s
+# CHECK: the tests together take at most the cores of the suite

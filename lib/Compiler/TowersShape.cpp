@@ -736,6 +736,24 @@ void mdir::compiler::addSpansChoice(Object &choice, bool onDevice, bool trial) {
   choice["spans"] = on;
 }
 
+void mdir::compiler::resolveAutoWithoutGraph(Object &choice,
+                                         llvm::StringRef graphRefusal,
+                                         llvm::StringRef spansRefusal) {
+  // AUTO chooses between LAUNCH and GRAPH only where GRAPH can run. Where
+  // it cannot, AUTO is the key not given: SPANS, the default, whose
+  // results are bitwise those of LAUNCH (D448), or LAUNCH where SPANS is
+  // refused too (D466).
+  choice["graph_refusal"] = graphRefusal.str();
+  if (spansRefusal.empty()) {
+    choice["value"] = "SPANS";
+    choice["reason"] =
+        (graphRefusal + "; AUTO keeps the default, SPANS").str();
+  } else {
+    choice["value"] = "LAUNCH";
+    choice["reason"] = (graphRefusal + "; " + spansRefusal).str();
+  }
+}
+
 llvm::json::Object mdir::compiler::initialStepGraphChoice(llvm::StringRef request,
     llvm::StringRef refusal, size_t particles, bool given,
     llvm::StringRef spansRefusal) {
@@ -758,8 +776,8 @@ llvm::json::Object mdir::compiler::initialStepGraphChoice(llvm::StringRef reques
   // Smallest measured LAUNCH winner in the six-input RTX 4090 comparison.
   constexpr size_t threshold = 408609;
   if (!refusal.empty()) {
-    choice["value"] = "LAUNCH";
-    choice["reason"] = refusal.str();
+    choice["category"] = "rule";
+    resolveAutoWithoutGraph(choice, refusal, spansRefusal);
   } else if (particles >= threshold) {
     choice["value"] = "LAUNCH";
     choice["category"] = "rule";

@@ -37,10 +37,8 @@ struct TowersCell {
   }
 
   // The particle preparation launch can rebuild the stencil for a padded
-  // rectangular grid when it has at least one work item per grid cell.
+  // grid when it has at least one work item per grid cell.
   bool adaptiveGrid(int reach, double cutoff, size_t atoms) const {
-    if (triclinic)
-      return false;
     double cells = 1;
     bool canContract = false;
     for (int axis = 0; axis < 3; ++axis) {

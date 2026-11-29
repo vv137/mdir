@@ -87,8 +87,9 @@ func.func @run_segment(%x0: !vec, %v0: !vec, %f0: !vec, %m: !real,
 // center of mass.
 //
 // CHECK-LABEL: func.func @couple(
+// CHECK-SAME: %[[THERMOSTAT_SEED:[a-z0-9]+]]: i64, %{{[a-z0-9]+}}: vector<3xf64>
 func.func @couple(%v: !vec, %f: !vec, %m: !real, %dt: f64, %step: i64,
-                  %total: vector<3xf64>) -> !vec {
+                  %seed: i64, %total: vector<3xf64>) -> !vec {
   // CHECK: dyn.momentum %{{[a-z0-9]+}}, %{{[a-z0-9]+}} : !md.field<@atoms, 3 x f64>
   %p = dyn.momentum %v, %m : !vec
   %vcm = arith.divf %p, %total : vector<3xf64>
@@ -98,9 +99,9 @@ func.func @couple(%v: !vec, %f: !vec, %m: !real, %dt: f64, %step: i64,
   %ka = dyn.kinetic %v, %m : !vec -> vector<3xf64>
   // CHECK: dyn.half_step_excess %{{[a-z0-9]+}}, %{{[a-z0-9]+}}, %{{[a-z0-9]+}} : !md.field<@atoms, 3 x f64>
   %e = dyn.half_step_excess %f, %m, %dt : !vec
-  // CHECK: %[[ALPHA:[0-9]+]] = dyn.velocity_rescaling %{{[0-9]+}}, %{{[a-z0-9]+}} {decay = 0.98999999999999999 : f64, freedom = 8.900000e+03 : f64, seed = 314159 : i64, target_kinetic = 1.100000e+04 : f64} : f64
-  %alpha = dyn.velocity_rescaling %k, %step
-      {seed = 314159 : i64, target_kinetic = 1.1e+04, freedom = 8.9e+03,
+  // CHECK: %[[ALPHA:[0-9]+]] = dyn.velocity_rescaling %{{[0-9]+}}, %{{[a-z0-9]+}}, %[[THERMOSTAT_SEED]] {decay = 0.98999999999999999 : f64, freedom = 8.900000e+03 : f64, target_kinetic = 1.100000e+04 : f64} : f64
+  %alpha = dyn.velocity_rescaling %k, %step, %seed
+      {target_kinetic = 1.1e+04, freedom = 8.9e+03,
        decay = 0.99} : f64
   // CHECK: dyn.nose_hoover %{{[0-9]+}}, %{{[a-z0-9]+}} {chain_length = 3 : i64, freedom = 8.900000e+03 : f64, period = 2.000000e-02 : f64, temperature = 3.000000e+02 : f64, time_constant = 1.000000e+00 : f64} : f64
   %beta = dyn.nose_hoover %k, %step
@@ -121,13 +122,13 @@ func.func @couple(%v: !vec, %f: !vec, %m: !real, %dt: f64, %step: i64,
 // makes.
 //
 // CHECK-LABEL: dyn.program @langevin(
-// CHECK-SAME:    attributes {provides = ["thermostatting"], requires = ["temperature"]}
+// CHECK-SAME: !md.field<@atoms, i32>, %[[NOISE_SEED:[a-z0-9]+]]: i64) -> !md.field<@atoms, 3 x f64> attributes {provides = ["thermostatting"], requires = ["temperature"]}
 dyn.program @langevin(%v: !vec, %m: !real, %step: i64,
-                      %ids: !md.field<@atoms, i32>) -> !vec
+                      %ids: !md.field<@atoms, i32>, %seed: i64) -> !vec
     attributes {provides = ["thermostatting"], requires = ["temperature"]} {
-  // CHECK: dyn.noise %{{[a-z0-9]+}}, %{{[a-z0-9]+}}, %{{[a-z0-9]+}}, %{{[a-z0-9]+}} {decay = 0.98999999999999999 : f64, seed = 314159 : i64, spread = 2.200000e-01 : f64} : !md.field<@atoms, 3 x f64>, !md.field<@atoms, i32>
-  %v1 = dyn.noise %v, %m, %step, %ids
-      {seed = 314159 : i64, decay = 0.99, spread = 0.22}
+  // CHECK: dyn.noise %{{[a-z0-9]+}}, %{{[a-z0-9]+}}, %{{[a-z0-9]+}}, %{{[a-z0-9]+}}, %[[NOISE_SEED]] {decay = 0.98999999999999999 : f64, spread = 2.200000e-01 : f64} : !md.field<@atoms, 3 x f64>, !md.field<@atoms, i32>
+  %v1 = dyn.noise %v, %m, %step, %ids, %seed
+      {decay = 0.99, spread = 0.22}
       : !vec, !md.field<@atoms, i32>
   dyn.return %v1 : !vec
 }
@@ -152,8 +153,9 @@ dyn.program @plain(%x: !vec, %v: !vec, %f: !vec, %m: !real,
 // and the work. The memory of the cell may be in any memory space.
 //
 // CHECK-LABEL: func.func @barostat(
+// CHECK-SAME: %{{[a-z0-9]+}}: i64, %[[BAROSTAT_SEED:[a-z0-9]+]]: i64,
 func.func @barostat(%x: !vec, %v: !vec, %f: !vec, %m: !real, %cell: !md.cell,
-                    %dt: f64, %step: i64, %total: vector<3xf64>,
+                    %dt: f64, %step: i64, %seed: i64, %total: vector<3xf64>,
                     %w: vector<3xf64>, %c: f64, %box: memref<3xf64>,
                     %tilted: memref<6xf64, 1>,
                     %settles: !md.relation<@atoms, 3, ordered, @settles>)
@@ -168,9 +170,9 @@ func.func @barostat(%x: !vec, %v: !vec, %f: !vec, %m: !real, %cell: !md.cell,
   %t:6 = dyn.load_cell %tilted : memref<6xf64, 1> -> f64, f64, f64, f64, f64, f64
   // CHECK: dyn.pressure
   %p = dyn.pressure %h, %w, %l#0, %l#1, %l#2, %c : vector<3xf64>
-  // CHECK: dyn.cell_rescaling %{{[0-9]+}}, %{{[0-9]+}}#0, %{{[0-9]+}}#1, %{{[0-9]+}}#2, %{{[a-z0-9]+}} {compressibility = [4.500000e-05, 4.500000e-05], coupling = "semi_isotropic", kT = 2.494000e+00 : f64, rate = 1.000000e-02 : f64, seed = 314159 : i64, target = 1.013250e+00 : f64, tension = 0.000000e+00 : f64} : vector<3xf64>
-  %de = dyn.cell_rescaling %p, %l#0, %l#1, %l#2, %step
-      {coupling = "semi_isotropic", seed = 314159 : i64, target = 1.01325,
+  // CHECK: dyn.cell_rescaling %{{[0-9]+}}, %{{[0-9]+}}#0, %{{[0-9]+}}#1, %{{[0-9]+}}#2, %{{[a-z0-9]+}}, %[[BAROSTAT_SEED]] {compressibility = [4.500000e-05, 4.500000e-05], coupling = "semi_isotropic", kT = 2.494000e+00 : f64, rate = 1.000000e-02 : f64, target = 1.013250e+00 : f64, tension = 0.000000e+00 : f64} : vector<3xf64>
+  %de = dyn.cell_rescaling %p, %l#0, %l#1, %l#2, %step, %seed
+      {coupling = "semi_isotropic", target = 1.01325,
        compressibility = [4.5e-05, 4.5e-05], rate = 0.01, kT = 2.494,
        tension = 0.0} : vector<3xf64>
   %mu = math.exp %de : vector<3xf64>

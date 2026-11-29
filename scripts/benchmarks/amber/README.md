@@ -135,5 +135,9 @@ white paper (Section 10).
 
 `bench.py --work DIR smoke --mdir PATH_TO_MDIR` runs 50 steps (two
 coupling periods), with energy output only at the start and end. Add
-`--analytic-bonds` to exercise the optional one-bond projection. The scale
-test runs both variants; a custom `--steps` must respect coupling periods.
+`--analytic-bonds` to exercise the optional one-bond projection. A custom
+`--steps` must respect coupling periods. `test/Scale/amber-suite-release-gpu.test`
+runs every system in both variants in the release tier (`-Drelease=1`);
+`test/Scale/amber-suite-gpu.test` runs a part of them in the default suite.
+Neither times anything: the standing measurement of throughput is
+[`scripts/benchmarks/throughput`](../throughput/README.md).

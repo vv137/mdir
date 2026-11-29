@@ -294,6 +294,7 @@ struct compiler::Activation {
   Arguments arguments;
   double box[3] = {0.0, 0.0, 0.0};
   double timestep = 0.0, firstSize = 0.0;
+  int64_t runCount = 0, seed = 0;
   /// The values of Program::startValues (D227).
   std::vector<double> startValues;
   int64_t start = 0, firstCall = 0;
@@ -1200,6 +1201,8 @@ llvm::Error Simulation::startActivation(int64_t firstCall) {
     a->box[k] = output->box[k];
   a->timestep = engine.control.timestep;
   a->start = step;
+  a->runCount = p.runCount;
+  a->seed = static_cast<int64_t>(engine.control.seed);
   a->firstCall = firstCall;
   a->firstSize = minimizationSize;
   // The tilts are those of the state of the host, which a commit of a
@@ -1219,6 +1222,8 @@ llvm::Error Simulation::startActivation(int64_t firstCall) {
     args.pointers.push_back(&edge);
   args.pointers.push_back(&a->timestep);
   args.pointers.push_back(&a->start);
+  args.pointers.push_back(&a->runCount);
+  args.pointers.push_back(&a->seed);
   if (engine.control.minimize)
     args.pointers.push_back(&a->firstSize);
   args.pointers.push_back(&a->firstCall);

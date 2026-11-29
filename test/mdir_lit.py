@@ -76,8 +76,14 @@ def limit_compile_threads(config, lit_config, workers):
     times the cores. Each takes its share of the cores, or compile_threads
     when lit is given -Dcompile_threads=N. A suite took 285, 252, and 262 s
     with 128, 8, and 1 threads to a process (one RTX 3090, 128 cores
-    shared with other jobs)."""
-    cores = os.cpu_count() or 1
+    shared with other jobs). The cores are those the process may run on
+    (its affinity, as `taskset` or the scheduler set it), not those of the
+    host: `os.cpu_count()` counts the host's, so a suite bound to half of
+    them asked for twice the threads it may run (#1068)."""
+    try:
+        cores = len(os.sched_getaffinity(0))
+    except AttributeError:
+        cores = os.cpu_count() or 1
     value = lit_config.params.get("compile_threads",
                                   str(max(1, cores // workers)))
     try:
@@ -88,6 +94,11 @@ def limit_compile_threads(config, lit_config, workers):
         lit_config.fatal(
             f"compile_threads must be a positive integer, not '{value}'")
     config.environment["MDIR_COMPILE_THREADS"] = str(threads)
+    given = "compile_threads" in lit_config.params
+    # Before lit's own %s, which would take the prefix of these names.
+    config.substitutions.insert(
+        0, ("%suite_compile_threads_given", "1" if given else "0"))
+    config.substitutions.insert(0, ("%suite_gpu_workers", str(workers)))
 
 
 def enable_compile_cache(config, lit_config):

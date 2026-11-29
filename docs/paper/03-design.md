@@ -196,12 +196,13 @@ PDB) and writes the module as text. What is fixed for the run is
 written into the IR as constants: the set of terms and their functional
 forms; the cutoffs, skins, and truncations; the grid, order, and
 splitting parameter of PME; the parameters that are the same for every
-type; the precision mode; and the trip counts of the schedule. What
-varies with the system is an argument of the entry function `@mdir_run`:
-the positions, velocities, masses, and fields of the particles; the
-tables of the parameters of pairs of types; the members of each tuple
-set; the cell; and the step. A term absent from the run has no op in the
-module, and a parameter shared by every type is a literal in the kernel.
+type; the precision mode; and the inner trip counts of the dynamics
+schedule. The entry function `@mdir_run` takes the positions, velocities,
+masses, particle fields, parameter tables, and tuple members and fields.
+It also takes the cell, the starting step, the outermost dynamics trip
+count, and the random seed (D464). A term absent from the run
+has no op in the module, and a parameter shared by every type is a literal
+in the kernel.
 
 **The schedule.** `@mdir_run` is a nest of `scf.for` loops over segments,
 frames, energy outputs, coupling periods, and steps, with calls to the

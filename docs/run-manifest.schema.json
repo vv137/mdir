@@ -282,6 +282,9 @@
                 "spans_reason": {
                   "type": "string"
                 },
+                "graph_refusal": {
+                  "type": "string"
+                },
                 "below_noise": {
                   "type": "boolean"
                 },
@@ -367,6 +370,14 @@
                     "value": {"const": "LAUNCH"}
                   },
                   "required": ["inputs"]
+                },
+                {
+                  "properties": {
+                    "category": {"const": "rule"},
+                    "requested": {"const": "AUTO"},
+                    "value": {"enum": ["SPANS", "LAUNCH"]}
+                  },
+                  "required": ["graph_refusal"]
                 }
               ],
               "patternProperties": {
@@ -716,6 +727,7 @@
               "enum": [
                 "given",
                 "default",
+                "rule",
                 "cached",
                 "measured"
               ]
@@ -724,6 +736,7 @@
               "enum": [
                 "given",
                 "default",
+                "rule",
                 "cached",
                 "measured"
               ]
@@ -750,6 +763,7 @@
                   "enum": [
                     "given",
                     "default",
+                    "rule",
                     "cached",
                     "measured"
                   ]

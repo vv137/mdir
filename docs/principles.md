@@ -98,7 +98,12 @@ Defects in sizes and indices show only where counts differ: more particles
 than tuples, counts that are not multiples of a block, rows longer than a
 warp. The small systems of the unit tests do not reach them. The Amber
 benchmark suite (`scripts/benchmarks/amber`) runs systems from 23,558 to
-1,067,095 atoms, and short runs of it belong to the tests of a release.
+1,067,095 atoms, and short runs of it belong to the tests of a release:
+the release tier runs every system (`test/Scale/amber-suite-release-gpu.test`),
+the default suite a part of them. These tests check that the runs work;
+none of them is timed. Throughput is measured apart, in a job that has the
+GPU to itself (`scripts/benchmarks/throughput`), since the suite runs many
+tests on one device at once.
 
 ## 6. Tools check what tests cannot
 
@@ -314,7 +319,7 @@ other automatic choice (#952).
    residual of iterative solvers.
 5. Done: the tests have a tier under compute-sanitizer (`lit -Dsanitize=1`,
    `test/Sanitizer`) and a tier of short runs of the Amber suite
-   (`MDIR_BENCH_DIR`, `test/Scale`). Kernels are named after the op that
+   (`MDIR_BENCH_DIR`, `test/Scale`; every system with `-Drelease=1`). Kernels are named after the op that
    they come from and their ordinal in the lowering, such as
    `mdir_run_particle_for_121`, in profiles and in the reports of the
    sanitizer (D354; until it, the line of the op in the module
