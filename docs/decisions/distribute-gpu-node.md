@@ -976,6 +976,73 @@ collectively agreed capacity check or isolation of the trial, with a
 regression test that rejects an oversized candidate and still selects a
 viable distance. This remains open.
 
+### Two-node qualification and eight-GPU NVT
+
+The physical-image gate used eight domains on two nodes with four
+Tesla V100-SXM2-32GB GPUs each. The mixed-precision Factor IX NVE run
+used a 2 fs step and compared 205 frames against frozen ordinary bounds
+of 1.599903 kcal/mol for potential and 12.053535 kcal/mol for virial.
+Corrected rounding passed with maximum differences of 0.925074 and
+6.193933 kcal/mol, respectively. The old rounding served as the negative
+control and failed with a potential difference of 2.915548 kcal/mol.
+In one bracket, mean time over steps 102–204 was 21.505 ms/step with
+the old rounding and 17.094 ms/step with the correction.
+
+Radix halo and migration ran against its physical-image parent on eight
+ranks over two nodes. Each system used two A/B/B/A brackets in NVE at
+2 fs, with the fixed reach from the deck and 204 steps. Timing covered
+steps 102–204. Each pair of timings belongs to one bracket.
+
+| System | Parent (ms/step) | Radix (ms/step) | Change per bracket |
+|---|---:|---:|---:|
+| Factor IX mixed | 16.829, 17.046; 16.774, 17.071 | 12.354, 12.269; 12.606, 12.512 | -27.31%, -25.79% |
+| Cellulose double | 41.879, 43.132; 42.933, 42.896 | 27.399, 27.959; 27.509, 27.832 | -34.88%, -35.52% |
+| STMV mixed | 102.625, 101.823; 102.253, 102.389 | 44.952, 44.844; 45.287, 46.445 | -56.08%, -55.17% |
+
+Factor IX passed the frozen bounds in all four arms. The largest
+potential and virial differences were 1.266888 and 7.916241 kcal/mol
+for the parent and 1.317578 and 9.979250 kcal/mol for radix. Cellulose
+double paired differences were at most $10^{-6}$ kcal/mol for potential
+and $2 \times 10^{-6}$ kcal/mol for virial. STMV mixed has no frozen
+bound. Its largest paired virial differences were 58.690579 and
+35.470106 kcal/mol, slightly above the respective within-build repeats
+of 55.456378/23.540012 and 29.956445/33.688939 kcal/mol. The STMV mixed
+comparison remains unresolved.
+
+The branch head ran V-rescale NVT with a 1 ps time constant, a 10-step
+interval, a 2 fs step and 200 steps. Arm A used ordinary execution on
+one GPU of the same allocation and arm B used eight distributed ranks
+over two nodes. Both arms used the same deck, input and seed. Each cell
+had one ABBA and one BAAB job. Each job first ran an AUTO calibration
+and replayed the chosen reach in both distributed legs with the
+production buffer pins from the calibration's `mdir pin` output,
+including `buffer_bytes` and `buffer_qualified_steps = 200`. The table
+reports the two chosen reaches and the mean and sample standard
+deviation over four legs per arm, timed over steps 100–200. The ns/day
+column is for eight ranks.
+
+| System | Precision | Reach (Å) | Ordinary (ms/step) | Eight ranks (ms/step) | ns/day |
+|---|---|---:|---:|---:|---:|
+| Cellulose | mixed | 13, 13 | $2.304 \pm 0.022$ | $11.985 \pm 0.086$ | 14.42 |
+| Cellulose | double | 13, 13 | $3.652 \pm 0.008$ | $15.777 \pm 0.112$ | 10.95 |
+| STMV | mixed | 13, 12 | $6.081 \pm 0.068$ | $29.244 \pm 0.352$ | 5.91 |
+| STMV | double | 13, 12 | $9.617 \pm 0.071$ | $38.865 \pm 0.646$ | 4.45 |
+
+Every leg, including each calibration, logged zero pin overflows. Every
+pinned role matched its pin on all eight ranks. The pins are qualified
+for 200 steps only. Eight distributed ranks took 4.0 to 5.2 times as
+long per step as one ordinary GPU on these decks.
+
+On the physical-image build, before buffer pins and AUTO memory
+admission, the same STMV double cell aborted during AUTO with an
+out-of-memory error on one rank in both runs. The branch head measured
+all five candidates from 9.5 to 13 Å. The cause of the difference
+remains unknown. On the physical-image build, eight ranks took 15.878
+ms/step for Cellulose mixed, 19.735 for Cellulose double and 43.666 for
+STMV mixed. The eight-rank Cellulose mixed and STMV mixed runs were
+slower than their four-GPU runs, which took 13.817 and 36.203 ms/step,
+respectively.
+
 ### Ordinary execution for one NCCL rank
 
 With one domain, all interaction endpoints are local. The CLI keeps
