@@ -131,7 +131,15 @@ int main(int argc, char **argv) {
     llvm::errs() << "triclinic geometry must hold 432 bytes\n";
     return 1;
   }
+  layout.adaptiveCutoff = 1.0;
+  if (!check(layout, term, parameters))
+    return 1;
+  if (tool::TowersTrialBufferSizes(layout, 0).geometry != 456) {
+    llvm::errs() << "adaptive triclinic geometry must hold 456 bytes\n";
+    return 1;
+  }
   layout.triclinic = false;
+  layout.adaptiveCutoff = 0;
   if (!check(layout, term, parameters))
     return 1;
   layout.adaptiveCutoff = 1.0;

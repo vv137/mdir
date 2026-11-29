@@ -1,2 +1,3 @@
 # RUN: mdir-towers-height-test | FileCheck %s
 # CHECK: ubiquitin-octahedron HALF
+# CHECK: triclinic-adaptive 5 5 11
