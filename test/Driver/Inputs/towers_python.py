@@ -2,8 +2,10 @@
 
 import json
 from pathlib import Path
+from shutil import copyfile
 import subprocess
 import sys
+import warnings
 
 import mdir
 import numpy as np
@@ -22,7 +24,8 @@ PINS = dict(threads=128, blocks_per_sm=1, panel=64, stripe=64, records=16,
             split=1, cell_height="FULL", pack="COMPACT", screen="scalar")
 
 
-def control(directory, box, ensemble, pins, target="GPU"):
+def control(directory, box, ensemble, pins, target="GPU", *, steps=STEPS,
+            checkpoint_interval=STEPS):
     directory.mkdir(exist_ok=True)
     file_format, topology, coordinates, grid, cutoff = fixtures[box]
     table = ", ".join(f"{key} = {json.dumps(value)}" for key, value in pins.items())
@@ -43,14 +46,14 @@ hydrogen_bonds = {str(box == "rectangular").lower()}
 [dynamics]
 integrator = "VELOCITY_VERLET"
 time_step = 0.001
-steps = {STEPS}
+steps = {steps}
 seed = {SEED}
 center_of_mass_interval = {PERIOD}
 [output]
 energy = "cli.dat"
 energy_interval = {PERIOD}
 checkpoint = "cli.h5"
-checkpoint_interval = {STEPS}
+checkpoint_interval = {checkpoint_interval}
 manifest = "cli.json"
 [ensemble]
 ensemble = "{ensemble}"
@@ -77,6 +80,8 @@ def model(box, ensemble):
     load = mdir.load_amber if file_format == "AMBER" else mdir.load_gromacs
     loaded = load(str(topology), str(coordinates))
     system, state = loaded.make_system(), loaded.make_state()
+    # Match the explicit [boundary] entry in the CLI continuation fingerprint.
+    system.periodic = True
     system.cutoff = cutoff
     system.electrostatics = mdir.Electrostatics.PME
     system.pme_grid = [grid] * 3
@@ -146,13 +151,15 @@ def against_cli(box, ensemble):
     assert state.step == reference.step == STEPS
     simulation.save_checkpoint(str(directory / "python.h5"))
     written = mdir.read_checkpoint(str(directory / "python.h5"))
+    assert written.towers_cell_height == program.plan["towers_cell_height"]
     for field in ("neighbor_structure", "towers_shape"):
         key = f"[execution] {field}"
         assert [entry for entry in written.fingerprint if entry[1] == key] == [
             entry for entry in reference.fingerprint if entry[1] == key]
 
-    # TOWERS runs with deterministic mode off. Python runs in segments, and
-    # the force sums can round differently when binary32 additions are reordered.
+    # Outside deterministic mode, TOWERS accumulates binary32 forces in an
+    # order that varies between runs. Two CLI runs differ on the same scale
+    # as Python and CLI runs (D[towers-python]).
     # Over 20 steps, each kick carries force roundoff into positions on a
     # dt**2 * F / m * eps32 scale. Force accumulation error scales with
     # k * eps32 * sum(abs(components)) for k additions. Energy bounds cover
@@ -208,6 +215,46 @@ def auto_and_reuse():
     print("AUTO selection and reuse passed")
 
 
+def checkpoint_height():
+    source = work / "rectangular-NVT" / "python.h5"
+    saved = mdir.read_checkpoint(str(source))
+    assert saved.towers_cell_height == "FULL"
+    opposite = dict(PINS, cell_height="HALF")
+    directory = work / "checkpoint-height"
+    path = control(directory, "rectangular", "NVT", opposite,
+                   steps=STEPS + PERIOD, checkpoint_interval=PERIOD)
+    copyfile(source, directory / "cli.h5")
+    run = subprocess.run([cli, "run", "--continue", "--no-append", str(path)],
+                         cwd=directory, capture_output=True, text=True)
+    assert run.returncode == 0, run.stdout + run.stderr
+    manifest = directory / f"cli.part{saved.part + 1:04d}.json"
+    effective = json.loads(manifest.read_text().splitlines()[0])["effective"]
+    assert effective["towers_shape"]["source"]["cell_height"] == "checkpoint"
+    assert effective["towers_cell_height"] == saved.towers_cell_height
+    assert mdir.read_checkpoint(str(directory / "cli.h5")).step == STEPS + PERIOD
+
+    for name, shape in (("auto", mdir.Auto), ("half", opposite)):
+        args = model("rectangular", "NVT")
+        args[-2].towers_shape = shape
+        program = mdir.compile(*args)
+        if name == "half":
+            assert program.plan["towers_cell_height"] == "HALF"
+        with warnings.catch_warnings(record=True) as notes:
+            warnings.simplefilter("always", UserWarning)
+            resumed = mdir.Simulation(program, checkpoint=str(source))
+        assert any("[execution] towers_shape" in str(note.message) for note in notes), notes
+        assert resumed.step == saved.step
+        resumed.run(2)
+        # Program.plan reports the original compilation. The new checkpoint
+        # records the height actually used by the continued simulation.
+        output = str(directory / f"python-{name}.h5")
+        resumed.save_checkpoint(output)
+        written = mdir.read_checkpoint(output)
+        assert written.step == saved.step + 2
+        assert written.towers_cell_height == effective["towers_cell_height"]
+    print("TOWERS checkpoint height preserved with AUTO and a conflicting pin")
+
+
 def refused(path, action, expected):
     run = subprocess.run([cli, "check", "--json", str(path)],
                          capture_output=True, text=True)
@@ -247,4 +294,5 @@ for box in fixtures:
     for ensemble in ("NVT", "NPT"):
         against_cli(box, ensemble)
 auto_and_reuse()
+checkpoint_height()
 validation()

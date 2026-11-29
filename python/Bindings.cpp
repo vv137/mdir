@@ -1199,6 +1199,10 @@ PYBIND11_MODULE(_core, m) {
     })
     .def_property_readonly("periodic", [](const Checkpoint &c) { return c.periodic; })
     .def_property_readonly("integrator", [](const Checkpoint &c) { return c.integrator; })
+    .def_property_readonly("towers_cell_height", [](const Checkpoint &c) -> py::object {
+      if (c.towersCellHeight.empty()) return py::none();
+      return py::str(c.towersCellHeight);
+    })
     .def_property_readonly("velocity_offset", [](const Checkpoint &c) { return c.velocityOffset; })
     .def_property_readonly("precision", [](const Checkpoint &c) { return c.precision; })
     .def_property_readonly("timestep", [](const Checkpoint &c) { return c.timestep; })
