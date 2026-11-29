@@ -135,6 +135,11 @@ set(MDIR_TEST_DEPENDS
   )
 if(MDIR_CUDA_FOUND)
   find_package(CUDAToolkit REQUIRED)
+  add_executable(mdir-trial-abi-test Runtime/Inputs/trial_abi.c)
+  target_link_libraries(mdir-trial-abi-test PRIVATE mdrt_cuda CUDA::cuda_driver)
+  set_target_properties(mdir-trial-abi-test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
+  list(APPEND MDIR_TEST_DEPENDS mdir-trial-abi-test)
   add_executable(mdir-cuda-copy-scope-test Integration/Inputs/cuda_scoped_copy.c)
   target_link_libraries(mdir-cuda-copy-scope-test PRIVATE mdrt_cuda CUDA::cuda_driver)
   set_target_properties(mdir-cuda-copy-scope-test PROPERTIES
