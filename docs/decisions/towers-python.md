@@ -2,7 +2,7 @@
 
 Recorded 2026-11-29.
 
-**TOWERS launch shape selection, pack specialization, and the setup trial live in the shared compiler library.** Issue #1071, part 2, after D[towers-mdrt-trial].
+**TOWERS launch shape selection, pack specialization, and the setup trial live in the shared compiler library.** Issue #1071, part 2, after D463.
 
 ## 1. Where TOWERS setup lives
 
