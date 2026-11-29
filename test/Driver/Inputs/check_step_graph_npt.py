@@ -148,18 +148,29 @@ for label, keys, source in (("semi-isotropic", 'coupling = "SEMI_ISOTROPIC"\n', 
             for name, mode in (("launch", "LAUNCH"), ("again", "LAUNCH"), ("graph", "GRAPH"))]
     compare(*runs, label)
 
-# At 7.35 A cutoff, y starts at 29.718 A and takes four bins. The barostat
-# crosses the 29.4 A boundary, so the next force and replay use three bins.
-crossing = [run(f"crossing-{name}", mode, cutoff=7.35, timestep=0.002)
-            for name, mode in (("launch", "LAUNCH"), ("again", "LAUNCH"), ("graph", "GRAPH"))]
-for result in crossing:
-    marker = "MDIR: TOWERS launch shape "
-    shape = next(json.loads(line[len(marker):]) for line in result["log"].splitlines()
-                 if line.startswith(marker))
-    assert shape["adaptive_grid"] and shape["grid_bins"] == [3, 4, 3], shape
-    final_y = result["state"]["edges"][1]
-    assert 3 * 0.735 < final_y < 4 * 0.735, final_y
-compare(*crossing, "fine-grid boundary")
+# At 7.35 A cutoff, y starts at 29.718 A (29.700 A face height when tilted by
+# 2 degrees) and takes four bins. The barostat crosses the 29.4 A boundary, so
+# the next force and replay use three bins on both rectangular and triclinic
+# cells.
+for label, source in (("fine-grid boundary", inputs),
+                      ("triclinic fine-grid boundary", tilted)):
+    tag = label.replace(" ", "-")
+    crossing = [run(f"{tag}-{name}", mode, cutoff=7.35, timestep=0.002, source=source)
+                for name, mode in (("launch", "LAUNCH"), ("again", "LAUNCH"), ("graph", "GRAPH"))]
+    for result in crossing:
+        marker = "MDIR: TOWERS launch shape "
+        shape = next(json.loads(line[len(marker):]) for line in result["log"].splitlines()
+                     if line.startswith(marker))
+        assert shape["adaptive_grid"] and shape["grid_bins"] == [3, 4, 3], shape
+        edges = result["state"]["edges"]
+        if edges.size == 9:
+            h = edges.reshape(3, 3)
+            normal = np.cross(h[2], h[0])
+            final_y = abs(np.dot(h[1], normal) / np.linalg.norm(normal))
+        else:
+            final_y = edges[1]
+        assert 3 * 0.735 < final_y < 4 * 0.735, (label, final_y)
+    compare(*crossing, label)
 
 # A cell compressed until its faces no longer cover the cutoff. The
 # scaling is followed by a step of the host's launches, whose check of the

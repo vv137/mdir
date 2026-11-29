@@ -88,13 +88,24 @@ def active_grid(state):
                 if line.startswith(marker))
 
 
-# The last case is the adaptive rectangular grid of D456: at a cutoff of
-# 7.35 A the y edge of 29.718 A starts with four active bins and the
-# barostat contracts it across 4 * 7.35 A = 29.4 A, so the active count of
-# y drops to three. That count is part of the kept geometry.
+def y_height(state):
+    edges = state["edges"]
+    if edges.size == 9:
+        h = edges.reshape(3, 3)
+        normal = np.cross(h[2], h[0])
+        return float(abs(np.dot(h[1], normal) / np.linalg.norm(normal)))
+    return float(edges[1])
+
+
+# The last two cases are the adaptive grids of D456 and
+# D[towers-triclinic-npt-grid]: at a cutoff of 7.35 A the y face height starts
+# above 4 * 7.35 A = 29.4 A with four active bins and the barostat contracts it
+# across 29.4 A, so the active count of y drops to three. That count is part of
+# the kept geometry.
 cases = (("rectangular", inputs, "LAUNCH", {}), ("triclinic", tilted, "LAUNCH", {}),
          ("triclinic graph", tilted, "GRAPH", {}),
-         ("contracting grid", inputs, "LAUNCH", {"cutoff": 7.35, "timestep": 0.002}))
+         ("contracting grid", inputs, "LAUNCH", {"cutoff": 7.35, "timestep": 0.002}),
+         ("contracting triclinic", tilted, "GRAPH", {"cutoff": 7.35, "timestep": 0.002}))
 for label, source, mode, options in cases:
     tag = label.replace(" ", "-")
     start = run(f"{tag}-start", "LAUNCH", 200, source, **options)
@@ -110,8 +121,8 @@ for label, source, mode, options in cases:
     if options:
         shape = active_grid(start)
         assert shape["adaptive_grid"] and shape["grid_bins"] == [3, 4, 3], shape
-        y = [s["edges"][4 if s["edges"].size == 9 else 1] for s in (first, start)]
-        print(f"{label}: y edge at steps 100 and 200 {y[0]:.4f}, {y[1]:.4f} nm")
+        y = [y_height(s) for s in (first, start)]
+        print(f"{label}: y face height at steps 100 and 200 {y[0]:.4f}, {y[1]:.4f} nm")
         assert 3 * 0.735 < y[1] < 4 * 0.735, y
     compare(start, again, resumed, label)
 print("towers input geometry: ok")

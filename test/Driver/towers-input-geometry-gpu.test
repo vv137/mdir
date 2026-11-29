@@ -3,7 +3,8 @@
 # cell, a run continued from a checkpoint, which starts without a geometry,
 # matches the uninterrupted run, in a rectangular and a triclinic cell, with
 # LAUNCH and GRAPH, and across a change of the active bins of the
-# adaptive rectangular grid (D456).
+# adaptive rectangular (D456) and triclinic (D[towers-triclinic-npt-grid])
+# grids.
 # REQUIRES: cuda, towers-mma, hdf5, h5py
 # RUN: rm -rf %t && mkdir %t
 # RUN: %h5md_python %S/Inputs/check_towers_input_geometry.py %S/Inputs/dipeptide %t mdir | FileCheck %s
@@ -11,5 +12,7 @@
 # CHECK: triclinic: volume change
 # CHECK: triclinic graph: volume change
 # CHECK: contracting grid: volume change
-# CHECK: contracting grid: y edge
+# CHECK: contracting grid: y face height
+# CHECK: contracting triclinic: volume change
+# CHECK: contracting triclinic: y face height
 # CHECK: towers input geometry: ok

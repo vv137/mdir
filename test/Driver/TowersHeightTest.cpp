@@ -1,4 +1,5 @@
 // Perpendicular heights of rectangular and triclinic frames, in nm.
+#include "TowersCell.h"
 #include "TowersHeight.h"
 #include "TowersTrialRecord.h"
 #include "mdir/Conversion/TowersLaunch.h"
@@ -86,4 +87,30 @@ int main(int argc, char **argv) {
   for (auto [maximum, mean] : starts)
     std::printf("capacity %d %.2f %d\n", maximum, mean,
                 mdir::tool::towersCellCapacity(maximum, mean));
+
+  // Adaptive triclinic grid eligibility (D[towers-triclinic-npt-grid]).
+  mdir::driver::System hex;
+  hex.box[0] = 7.722;
+  hex.box[1] = 7.722 * std::sqrt(3.0) / 2.0;
+  hex.box[2] = 6.761;
+  hex.tilt[0] = 7.722 * 0.5;
+  TowersCell hexCell(hex);
+  if (!hexCell.triclinic || !hexCell.adaptiveGrid(2, 1.2, 34779) ||
+      hexCell.adaptiveGrid(2, 1.2, 100) ||
+      hexCell.bins(0, 2, 1.2, false) != 5 ||
+      hexCell.bins(1, 2, 1.2, false) != 5 ||
+      hexCell.bins(2, 2, 1.2, false) != 11)
+    return 1;
+  mdir::driver::System minTri;
+  minTri.box[0] = 4.0;
+  minTri.box[1] = 4.0 * std::sqrt(3.0) / 2.0;
+  minTri.box[2] = 2.6;
+  minTri.tilt[0] = 2.0;
+  TowersCell minTriCell(minTri);
+  if (!minTriCell.triclinic || minTriCell.adaptiveGrid(2, 0.9, 8602))
+    return 1;
+  std::printf("triclinic-adaptive %d %d %d\n",
+              int(hexCell.bins(0, 2, 1.2, false)),
+              int(hexCell.bins(1, 2, 1.2, false)),
+              int(hexCell.bins(2, 2, 1.2, false)));
 }

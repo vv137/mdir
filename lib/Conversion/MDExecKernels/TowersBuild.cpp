@@ -211,6 +211,8 @@ void TowersBuild::geometry(Value box, Value status, Value info,
                            ValueRange binsInfo) {
   store(ci(0), status, {cx(0)});
   for (auto [axis, bins] : llvm::enumerate(std::array{g.nx, g.ny, g.nz})) {
+    bool adaptive = g.adaptiveCutoff && !binsInfo.empty();
+    Value active = adaptive ? sitofp(f64, binsInfo[9 + axis]) : cd(bins);
     Value length = g.triclinic ? cd(1) : load(box, {cx(axis)});
     if (g.triclinic) {
       auto basis = [&](int row, int col) {
@@ -233,20 +235,18 @@ void TowersBuild::geometry(Value box, Value status, Value info,
         Value h = basis(axis, k), normal = divf(cross[k], norm);
         height = addf(height, mulf(h, normal));
         store(h, info, {cx(axis), cx(TowersLayout::lattice + k)});
-        store(divf(h, cd(bins)), info, {cx(axis), cx(TowersLayout::step + k)});
+        store(divf(h, active), info, {cx(axis), cx(TowersLayout::step + k)});
         store(normal, info, {cx(axis), cx(TowersLayout::normal + k)});
       }
-      store(divf(height, cd(bins)), info, {cx(axis), cx(TowersLayout::slab)});
+      store(divf(height, active), info, {cx(axis), cx(TowersLayout::slab)});
     }
-    bool adaptive = g.adaptiveCutoff && !binsInfo.empty();
     Value width = adaptive ? binsInfo[3 * axis + 1] : divf(length, cd(bins));
     store(length, info, {cx(axis), cx(0)});
     store(width, info, {cx(axis), cx(1)});
     store(adaptive ? binsInfo[3 * axis + 2] : divf(cd(4), width), info,
           {cx(axis), cx(2)});
     if (g.adaptiveCutoff)
-      store(adaptive ? sitofp(f64, binsInfo[9 + axis]) : cd(bins), info,
-            {cx(axis), cx(TowersLayout::activeBins)});
+      store(active, info, {cx(axis), cx(g.activeBinsColumn())});
   }
   if (!g.triclinic)
     return;
@@ -462,7 +462,7 @@ void TowersBuild::emit(bool audit) {
           if (g.adaptiveCutoff)
             for (int axis = 0; axis < 3; ++axis)
               binGeometry.push_back(fptosi(
-                  i32, load(a[2], {cx(axis), cx(TowersLayout::activeBins)})));
+                  i32, load(a[2], {cx(axis), cx(g.activeBinsColumn())})));
           xyzq.push_back(load(a[1], {atom}));
           insert(item, atom, xyzq, binGeometry, lattice, a[3], a[4], a[5]);
         });
@@ -653,6 +653,42 @@ SmallVector<Value> mdir::kernels::towersMovingBinGeometry(OpBuilder &b,
   SmallVector<Value> binsInfo;
   SmallVector<Value, 3> active;
   if (g.cells() <= g.atoms) {
+    SmallVector<Value, 9> lattice;
+    if (g.triclinic && g.adaptiveCutoff) {
+      auto edge = [&](int a) {
+        return vector::ExtractOp::create(b, loc, cell, a).getResult();
+      };
+      Value zero = createReal(b, loc, dbl, 0);
+      lattice = {edge(0), zero,    zero,    edge(3), edge(1),
+                 zero,    edge(4), edge(5), edge(2)};
+    }
+    // Use the same cross-product face height as TowersBuild::geometry so the
+    // active-count threshold agrees with the device slab width check.
+    auto faceHeight = [&](int axis) {
+      auto basis = [&](int row, int col) { return lattice[3 * row + col]; };
+      int next = (axis + 1) % 3, last = (axis + 2) % 3;
+      SmallVector<Value, 3> cross;
+      Value norm2 = createReal(b, loc, dbl, 0);
+      for (int k = 0; k < 3; ++k) {
+        int u = (k + 1) % 3, v = (k + 2) % 3;
+        Value c = arith::SubFOp::create(
+            b, loc,
+            arith::MulFOp::create(b, loc, basis(next, u), basis(last, v)),
+            arith::MulFOp::create(b, loc, basis(next, v), basis(last, u)));
+        cross.push_back(c);
+        norm2 = arith::AddFOp::create(b, loc, norm2,
+                                      arith::MulFOp::create(b, loc, c, c));
+      }
+      Value norm = math::SqrtOp::create(b, loc, norm2);
+      Value height = createReal(b, loc, dbl, 0);
+      for (int k = 0; k < 3; ++k) {
+        Value normal = arith::DivFOp::create(b, loc, cross[k], norm);
+        height = arith::AddFOp::create(
+            b, loc, height,
+            arith::MulFOp::create(b, loc, basis(axis, k), normal));
+      }
+      return height;
+    };
     for (auto [a, bins] : llvm::enumerate(std::array{g.nx, g.ny, g.nz})) {
       Value length =
           g.triclinic ? createReal(b, loc, dbl, 1)
@@ -663,9 +699,14 @@ SmallVector<Value> mdir::kernels::towersMovingBinGeometry(OpBuilder &b,
         int radius = a == 2 ? g.reach : 1;
         Value count = arith::ConstantIntOp::create(b, loc, bins, 32);
         if (bins > 2 * radius + 1) {
+          Value span = g.triclinic ? faceHeight(a) : length;
+          Value slab = g.triclinic
+                           ? arith::DivFOp::create(
+                                 b, loc, span, createReal(b, loc, dbl, bins))
+                           : width;
           Value minimum = createReal(b, loc, dbl, g.adaptiveCutoff / radius);
-          Value fits = arith::CmpFOp::create(
-              b, loc, CmpFPredicate::OGE, width, minimum);
+          Value fits =
+              arith::CmpFOp::create(b, loc, CmpFPredicate::OGE, slab, minimum);
           Value fallbackCount =
               arith::ConstantIntOp::create(b, loc, bins - 1, 32);
           Value fallbackWidth = arith::DivFOp::create(
@@ -882,7 +923,7 @@ LogicalResult mdir::kernels::emitTowersBuild(ModuleOp module, TowersLayout g,
       ny < 3 || nz < 2 * reach + 1 || capacity < 1 || nx > INT_MAX / 4 ||
       ny > INT_MAX / 4 || nz > INT_MAX / 4 ||
       INT_MAX / capacity / nx / ny < nz || g.slots() > INT_MAX ||
-      (adaptiveCutoff && (host || triclinic || !compact || g.cells() > atoms))) {
+      (adaptiveCutoff && (host || !compact || g.cells() > atoms))) {
     return module.emitError("infeasible rectangular TOWERS layout");
   }
   OpBuilder builder = OpBuilder::atBlockEnd(module.getBody());

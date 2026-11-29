@@ -548,14 +548,16 @@ which wide force and energy replay read, as does a virial observer that
 the force traversal does not fuse.
 
 The setup report gives `grid_bins` and `adaptive_grid`. The grid adapts
-under a barostat if the cell is rectangular, the fine grid has at most
-one bin per particle, and at least one axis can lose a bin while the
-stencil still fits. The moving build uses the fine counts where the current
+under a barostat if the fine grid has at most one bin per particle and
+at least one axis can lose a bin while the stencil still fits, on both
+rectangular (D456) and triclinic (D[towers-triclinic-npt-grid]) cells.
+The moving build uses the fine counts where the current perpendicular
 bin widths cover the ownership stencil. When an axis crosses its lower
 width boundary, the build uses the reserved count on that axis and
-rebuilds membership and the periodic stencil before evaluating the force.
-The device checks the resulting widths. Other pressure-coupled grids
-reserve one bin at setup on each axis where the stencil permits it (D456).
+rebuilds membership, bin geometry and the periodic stencil before
+evaluating the force. The device checks the resulting widths. Other
+pressure-coupled grids reserve one bin at setup on each axis where the
+stencil permits it (D456).
 
 An explicit TOWERS run records the resolved `"FULL"` or `"HALF"` in
 `effective.towers_cell_height` in the manifest and the `towers_cell_height`
