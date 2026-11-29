@@ -84,8 +84,12 @@ without release-tests: Driver/leapfrog-energy-step-release-gpu.test
 without release-tests: Driver/leapfrog-energy-step-release.test
 without release-tests: Driver/python-observe-release-gpu.test
 without release-tests: Driver/python-observe-release.test
+without release-tests: Scale/amber-suite-release-gpu.test
+without release-tests: Scale/step-graph-size-release-gpu.test
 
 # The Amber benchmark suite, prepared in MDIR_BENCH_DIR.
-without amber-suite: Scale/amber-suite.test
+without amber-suite: Scale/amber-suite-gpu.test
+without amber-suite: Scale/amber-suite-release-gpu.test
 without amber-suite: Integration/md-alg-traverse-contract-jac-gpu.test
-without amber-suite: Scale/step-graph-size-gpu.test
+without amber-suite: Scale/step-graph-size.test
+without amber-suite: Scale/step-graph-size-release-gpu.test

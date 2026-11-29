@@ -1,0 +1,8 @@
+# step_graph = "AUTO" takes LAUNCH by rule from 408,609 particles on, the
+# smallest system that took LAUNCH in the measured comparison, inclusive:
+# `mdir check` resolves it on Cellulose, which has exactly that many, with
+# no device and no run. step-graph-size-release-gpu.test runs it.
+# REQUIRES: amber-suite
+# RUN: rm -rf %t && mkdir -p %t
+# RUN: %python %S/../Driver/Inputs/check_step_graph_size.py %amber_suite %t mdir | FileCheck %s
+# CHECK: check: LAUNCH by rule at 408609

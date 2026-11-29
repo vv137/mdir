@@ -1,0 +1,15 @@
+# Short runs of a part of the Amber benchmark suite on a GPU in mixed
+# precision: JAC in NPT (23,558 atoms) and Cellulose (408,609 atoms), and
+# JAC with the one-bond projection; each ends, and every number of its log
+# is finite. amber-suite-release-gpu.test runs every system, STMV's
+# 1,067,095 atoms included, in both variants (-Drelease=1). Nothing here
+# is timed: the suite shares its device among many tests at once.
+#
+# REQUIRES: cuda, amber-suite
+#
+# RUN: %bench --work %amber_suite smoke jac_npt cellulose_nve --mdir mdir | FileCheck %s
+# RUN: %bench --work %amber_suite smoke jac_nve --mdir mdir --analytic-bonds | FileCheck %s --check-prefix=BONDS
+
+# CHECK: jac_npt: ok, 2 rows
+# CHECK: cellulose_nve: ok, 2 rows
+# BONDS: jac_nve: ok, 2 rows
