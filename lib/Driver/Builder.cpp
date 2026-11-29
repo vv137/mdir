@@ -25,6 +25,9 @@ std::vector<const Program::TupleSet *> Builder::getRigidGroups() const {
 llvm::Error Builder::build() {
   if (control.stepGraph == "AUTO")
     return makeError("step_graph AUTO must be resolved before building the run");
+  if (control.barostat && control.barostatWork == BarostatWork::Auto)
+    return makeError("the barostat's work AUTO must be resolved before "
+                     "building the run (resolveBarostatWork)");
   if (control.stepGraph == "GRAPH")
     if (auto why = control.stepGraphRefusal(system.numConstraints); !why.empty())
       return makeError("step_graph: " + why);

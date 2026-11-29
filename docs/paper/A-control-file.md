@@ -389,7 +389,11 @@ time_constant = 2.0             # ps
 #                               # the height); compressibility by default
 # surface_tension = 0.0         # dyn/cm, of each surface normal to z,
 # surfaces        = 2           # with SEMI_ISOTROPIC
-# work     = "TROTTER"          # TROTTER: the scaling within the drift of
+# work     = "AUTO"             # the closing steps and the count of the
+#                               # work: AUTO: TROTTER below the limit of
+#                               # the gain G of the bonds that are not
+#                               # constrained, EXACT above it;
+#                               # TROTTER: the scaling within the drift of
 #                               # a step, its energy from the virials before
 #                               # and after; TROTTER_FIRST_ORDER: from the
 #                               # one before, a virial less; EXACT: the energy of each

@@ -396,16 +396,10 @@ Fingerprint mdir::model::getFingerprint(const System &s,
                         ? "ANISOTROPIC"
                         : "ISOTROPIC"));
     if (has(given.ensemble, "barostat_work") ||
-        ensemble.barostatWork != driver::BarostatWork::Trotter)
+        ensemble.barostatWork != driver::BarostatWork::Auto)
       add("coupling", "[barostat] work",
           getFingerprintString(
-              ensemble.barostatWork == driver::BarostatWork::TrotterFirstOrder
-                  ? "TROTTER_FIRST_ORDER"
-                  : ensemble.barostatWork == driver::BarostatWork::Exact
-                        ? "EXACT"
-                        : ensemble.barostatWork == driver::BarostatWork::FirstOrder
-                              ? "FIRST_ORDER"
-                              : "TROTTER"));
+              driver::getBarostatWorkName(ensemble.barostatWork)));
   }
 
   // Execution: [execution], and the reach of the neighbor structures.

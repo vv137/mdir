@@ -112,6 +112,7 @@ add_mlir_library(MDIRDriver
   H5MD.cpp
   Influence.cpp
   HDF5.cpp
+  BarostatGain.cpp
   Model.cpp
   ModelTerm.cpp
   ModelFingerprint.cpp

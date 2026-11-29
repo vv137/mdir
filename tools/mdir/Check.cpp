@@ -886,6 +886,8 @@ int mdir::tool::checkControl(llvm::StringRef controlFile, bool json) {
     return fail(system.takeError(), json);
   // As `mdir run` resolves it (D261).
   resolveNeighborStructure(*control, *system);
+  // As `mdir run` resolves it (D[barostat-work-auto]).
+  resolveBarostatWork(*control, *system);
   auto refusal = control->stepGraphRefusal(system->numConstraints);
   if (control->stepGraph == "GRAPH" && !refusal.empty())
     return fail(llvm::createStringError("step_graph: %s", refusal.str().c_str()), json);
@@ -935,11 +937,16 @@ int mdir::tool::checkControl(llvm::StringRef controlFile, bool json) {
   checkCutoffJump(*control, *system, report.warnings);
   for (const auto &[code, message] : control->rigidUnitsRoute.warnings)
     report.warnings.push_back({code, message});
+  for (const auto &[code, message] : control->barostatWorkChoice.warnings)
+    report.warnings.push_back({code, message});
   if (json) {
     auto object = makeJSON(*control, *system, report);
     (*object.getObject("run"))["step_graph"] = std::move(graphChoice);
     (*object.getObject("run"))["term_streams"] = control->termStreamsRecord();
     (*object.getObject("run"))["coupling_step"] = control->couplingStepRecord();
+    if (control->barostat)
+      (*object.getObject("run"))["barostat_work"] =
+          control->barostatWorkRecord();
     if (towers)
       (*object.getObject("run")->getObject("neighbors"))["towers_shape"] =
           std::move(*towers);
@@ -958,6 +965,10 @@ int mdir::tool::checkControl(llvm::StringRef controlFile, bool json) {
       llvm::outs() << "coupling_step " << *coupling.getString("value") << " ("
                    << *coupling.getString("reason") << ")\n";
     }
+    if (control->barostat)
+      llvm::outs() << "barostat_work "
+                   << getBarostatWorkName(control->barostatWork) << " ("
+                   << control->barostatWorkChoice.reason << ")\n";
     if (towers)
       llvm::outs() << "TOWERS launch shape "
                    << llvm::formatv("{0}", llvm::json::Value(std::move(*towers))) << "\n";

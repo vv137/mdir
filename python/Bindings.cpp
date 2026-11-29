@@ -289,7 +289,8 @@ PYBIND11_MODULE(_core, m) {
     .value("Trotter", driver::BarostatWork::Trotter)
     .value("TrotterFirstOrder", driver::BarostatWork::TrotterFirstOrder)
     .value("Exact", driver::BarostatWork::Exact)
-    .value("FirstOrder", driver::BarostatWork::FirstOrder);
+    .value("FirstOrder", driver::BarostatWork::FirstOrder)
+    .value("Auto", driver::BarostatWork::Auto);
   py::enum_<model::Electrostatics>(m, "Electrostatics")
     .value("Cutoff", model::Electrostatics::Cutoff)
     .value("PME", model::Electrostatics::PME)
@@ -898,6 +899,11 @@ PYBIND11_MODULE(_core, m) {
                                  : control.anisotropic ? model::BarostatCoupling::Anisotropic
                                                        : model::BarostatCoupling::Isotropic;
           barostat["work"] = control.barostatWork;
+          // The request and the gain that resolved `Auto`
+          // (D[barostat-work-auto]).
+          barostat["work_requested"] = control.barostatWorkRequested;
+          barostat["work_reason"] = control.barostatWorkChoice.reason;
+          barostat["gain"] = control.barostatWorkChoice.gain;
           d["barostat"] = barostat;
         } else {
           d["barostat"] = py::none();
