@@ -120,11 +120,16 @@ public:
   /// With `frameProduct` as well, the program is the product program of a
   /// frame evaluator (D381, #726): its loop over frames
   /// evaluates no energy, and takes `evaluateFrameProduct` alone.
+  /// A checkpoint can pin the TOWERS height before compilation. The
+  /// simulation takes the rest of its state in continueFrom.
+  /// `retuneTowers` repeats setup with the requested cache policy.
   static llvm::Expected<std::unique_ptr<Simulation>>
   create(const model::PreparedModel &prepared, bool cache = true,
          CodeStore *store = nullptr, bool frames = false,
          bool frameProduct = false, bool frameProductPositions = false,
-         bool deviceBatch = false, bool frameProductDirection = false);
+         bool deviceBatch = false, bool frameProductDirection = false,
+         const driver::Checkpoint *checkpoint = nullptr,
+         bool retuneTowers = false);
   ~Simulation();
   Simulation(const Simulation &) = delete;
   Simulation &operator=(const Simulation &) = delete;

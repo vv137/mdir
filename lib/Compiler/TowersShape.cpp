@@ -39,13 +39,16 @@ struct Limits {
   int driver;
   int device, blockBytes, smBytes, reserved, threads, smThreads, blocks;
 };
-llvm::Expected<std::optional<Limits>> deviceLimits(bool requireMma) {
+llvm::Expected<std::optional<Limits>>
+deviceLimits(bool requireMma, std::optional<int64_t> ordinal) {
 #if MDIR_HAS_CUDA
   const auto *api = mdir::compiler::towersRuntime();
   if (api) {
     int32_t device;
-    const char *ordinal = std::getenv("MDRT_DEVICE");
-    if (api->Device(ordinal ? std::atoi(ordinal) : 0, &device) == 0) {
+    const char *environment = std::getenv("MDRT_DEVICE");
+    int64_t selected = ordinal.value_or(environment ? std::atoi(environment) : 0);
+    if (selected >= 0 && selected <= INT32_MAX &&
+        api->Device(static_cast<int32_t>(selected), &device) == 0) {
       int major, minor;
       if (api->Attribute(device, MDRT_TRIAL_COMPUTE_CAPABILITY_MAJOR, &major) ||
           api->Attribute(device, MDRT_TRIAL_COMPUTE_CAPABILITY_MINOR, &minor))
@@ -337,7 +340,8 @@ llvm::Expected<TowersShape>
 timeCandidates(const Control &control, const System &system,
                const Limits &limits, const mdir::kernels::TowersLayout &layout,
                const mdir::compiler::TowersEmitter &emit,
-               std::vector<TowersShape> &candidates, Object &report) {
+               std::vector<TowersShape> &candidates, Object &report,
+               bool useCache) {
   using namespace mdir;
   using namespace mdir::compiler;
   auto start = std::chrono::steady_clock::now();
@@ -388,7 +392,9 @@ timeCandidates(const Control &control, const System &system,
     os << " " << llvm::format_hex(llvm::bit_cast<uint64_t>(tilt), 18);
   for (const auto &s : candidates)
     os << "\n" << Value(fields(s, false));
-  auto cache = compiler::CompileCacheConfig::fromEnvironment();
+  std::optional<compiler::CompileCacheConfig> cache;
+  if (useCache)
+    cache = compiler::CompileCacheConfig::fromEnvironment();
   auto name = compiler::getCacheEntryName(key, ".shape");
   if (cache && cache->opened) {
     double seconds = 0;
@@ -556,11 +562,12 @@ timeCandidates(const Control &control, const System &system,
 llvm::Expected<Object>
 mdir::compiler::checkTowersShape(const Control &control, const System &system,
                              bool setup, llvm::StringRef checkpointHeight,
-                             TowersSetup *resolved) {
+                             TowersSetup *resolved, bool cache,
+                             std::optional<int64_t> device) {
   if (!control.periodic)
     return refusal("cell height requires a periodic box");
   TowersCell geometry(system);
-  auto limits = deviceLimits(control.towersShape.screen == "MMA");
+  auto limits = deviceLimits(control.towersShape.screen == "MMA", device);
   if (!limits)
     return limits.takeError();
   auto given = control.towersShape;
@@ -659,7 +666,8 @@ mdir::compiler::checkTowersShape(const Control &control, const System &system,
   std::string rebuildOnly;
   auto emit = prepareTowersSpecialization(control, system, layout,
                                           (*limits)->device,
-                                          setup ? &rebuildOnly : nullptr);
+                                          setup ? &rebuildOnly : nullptr,
+                                          cache);
   if (!emit)
     return emit.takeError();
   if (!*emit) {
@@ -679,7 +687,7 @@ mdir::compiler::checkTowersShape(const Control &control, const System &system,
         control.barostat ? "towers_force_virial" : "towers_force";
     if (setup) {
       shape = timeCandidates(control, system, **limits, layout, *emit,
-                             candidates, result);
+                             candidates, result, cache);
       if (!shape)
         return shape.takeError();
     } else {

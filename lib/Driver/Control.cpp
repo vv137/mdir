@@ -34,6 +34,7 @@ public:
   Reader(StringRef path, Control &control) : path(path), control(control) {}
 
   Error read(const toml::table &root);
+  Error readTowersShapeTable(const toml::table &table);
 
   /// Whether [distribute] itself refused the run, which the run then records
   /// as the refusal of its distributed setup.
@@ -41,6 +42,9 @@ public:
 
 private:
   Error fail(const toml::node &node, const llvm::Twine &message) {
+    if (path.empty() && node.source().begin.line == 0)
+      return llvm::createStringError(llvm::inconvertibleErrorCode(),
+                                     "%s", message.str().c_str());
     return llvm::createStringError(
         llvm::inconvertibleErrorCode(), "%s:%u: %s", path.str().c_str(),
         static_cast<unsigned>(node.source().begin.line),
@@ -3004,8 +3008,12 @@ Error Reader::readTowersShape(const toml::table &execution) {
     return readChoice<StringRef>(execution, "towers_shape", choice,
                                  {{"AUTO", "AUTO"}});
   }
+  return readTowersShapeTable(*table);
+}
+
+Error Reader::readTowersShapeTable(const toml::table &table) {
   control.towersShapeTable = true;
-  if (Error error = checkKeywords(*table, "towers_shape",
+  if (Error error = checkKeywords(table, "towers_shape",
                                   {"threads", "blocks_per_sm", "stripe",
                                    "panel", "records", "split", "cell_height", "pack",
                                    "screen"}))
@@ -3017,30 +3025,57 @@ Error Reader::readTowersShape(const toml::table &execution) {
                             {"panel", &shape.panel},
                             {"records", &shape.records},
                             {"split", &shape.split}}) {
-    if (Error error = readCount(*table, key, *field, 1))
+    if (Error error = readCount(table, key, *field, 1))
       return error;
     if (*field > INT32_MAX)
-      return fail(*table->get(key),
+      return fail(*table.get(key),
                   "towers_shape field exceeds the signed 32-bit index range");
   }
   if (shape.stripe % 32 || shape.panel % 32 || shape.threads % 32)
-    return fail(*table, "towers_shape stripe, panel and threads must be "
+    return fail(table, "towers_shape stripe, panel and threads must be "
                         "multiples of a warp (32)");
   if (shape.split > 2)
-    return fail(*table, "towers_shape split must be 1 or 2");
+    return fail(table, "towers_shape split must be 1 or 2");
   if (shape.panel > 512)
-    return fail(*table,
+    return fail(table,
                 "towers_shape panel exceeds the 16 warp groups of a record");
-  if (Error error = readChoice<std::string>(*table, "pack", shape.pack,
+  if (Error error = readChoice<std::string>(table, "pack", shape.pack,
           {{"COMPACT", "COMPACT"}, {"WIDE", "WIDE"}, {"AUTO", ""}}))
     return error;
   if (Error error = readChoice<std::string>(
-          *table, "screen", shape.screen,
+          table, "screen", shape.screen,
           {{"AUTO", "AUTO"}, {"MMA", "MMA"}, {"SCALAR", "SCALAR"}}))
     return error;
   return readChoice<std::string>(
-      *table, "cell_height", shape.cellHeight,
+      table, "cell_height", shape.cellHeight,
       {{"FULL", "FULL"}, {"HALF", "HALF"}, {"AUTO", ""}});
+}
+
+llvm::Expected<TowersShape>
+mdir::driver::parseTowersShape(const TowersShapeTable &pins) {
+  toml::table table;
+  for (const auto &[key, value] : pins) {
+    if (const auto *count = std::get_if<int64_t>(&value))
+      table.insert(key, *count);
+    else if (const auto *text = std::get_if<std::string>(&value))
+      table.insert(key, *text);
+    else
+      table.insert(key, false);
+  }
+  Control control;
+  if (Error error = Reader({}, control).readTowersShapeTable(table))
+    return error;
+  return std::move(control.towersShape);
+}
+
+StringRef mdir::driver::towersExecutionRefusal(Target target,
+                                               Precision precision,
+                                               bool deterministic) {
+  if (target != Target::GPU || precision != Precision::Mixed)
+    return "TOWERS requires the GPU target and mixed precision";
+  if (deterministic)
+    return "TOWERS deterministic force, energy and virial qualification is pending";
+  return {};
 }
 
 Error Reader::readExecution(const toml::table &table) {
@@ -3103,10 +3138,10 @@ Error Reader::readExecution(const toml::table &table) {
            {"TOWERS", NeighborStructure::Towers}}))
     return error;
   if (control.neighborStructure == NeighborStructure::Towers) {
-    if (control.target != Target::GPU || control.precision != Precision::Mixed)
-      return fail(table, "TOWERS requires the GPU target and mixed precision");
-    if (control.deterministic)
-      return fail(table, "TOWERS deterministic force, energy and virial qualification is pending");
+    StringRef refusal = towersExecutionRefusal(
+        control.target, control.precision, control.deterministic);
+    if (!refusal.empty())
+      return fail(table, refusal);
   }
   if (control.neighborStructure == NeighborStructure::Groups &&
       (control.target != Target::GPU || control.deterministic))
@@ -3499,6 +3534,7 @@ StringRef mdir::driver::Control::stepGraphRefusal(size_t constraints) const {
   if (segments || !externalTerms.empty() || !models.empty() || !stagedModels.empty() ||
       tunables || usesTime || hasFreeEnergy)
     return "GRAPH does not support this step program";
+  if (pythonSimulation) return "GRAPH does not support segmented simulations";
   return {};
 }
 

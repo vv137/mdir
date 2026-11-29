@@ -7,6 +7,7 @@
 // step of the period of coupling.
 #include "mdir/Compiler/Simulation.h"
 #include "mdir/Compiler/Compile.h"
+#include "mdir/Compiler/TowersShape.h"
 #include "mdir/Driver/Builder.h"
 #include "mdir/Driver/Checkpoint.h"
 #include "mdir/Driver/Fingerprint.h"
@@ -833,7 +834,8 @@ llvm::Expected<std::unique_ptr<Simulation>>
 Simulation::create(const model::PreparedModel &prepared, bool cache,
                    compiler::CodeStore *store, bool frames,
                    bool frameProduct, bool frameProductPositions, bool deviceBatch,
-                   bool frameProductDirection) {
+                   bool frameProductDirection, const Checkpoint *checkpoint,
+                   bool retuneTowers) {
   if (deviceBatch && (!frames || frameProduct))
     return inputError("the device batch entry requires frames without the separate force product");
   std::unique_lock<std::mutex> lock(getRunMutex());
@@ -881,6 +883,27 @@ Simulation::create(const model::PreparedModel &prepared, bool cache,
     system.referencePositions = system.positions;
   for (int k = 0; k != 3; ++k)
     system.inputBox[k] = system.box[k];
+
+  if (control.neighborStructure == NeighborStructure::Towers) {
+    StringRef height;
+    if (checkpoint && checkpoint->getNumParticles() == count)
+      height = checkpoint->towersCellHeight;
+    bool changedHeight =
+        !height.empty() && height != control.towersSetup.launch.cellHeight;
+    if (retuneTowers || changedHeight) {
+      std::optional<System> trial;
+      if (!height.empty()) {
+        trial = system;
+        trial->positions = checkpoint->positions;
+        trial->setInitialCell(control, checkpoint->box, checkpoint->tilt);
+      }
+      auto report = compiler::checkTowersShape(
+          control, trial ? *trial : system, /*setup=*/true, height,
+          &control.towersSetup, cache, prepared.execution.device);
+      if (!report)
+        return report.takeError();
+    }
+  }
 
   // The values of the tunables are put into the system that the program is
   // built from to build them anew (D213).
@@ -4058,6 +4081,8 @@ llvm::Error Simulation::saveCheckpoint(const std::string &path,
     checkpoint.tilt[k] = system.tilt[k];
   }
   checkpoint.periodic = control.periodic;
+  if (control.neighborStructure == NeighborStructure::Towers)
+    checkpoint.towersCellHeight = control.towersSetup.launch.cellHeight;
   checkpoint.integrator = getIntegratorName(control);
   checkpoint.velocityOffset =
       hasRun && control.integrator == Integrator::Leapfrog && !control.minimize
@@ -4245,6 +4270,14 @@ Simulation::continueFrom(const Checkpoint &checkpoint, bool stage,
   system.positions = checkpoint.positions;
   system.velocities = checkpoint.velocities;
   takeCell();
+  StringRef height = control.neighborStructure == NeighborStructure::Towers
+                         ? StringRef(control.towersSetup.launch.cellHeight)
+                         : StringRef();
+  if (height != checkpoint.towersCellHeight) {
+    takesForces = false;
+    notes.push_back("the tower geometry differs from the checkpoint; "
+                    "the simulation evaluates the forces again at its first step");
+  }
   if (llvm::any_of(system.boxRounding, [](double d) { return d != 0; })) {
     takesForces = false;
     notes.push_back("the checkpoint cell was rounded to binary32; "

@@ -428,17 +428,31 @@ Fingerprint mdir::model::getFingerprint(const System &s,
         number(s.prunedDistance / length));
   if (has(given.execution, "step_graph"))
     add("execution", "[execution] step_graph", getFingerprintString(execution.stepGraph));
+  if (execution.towersShape) {
+    auto pins = *execution.towersShape;
+    std::sort(pins.begin(), pins.end(),
+              [](const auto &a, const auto &b) { return a.first < b.first; });
+    std::string text = "{";
+    for (const auto &[key, value] : pins) {
+      if (text.size() > 1)
+        text += ",";
+      text += key + "=";
+      if (const auto *count = std::get_if<int64_t>(&value))
+        text += getFingerprintInteger(*count);
+      else
+        text += getFingerprintString(llvm::StringRef(std::get<std::string>(value)).upper());
+    }
+    add("execution", "[execution] towers_shape", text + "}");
+  } else if (has(given.execution, "towers_shape")) {
+    add("execution", "[execution] towers_shape", getFingerprintString("AUTO"));
+  }
   if (has(given.execution, "term_streams"))
     add("execution", "[execution] term_streams",
         getFingerprintString(execution.termStreams));
   if (has(given.execution, "neighbor_structure"))
     add("execution", "[execution] neighbor_structure",
-        getFingerprintString(
-            execution.neighborStructure == driver::NeighborStructure::Groups
-                ? "GROUPS"
-            : execution.neighborStructure == driver::NeighborStructure::Auto
-                ? "AUTO"
-                : "MATRIX"));
+        getFingerprintString(llvm::StringRef(
+            driver::getNeighborStructureName(execution.neighborStructure)).upper()));
   if (has(given.execution, "rigid_units"))
     add("execution", "[performance] rigid_units",
         getFingerprintString(driver::getRigidUnitsName(execution.rigidUnits)));

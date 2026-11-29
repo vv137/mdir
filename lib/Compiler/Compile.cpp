@@ -1,4 +1,5 @@
 #include "mdir/Compiler/Compile.h"
+#include "mdir/Compiler/TowersShape.h"
 #include "mdir/Conversion/GPUToBinary.h"
 #include "mdir/Conversion/Passes.h"
 #include "mdir/Dialect/Dyn/DynDialect.h"
@@ -660,6 +661,17 @@ std::string mdir::compiler::getPipeline(const Control &control,
 
 llvm::Expected<compiler::CompiledProgram>
 compiler::compile(const model::PreparedModel &prepared, bool cache) {
+  if (prepared.control.neighborStructure == NeighborStructure::Towers) {
+    auto resolved = prepared;
+    auto compiled = plan(resolved, cache);
+    if (!compiled)
+      return compiled.takeError();
+    auto lowered = lowerToText(resolved.control, *compiled);
+    if (!lowered)
+      return lowered.takeError();
+    compiled->loweredIR = std::move(*lowered);
+    return compiled;
+  }
   auto program = prepared.build();
   if (!program)
     return program.takeError();
@@ -798,7 +810,17 @@ llvm::Error compiler::checkDerivatives(const driver::Control &control,
           ": " + diagnostics + (named.empty() ? "" : "; " + named));
 }
 llvm::Expected<compiler::CompiledProgram>
-compiler::plan(const model::PreparedModel &prepared, bool cache) {
+compiler::plan(model::PreparedModel &prepared, bool cache) {
+  std::optional<llvm::json::Value> towersShapeReport;
+  if (prepared.control.neighborStructure == NeighborStructure::Towers) {
+    auto report = checkTowersShape(prepared.control, prepared.system,
+                                  /*setup=*/true, {},
+                                  &prepared.control.towersSetup, cache,
+                                  prepared.execution.device);
+    if (!report)
+      return report.takeError();
+    towersShapeReport.emplace(std::move(*report));
+  }
   auto program = prepared.build();
   if (!program)
     return program.takeError();
@@ -816,8 +838,12 @@ compiler::plan(const model::PreparedModel &prepared, bool cache) {
   } else {
     llvm::consumeError(second.takeError());
   }
-  return planProgram(prepared.control, std::move(*program),
-                     prepared.execution, cache);
+  auto planned = planProgram(prepared.control, std::move(*program),
+                             prepared.execution, cache);
+  if (!planned)
+    return planned.takeError();
+  planned->towersShapeReport = std::move(towersShapeReport);
+  return planned;
 }
 llvm::Expected<std::string>
 compiler::lowerToText(const driver::Control &control,

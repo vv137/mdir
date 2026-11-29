@@ -62,6 +62,8 @@ struct CompiledProgram {
   std::string pipeline, loweredIR;
   /// The options of the serialization of the GPU modules (getGpuOptions).
   std::string gpuOptions;
+  /// The TOWERS setup report, as in the run manifest.
+  std::optional<llvm::json::Value> towersShapeReport;
 };
 /// Owns all returned data; initializes no runtime and creates no files.
 /// Lower already-built IR; used by compiler integration and diagnostic tests.
@@ -77,9 +79,9 @@ llvm::Expected<CompiledProgram> compile(const model::PreparedModel &,
 /// a simulation lowers programs of its own. The errors of the build, of a
 /// GPU program in a build without CUDA, and of the GPU options are those of
 /// compile, and so is a derivative without a rule (checkDerivatives).
-/// Without `cache`, the lowering of the result reads and writes no entry of
-/// the compile cache (D217).
-llvm::Expected<CompiledProgram> plan(const model::PreparedModel &,
+/// Resolves the TOWERS shape in `prepared.control` before either build.
+/// Without `cache`, setup and lowering bypass the compile cache (D217).
+llvm::Expected<CompiledProgram> plan(model::PreparedModel &,
                                      bool cache = true);
 /// The control of the program that a simulation of a model with the control
 /// `control` builds and lowers: the program of its segments (D196), which

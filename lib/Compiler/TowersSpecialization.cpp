@@ -104,7 +104,8 @@ llvm::Expected<mdir::compiler::TowersEmitter>
 mdir::compiler::prepareTowersSpecialization(const Control &control,
                                        const System &system,
                                        kernels::TowersLayout layout,
-                                       int device, std::string *rebuildOnly) {
+                                       int device, std::string *rebuildOnly,
+                                       bool cache) {
   // Construct the direct term through the normal force-field front end.
   // Its traversal is replaced after precision specialization.
   Control source = control;
@@ -160,7 +161,7 @@ mdir::compiler::prepareTowersSpecialization(const Control &control,
   if (!term && !rebuildOnly)
     return TowersEmitter{};
   compiler::useCudaToolkit();
-  auto options = compiler::getGpuOptions(source, device);
+  auto options = compiler::getGpuOptions(source, device, cache);
   if (!options)
     return options.takeError();
   if (!term) {

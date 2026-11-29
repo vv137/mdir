@@ -20,6 +20,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace mdir {
@@ -142,7 +143,7 @@ enum class Precision { Single, Mixed, Double };
 /// `AUTO` is resolved to one of the other two before a program is built
 /// (`resolveNeighborStructure`, D261).
 enum class NeighborStructure { Matrix, Groups, Auto, Towers };
-/// "matrix", "groups", or "auto", as a manifest names them.
+/// "matrix", "groups", "towers", or "auto", as a manifest names them.
 inline const char *getNeighborStructureName(NeighborStructure structure) {
   return structure == NeighborStructure::Towers ? "towers"
          : structure == NeighborStructure::Groups ? "groups"
@@ -230,6 +231,15 @@ struct TowersShape {
   std::string pack;
   std::string screen = "AUTO";
 };
+
+/// The pins of an inline table, with strings in their original spelling.
+/// A monostate represents an input of the wrong type for a pin.
+using TowersShapeTable =
+    std::vector<std::pair<std::string,
+                          std::variant<std::monostate, int64_t, std::string>>>;
+llvm::Expected<TowersShape> parseTowersShape(const TowersShapeTable &table);
+/// The control-file diagnostic for an incompatible execution, or empty.
+llvm::StringRef towersExecutionRefusal(Target, Precision, bool deterministic);
 
 /// Resolved once on the device, before compiling the simulation.
 struct TowersSetup {
