@@ -76,7 +76,8 @@ bool canSearchSkins(const driver::Control &control, std::string &why);
 /// canSearchSkins holds, from the cache of earlier choices; then, where
 /// `search` is true and the run is long enough (or MDIR_SKIN_SEARCH says
 /// so), by measuring candidates on `system`, whose positions and velocities
-/// are those the run begins with. Sets `pairlistDistance`,
+/// are those the run begins with; a run too short to search takes the rule
+/// of short runs for the outer reach (D[short-run-skins]). Sets `pairlistDistance`,
 /// `prunedDistance`, `skinSource`, and `skinReason` of `control`. A
 /// candidate that fails is dropped; a failure of the search as a whole
 /// leaves the defaults, with the reason. `log`, if given, receives a line

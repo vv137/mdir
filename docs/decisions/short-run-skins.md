@@ -29,7 +29,7 @@ Recorded at its merge.
 ## 3. What it changes
 
 - [derived] The pairs within the cutoff are the same at every step (D281, neighbors.md Section 6.1); the order of the sums follows the reach. A short run on the AUTO groups therefore gives results that differ from before by rounding. In mixed precision the order already depended on the reach.
-- The documented default of D261 changes for these runs. The maintainer decides (`needs-decision` on the pull request).
+- The documented default of D261 changes for these runs. *Ruled* (the maintainer on PR #1083, 2026-11-29): option (a), the outer reach at the cutoff + 4 Å under the conditions above, the inner reach as D261 sets it; a number for `pairlist_distance`, or `MDIR_SKIN_SEARCH=never`, keeps the old default.
 
 ## 4. Measurements against main
 

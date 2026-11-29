@@ -25,6 +25,9 @@
 # RUN: cd %t && mdir run matrix.toml > matrix.out
 # RUN: FileCheck %s --check-prefix=BIG < %t/big.out
 # RUN: FileCheck %s --check-prefix=SMALL < %t/small.out
+# RUN: FileCheck %s --check-prefix=RULE < %t/big.out
+# RUN: %python %S/Inputs/manifest_schema.py %S/../../docs/run-manifest.schema.json %t/big.jsonl
+# RUN: %python -c "import json, sys; s = json.loads(open(sys.argv[1]).readline())['effective']['skin_search']; print(s['source'], s['searched'])" %t/big.jsonl | FileCheck %s --check-prefix=RULEJSON
 # RUN: FileCheck %s --check-prefix=GIVEN --implicit-check-not='neighbor structure:' < %t/groups.out
 # RUN: grep 'INFO: ' %t/big.out > %t/big.log
 # RUN: grep 'INFO: ' %t/groups.out > %t/groups.log
@@ -37,6 +40,8 @@
 
 # BIG: MDIR: neighbor structure: groups of 16 with the reach 13 Ang, pruned to 9.6 Ang (AUTO: 64000 particles, at least {{[0-9]+}}, on a GPU)
 # BIG: MDIR: the inner lists were pruned {{[0-9]+}} times
+# RULE: MDIR: skins: the reach 13 Ang, pruned to 9.6 Ang (rule: a short run: 64000 particles times {{[0-9]+}} steps, below 5e+12; the rule of short runs: the cutoff + 4 Ang)
+# RULEJSON: rule False
 # SMALL: MDIR: neighbor structure: the matrix with the reach 10.5 Ang (AUTO: 8000 particles, fewer than {{[0-9]+}})
 # GIVEN: MDIR: the inner lists were pruned {{[0-9]+}} times
 # BIGJSON: {"neighbor_structure": "groups", "neighbor_structure_reason": "64000 particles, at least {{[0-9]+}}, on a GPU", "neighbor_structure_requested": "auto", "neighbor_structures": ["groups"], "pairlist_distance_angstrom": 13, "pairlist_distance_source": "rule", "pruned_distance_angstrom": 9.6, "pruned_distance_source": "default"}
