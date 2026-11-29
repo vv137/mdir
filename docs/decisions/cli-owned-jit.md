@@ -35,6 +35,23 @@ manifest's `compile_cache` adds `host_compiled`, `host_read`,
 well. The regression tests exercise cache off, cold, warm, and a changed
 LLVM option on both targets in both precisions.
 
+*Measured.* Two jobs interleaved `main` and the branch on an RTX 4090
+in mixed precision. Compile times come from `MDIR: compiled in`, with
+warm times averaged over the warm runs. Step times come from the log's
+rate past the middle of the run. Each pair gives `main` and the branch.
+
+| System | Particles | Cold compile (s) | Warm compile (s) | Step time (ms) |
+|---|---:|---:|---:|---:|
+| Dipeptide in water, PME, NVT | 1,168 | 7.15 / 7.05 | 5.16 / 2.84 | 0.057 / 0.057 |
+| JAC, NPT | 23,558 | 19.2 / 18.7 | 13.1 / 6.9 | 0.130 / 0.130 |
+| Factor IX, NPT | 90,906 | 19.4 / 19.8 | 13.7 / 7.3 | 0.29–0.30 on both |
+| Cellulose, NPT | 408,609 | 15.4 / 15.1 | 11.2 / 5.5 | 1.15–1.19 on both |
+
+Cold compile times were unchanged, and step times agreed within the
+run-to-run spread. A warm compile skips host code generation, saving about
+5 to 6 s on the Amber systems. The warm dipeptide run read one host object
+and reported 2.16 s saved.
+
 One program for fresh and continued runs (#153) still needs an entry
 that accepts fresh or restored state, including any available forces and
 the continuation counters, and selects the initialization path at run
