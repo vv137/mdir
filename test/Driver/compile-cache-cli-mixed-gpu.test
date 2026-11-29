@@ -1,0 +1,8 @@
+# REQUIRES: cuda, hdf5
+# The host objects of mdir run in mixed precision on the GPU.
+# RUN: rm -rf %t
+# RUN: %python %S/Inputs/compile_cache_cli.py %S/Inputs/dipeptide %t mdir gpu mixed | FileCheck %s
+# CHECK: off: compiled 1 read 0 stored 0 rejected 0 energies same checkpoint state same
+# CHECK-NEXT: cold: compiled 1 read 0 stored 1 rejected 0 energies same checkpoint state same
+# CHECK-NEXT: warm: compiled 0 read 1 stored 0 rejected 0 energies same checkpoint state same
+# CHECK-NEXT: other-option: compiled 1 read 0 stored 1 rejected 0

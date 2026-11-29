@@ -82,11 +82,6 @@ def entries(cache):
     return set(p.name for p in gpu.iterdir()) if gpu.is_dir() else set()
 
 
-def host_entries(cache):
-    host = cache / "host"
-    return set(p.name for p in host.iterdir()) if host.is_dir() else set()
-
-
 def count(names, suffix):
     return sum(n.endswith(suffix) for n in names)
 
@@ -110,7 +105,7 @@ def run(name, cache, args=(), env=None, control=BASE, emit=False,
         environment.pop(key, None)
     environment["MDIR_COMPILE_CACHE_DIR"] = str(work / cache)
     environment.update(env or {})
-    before, hosts = entries(work / cache), host_entries(work / cache)
+    before = entries(work / cache)
     command = ([mdir, "emit", "run.toml", "--stage=lowered"] if emit else
                [mdir, "run", "run.toml"]) + list(args)
     result = subprocess.run(command, cwd=directory, env=environment,
@@ -192,11 +187,10 @@ elif group == "search":
     env = {"MDIR_SKIN_SEARCH": "always", "MDIR_SKIN_CACHE": "off"}
     for name, args in [("search-cold", []), ("search-warm", []),
                        ("search-unroll", ["-unroll-threshold=0"])]:
-        before = host_entries(work / "search")
         _, record = run(name, "search", args=args, env=env, control=control)
         c = record["compile_cache"]
         print(f"{name}: host objects of the search compiled "
               f"{'some' if c['skin_search_host_compiled'] else 'none'}, read "
-              f"{'some' if c['skin_search_host_read'] else 'none'}, new "
-              f"{'some' if host_entries(work / 'search') - before else 'none'}",
+              f"{'some' if c['skin_search_host_read'] else 'none'}, stored "
+              f"{'some' if c['skin_search_host_stored'] else 'none'}",
               flush=True)
