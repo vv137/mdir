@@ -45,7 +45,7 @@ Recorded at its merge.
 | TIP3P 10k (matrix), NPT | 103.2 / 101.1 | 93.7 / 92.1 | 93.7 / 92.1 | 0.907 / 0.912 | 1.000 / 1.001 |
 | TIP3P 10k (matrix), NVT | 95.4 / 94.1 | 85.2 / 84.5 | 85.2 / 84.6 | 0.894 / 0.898 | 1.001 / 1.000 |
 
-1. [measured] On main, AUTO resolved to LAUNCH with the spans off on all six inputs. It was 2.3 to 10.7% slower than the key not given.
+1. [measured] On main, AUTO resolved to LAUNCH with the spans off on all six inputs. It took 2.4 to 12.0% longer a step than the key not given.
 2. [measured] On the branch, AUTO resolved to SPANS with the spans on.
    - On TIP3P 10k it equals main without the key within 0.1%.
    - On the groups it is 1.0 to 2.0% faster than main without the key, from the outer skin of D[short-run-skins].
