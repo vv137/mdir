@@ -60,8 +60,9 @@ TOWERS shapes. The rectangular system is the solvated Amber dipeptide.
 The triclinic system is the GROMACS rhombic dodecahedron of water.
 The reference is the CLI checkpoint for final positions and forces and
 the CLI energy file for total, potential, and kinetic energies at steps
-0, 10, and 20. TOWERS runs with deterministic mode off. Python runs in
-segments, and reordered binary32 force sums can round differently.
+0, 10, and 20. Outside deterministic mode, TOWERS accumulates binary32
+forces in an order that varies between runs, so independent runs of the
+same executable can differ bitwise.
 The tolerances apply componentwise to account for force accumulation,
 its propagation into positions, and energy summation and output rounding.
 
@@ -80,6 +81,29 @@ its propagation into positions, and energy summation and output rounding.
 | Triclinic NPT | Final forces | 14068 kJ/mol/nm | 0.0166 kJ/mol/nm | $5\times10^{-5}$ + 0.05 kJ/mol/nm |
 | Triclinic NPT | Energies | 2988 kcal/mol | $1.91\times10^{-4}$ kcal/mol | $10^{-6}$ + $2\times10^{-3}$ kcal/mol |
 
+[measured] Repeat runs on the RTX 4090 used the same pinned shapes, seed,
+and 20-step length. The last column gives the larger of the componentwise
+position and force ratios to their respective budgets from the table above.
+
+| Case | Pair | Positions max (nm) | Forces max (kJ/mol/nm) | Max ratio to budget |
+|---|---|---:|---:|---:|
+| Rectangular NVT | CLI vs CLI | $2.32\times10^{-8}$ | 0.0072 | 0.062 |
+| Rectangular NVT | Python vs Python | $2.76\times10^{-8}$ | 0.0014 | 0.028 |
+| Rectangular NVT | Python vs CLI (first pair) | $2.12\times10^{-8}$ | 0.0027 | 0.027 |
+| Rectangular NVT | Python vs CLI (second pair) | $2.15\times10^{-8}$ | 0.0073 | 0.063 |
+| Triclinic NPT | CLI vs CLI | $3.16\times10^{-8}$ | 0.0078 | 0.049 |
+| Triclinic NPT | Python vs Python | $2.97\times10^{-8}$ | 0.0083 | 0.050 |
+| Triclinic NPT | Python vs CLI (first pair) | $3.07\times10^{-8}$ | 0.0078 | 0.068 |
+| Triclinic NPT | Python vs CLI (second pair) | $3.11\times10^{-8}$ | 0.0078 | 0.039 |
+
+The Python-vs-CLI differences in these repeats are within the scale of
+the CLI-vs-CLI baseline. The largest ratio in the repeat measurements was
+0.068, giving a margin of about 15 against the test budget.
+
+[measured] With `MDRT_TRACE`, the pinned Python run launched `towers_force`
+with 128 threads per block, matching the pinned `threads` value. Python
+AUTO on the rectangular case selected by `"setup trial"` over 48 candidates.
+
 [measured] Python AUTO selection reports `selection` and `effective` in
 `Program.plan["towers_shape"]` and reports `towers_cell_height` in
 `Program.plan`. A second `Simulation` of the same `Program` has
@@ -95,5 +119,7 @@ with fresh caches). The candidates and per-candidate `stripe_retries`
 agreed, and the winner medians were within run-to-run variation (JAC NPT
 74.30, 74.52 / 74.18, 74.30 µs and Trp-cage 101.60, 101.26 / 101.72,
 101.60 µs). With no device visible, `mdir check --json` was byte-identical.
+With the cache kept, a second `mdir run` of JAC NPT reported `"grid cache"`
+at both the parent head and this branch, with the same effective shape.
 
 Full suite: at the final head (in the PR).
