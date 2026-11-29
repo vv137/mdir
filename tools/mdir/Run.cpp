@@ -38,7 +38,6 @@
 #include "mdir/Driver/System.h"
 
 #include "mlir/ExecutionEngine/CRunnerUtils.h"
-#include "mlir/ExecutionEngine/ExecutionEngine.h"
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/Diagnostics.h"
 #include "mlir/IR/DialectRegistry.h"
@@ -270,17 +269,16 @@ takeAlgPolicy(mlir::ModuleOp module) {
 
 namespace mdir::tool {
 struct CompiledRun {
-  std::unique_ptr<mlir::ExecutionEngine> engine;
+  std::unique_ptr<compiler::JITEngine> engine;
   void (*entry)(void **) = nullptr;
-  std::unique_ptr<compiler::JITEngine> trialEngine;
   llvm::Expected<void *> lookup(StringRef name) const {
-    return trialEngine ? trialEngine->lookup(name) : engine->lookup(name);
+    return engine->lookup(name);
   }
 };
 
 static llvm::Expected<CompiledRun> compileEntry(mlir::ModuleOp module,
-                                                 llvm::ArrayRef<std::string> paths,
-                                                 const Program &program, bool trial) {
+                                               llvm::ArrayRef<std::string> paths,
+                                               const Program &program) {
   // The code of the host is scheduled by the fast list scheduler of LLVM.
   // The default one, at each call, follows the chains of the block up
   // through every path of their token factors, which grows exponentially
@@ -292,9 +290,6 @@ static llvm::Expected<CompiledRun> compileEntry(mlir::ModuleOp module,
   // scheduler of the command line is kept. A skin search before restored
   // the option as it found it (#829).
   compiler::FastHostScheduler scheduler(/*keepCommandLine=*/true);
-  mlir::ExecutionEngineOptions engineOptions;
-  SmallVector<StringRef> sharedLibraries(paths.begin(), paths.end());
-  engineOptions.sharedLibPaths = sharedLibraries;
   auto hostMachine = compiler::createHostMachine();
   if (!hostMachine)
     return hostMachine.takeError();
@@ -348,44 +343,17 @@ static llvm::Expected<CompiledRun> compileEntry(mlir::ModuleOp module,
     return symbols;
   };
 
-  const auto &triple = (*hostMachine)->getTargetTriple();
-  if (trial && triple.isOSBinFormatELF() && (triple.getArch() == llvm::Triple::x86_64 ||
-                                             triple.getArch() == llvm::Triple::aarch64)) {
-    auto engine = compiler::JITEngine::create(
-        module, std::move(*hostMachine), paths, program.entry,
-        ("host-opt=" + compiler::hostOptimization()).str());
-    if (!engine)
-      return engine.takeError();
-    if (auto error = (*engine)->registerSymbols(runtimeSymbols))
-      return std::move(error);
-    if (auto error = (*engine)->initialize())
-      return std::move(error);
-    auto entry = (*engine)->lookupPacked(program.entry);
-    if (!entry)
-      return entry.takeError();
-    return CompiledRun{nullptr, *entry, std::move(*engine)};
-  }
-
-  // LLVM's module pipeline on the host code before the code generator, as
-  // a simulation runs it (D269). The options hold a reference to the
-  // transformer, which lives until the engine is made.
-  llvm::TargetMachine *machine = hostMachine->get();
-  std::function<llvm::Error(llvm::Module *)> optimize =
-      [machine](llvm::Module *module) {
-        compiler::optimizeHostModule(*module, *machine);
-        return llvm::Error::success();
-      };
-  engineOptions.transformer = optimize;
-  auto engine = mlir::ExecutionEngine::create(module, engineOptions,
-                                              std::move(*hostMachine));
+  auto engine = compiler::JITEngine::create(
+      module, std::move(*hostMachine), paths, program.entry,
+      compiler::hostCodegen());
   if (!engine)
     return engine.takeError();
+  if (auto error = (*engine)->registerSymbols(runtimeSymbols))
+    return error;
 
-  (*engine)->registerSymbols(runtimeSymbols);
-
-  // Loads the kernels of a GPU. The functions of the driver must be known
-  // by now.
-  (*engine)->initialize();
+  // Loads the GPU kernels through global constructors after registration.
+  if (auto error = (*engine)->initialize())
+    return error;
 
   auto function = (*engine)->lookupPacked(program.entry);
   scheduler.restore();
@@ -1278,9 +1246,8 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     return 0;
   }
   // Where the compile cache is, or why there is none, and what it gave the
-  // GPU modules of the run and the host objects of the skin search
-  // (D397). The host code of the run itself is not
-  // cached until it moves onto the owned engine (#99).
+  // GPU modules of the run and the host objects of the skin search (D397).
+  // The production host counts are recorded after entry lookup.
   compiler::CompileCacheLocation cacheLocation =
       compiler::CompileCacheConfig::locate();
   compiler::CompileStats gpuCache = mdir::takeGpuModuleStats(context);
@@ -1299,11 +1266,6 @@ static int runControlImpl(StringRef controlFile, Emit emit,
         "{4} read; {5} stored",
         gpuCache.gpuModules, gpuCache.gpuPtxCompiled, gpuCache.gpuPtxHits,
         gpuCache.gpuCubinCompiled, gpuCache.gpuCubinHits, gpuCache.gpuStored);
-  if (!skinChoice.trials.empty())
-    cacheLine += llvm::formatv(
-        "; the skin search: host objects {0} compiled, {1} read, {2} stored",
-        searchCache.compiled, searchCache.hits, searchCache.stored);
-  cacheLine += "\n";
   auto optionalText = [](const std::string &text) {
     return text.empty() ? llvm::json::Value(nullptr) : llvm::json::Value(text);
   };
@@ -1406,11 +1368,29 @@ static int runControlImpl(StringRef controlFile, Emit emit,
   auto &compiled = trial ? trial->compiled : production;
   bool needsCompile = !compiled.entry;
   if (needsCompile) {
-    auto result = compileEntry(*module, paths, *program, trial != nullptr);
+    auto result = compileEntry(*module, paths, *program);
     if (!result)
       return fail(result.takeError());
     compiled = std::move(*result);
   }
+  if (!trial) {
+    const auto hostCache = compiled.engine->getCompileStats();
+    cacheLine += llvm::formatv(
+        "; host objects {0} compiled, {1} read, {2} stored, {3:F2} s saved",
+        hostCache.compiled, hostCache.hits, hostCache.stored,
+        hostCache.savedSeconds);
+    cacheRecord["host_compiled"] = hostCache.compiled;
+    cacheRecord["host_read"] = hostCache.hits;
+    cacheRecord["host_stored"] = hostCache.stored;
+    cacheRecord["host_rejected"] = hostCache.rejected;
+    cacheRecord["host_saved_seconds"] = hostCache.savedSeconds;
+    cacheRecord["host_compile_seconds"] = hostCache.compileSeconds;
+  }
+  if (!skinChoice.trials.empty())
+    cacheLine += llvm::formatv(
+        "; the skin search: host objects {0} compiled, {1} read, {2} stored",
+        searchCache.compiled, searchCache.hits, searchCache.stored);
+  cacheLine += "\n";
   // The learned potentials (D270): the plugin beside the
   // runtime, or at MDIR_MLIP_PLUGIN, on the device of the runtime, which
   // the program has loaded.
@@ -1431,8 +1411,7 @@ static int runControlImpl(StringRef controlFile, Emit emit,
   if (trial && needsCompile) {
     trial->compileSeconds = compileTime;
     trial->cache = gpuCache;
-    if (compiled.trialEngine)
-      trial->cache += compiled.trialEngine->getCompileStats();
+    trial->cache += compiled.engine->getCompileStats();
   }
   size_t count = system->getNumParticles();
   Buffer<2> positions(system->positions, program->state, count);

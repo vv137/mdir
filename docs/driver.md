@@ -1095,10 +1095,16 @@ API is actually loaded. API versions use CUDA's integer representation
 (e.g. 13040 for 13.4). UTC timestamps use the wall clock;
 `compile_cache` says whether the compile cache was on, its directory and
 the rule that chose it (`MDIR_COMPILE_CACHE_DIR` or `default`), or why it
-was off, and what it gave the run: the GPU modules, their PTX and cubins
-compiled and read, the GPU entries stored and rejected, and the host
-objects of the skin search's candidates compiled, read, and stored
-(D397, [compile-cache.md](compile-cache.md#where-the-cache-is)).
+was off. It records the GPU modules, their PTX and cubins compiled and
+read, the GPU entries stored and rejected, and the host objects of the
+skin search's candidates compiled, read, and stored. For the production
+host object, it records `host_compiled`, `host_read`, `host_stored`,
+`host_rejected`, `host_saved_seconds`, and `host_compile_seconds`.
+The `MDIR: compile cache:` log line prints the production host counts and
+seconds saved after the GPU counts, when present, and before the skin
+search counts, when present. A run with the cache off still reports one
+host object compiled and zero read (D397, D[cli-owned-jit],
+[compile-cache.md](compile-cache.md#where-the-cache-is)).
 `compile_seconds` and `elapsed_seconds` use monotonic clocks, with elapsed
 time measured from the start record through completion or a checkpoint
 stop, excluding compilation. The terminal `step` is the completed step,

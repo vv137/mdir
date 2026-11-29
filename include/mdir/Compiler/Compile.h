@@ -124,6 +124,9 @@ llvm::Error checkHostEnvironment(bool cpuProgram);
 /// takes before the code generator, in both front ends (D269): "O2"
 /// or "O3". It is part of the key of the compile cache.
 llvm::StringRef hostOptimization();
+/// The shared codegen string for host-code reuse keys. The disk key also
+/// records the scheduler in force when LLVM generates the host object.
+std::string hostCodegen();
 /// Runs LLVM's module pipeline at `hostOptimization()` on the host code of
 /// a program, for `machine`.
 void optimizeHostModule(llvm::Module &module, llvm::TargetMachine &machine);

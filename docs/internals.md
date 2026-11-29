@@ -22,8 +22,8 @@ and more about the execution:
    `md-exec-assign-storage`.
 3. `scf` loops (CPU, OpenMP) or `gpu` kernels (device), with the shared
    per-thread code of `lib/Conversion/MDExecKernels`.
-4. NVVM and LLVM: cubins or PTX for the device, host code in MLIR's
-   `ExecutionEngine`, linked with the runtime `mdrt`.
+4. NVVM and LLVM: cubins or PTX for the device, host code in MDIR's
+   owned JIT (`compiler::JITEngine`), linked with the runtime `mdrt`.
 
 `md_dist` (domains, halo copy and halo sum) sits between 1 and 2 and is
 taken through `mdir-opt` only today. The dialects are described in

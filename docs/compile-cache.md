@@ -10,11 +10,11 @@ the pipeline runs for every program that is compiled, and the driver
 keeps its own cache of compiled PTX. Within a process, a `Program` keeps
 the code of its simulations in memory, so that only the first of them
 compiles at all
-([Reuse within a process](#reuse-within-a-process)). `mdir run`, which still compiles with MLIR's
-`ExecutionEngine`, takes the cache of host objects when it moves onto the
-owned engine (#99); it takes the PTX and cubins of its kernels from the
-cache already, and so do the candidates of its skin search, host objects
-included.
+([Reuse within a process](#reuse-within-a-process)). `mdir run` and its skin
+search candidates use the same owned JIT and on-disk host-object cache as
+Python simulations (D[cli-owned-jit]). The cache salt includes the build
+ID of the image that holds the compiler. A CLI executable and a Python
+extension with distinct build IDs use separate entries.
 
 D214 (#148) serializes the GPU modules in parallel, keeps
 the PTX and the cubin of each module in the same cache, and loads cubins
@@ -116,11 +116,11 @@ by a group on purpose; one that group or others may write is used, with a
 warning.
 
 `mdir run` writes where the cache is, or why there is none, in its log,
-with what it gave the run's GPU modules and the skin search's host
-objects, for example
+with counts for the run's GPU modules and host objects, followed by the
+skin search's host counts when it measured candidates. For example
 
 ```text
-MDIR: compile cache: on, '/home/user/.cache/mdir/compile' (default); GPU modules 253: PTX 0 compiled, 253 read; cubins 0 compiled, 253 read; 0 stored
+MDIR: compile cache: on, '/home/user/.cache/mdir/compile' (default); GPU modules 253: PTX 0 compiled, 253 read; cubins 0 compiled, 253 read; 0 stored; host objects 0 compiled, 1 read, 0 stored, 2.41 s saved
 ```
 
 and the same as `compile_cache` in its manifest (`enabled`, `directory`,
@@ -967,9 +967,9 @@ generates new PTX.
 A PTX entry must hold `.version` and `.target`, and a cubin entry must be
 an ELF file; any other entry is rejected and generated again. Identical
 modules within one program, or in the program that `Program.lowered_ir`
-lowers and the simulation's, share one entry. `mdir run` uses these entries too
-when the directory is set, since the pass is part of its pipeline; its host
-objects are not cached yet (#99).
+lowers and the simulation's, share one entry. `mdir run` uses GPU entries
+during lowering and host entries when the JIT compiles the lowered module
+(D[cli-owned-jit]).
 
 `Simulation.compile_stats` gains these keys:
 

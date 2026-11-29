@@ -19,7 +19,6 @@
 #include "mdir/Compiler/JITEngine.h"
 #include "llvm/ExecutionEngine/Orc/Mangling.h"
 #include "llvm/IR/Module.h"
-#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/DynamicLibrary.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
@@ -219,14 +218,6 @@ std::string findRuntimeDirectory() {
       return directory;
   }
   return "";
-}
-
-/// The option of LLVM that selects the scheduler of the host code; see
-/// tools/mdir/Run.cpp (D150).
-llvm::cl::Option *getSchedulerOption() {
-  auto &options = llvm::cl::getRegisteredOptions();
-  auto option = options.find("pre-RA-sched");
-  return option == options.end() ? nullptr : option->second;
 }
 } // namespace
 
@@ -680,11 +671,7 @@ compileEngine(const Control &control, const System &system,
   auto targetMachine = compiler::createHostMachine();
   if (!targetMachine)
     return targetMachine.takeError();
-  llvm::cl::Option *scheduler = getSchedulerOption();
-  // The level of the module pipeline of the host code is part of the key
-  // (D269).
-  std::string codegen = (scheduler ? "pre-RA-sched=fast " : "") +
-                        ("host-opt=" + compiler::hostOptimization()).str();
+  std::string codegen = compiler::hostCodegen();
   std::string key;
   std::shared_ptr<const compiler::KeptCode> kept;
   if (!cache)
