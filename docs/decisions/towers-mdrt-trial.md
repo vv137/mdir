@@ -58,19 +58,62 @@ clear, failed kernel lookup, capture abandonment, graph replay, and
 event timing. The existing `test/Driver/towers-*.test` cases retain their
 expectations.
 
-RTX 4090, to be filled from measurements. Compare the selected shapes,
-candidate records and stripe retry counts, and timing margins for main
-and this branch.
+1. [measured] The comparison used one job on RTX 4090 and the control files
+   for JAC (23,558 atoms), TIP3P 10k, Trp-cage ff19SB+OPC (8,602 atoms,
+   triclinic rhombic dodecahedron), Trp-cage ff14SB+TIP3P (6,545 atoms,
+   triclinic), and Factor IX. Each system ran in NVT and NPT for 200 steps
+   per run with `neighbor_structure = "TOWERS"` and `towers_shape` set to
+   AUTO. Each input ran on main, branch, branch, and main, in that order
+   (A1, B1, B2, A2). Each run started with a fresh, empty compile cache.
+   All 40 selections came from a setup trial, with zero grid-cache hits.
 
-| Input | Ensemble | Selected shape (main) | Selected shape (branch) | Candidates equal | `stripe_retries` equal | `margin_us` (main / branch) |
-|---|---|---|---|---|---|---|
-| JAC | NVT | — | — | — | — | — |
-| JAC | NPT | — | — | — | — | — |
-| TIP3P 10k | NVT | — | — | — | — | — |
-| TIP3P 10k | NPT | — | — | — | — | — |
-| Trp-cage ff19SB+OPC | NVT | — | — | — | — | — |
-| Trp-cage ff19SB+OPC | NPT | — | — | — | — | — |
-| Trp-cage ff14SB+TIP3P | NVT | — | — | — | — | — |
-| Trp-cage ff14SB+TIP3P | NPT | — | — | — | — | — |
-| Factor IX | NVT | — | — | — | — | — |
-| Factor IX | NPT | — | — | — | — | — |
+2. [measured] For each input, all four runs had the same `launch_candidates`
+   and `candidate_cells`, the same 24 or 48 candidates per cell in the same
+   order, and the same `stripe_retries` for each candidate. The best shape
+   for each cell and `finalists` follow the timings. All other non-timing
+   fields of `effective.towers_shape` agreed.
+
+3. [measured] The winner differed between the two main runs on six of the
+   ten inputs. These winners differed only in `records` (full or halved
+   capacity) or `blocks_per_sm`. Branch winners showed the same kinds of
+   variation. `below_noise` was false in all 40 runs.
+
+   | Input | Ensemble | Winner `median_us` main (A1, A2) | Winner `median_us` branch (B1, B2) | Initial trial time, branch / main (median ratio over candidates) | `margin_us` main (A1, A2) / branch (B1, B2) | Winner equal across the four runs |
+   |---|---|---|---|---:|---|---|
+   | JAC | NVT | 53.93, 53.93 | 54.04, 53.93 | 0.9996 | 5.01, 4.78 / 5.01, 4.66 | No |
+   | JAC | NPT | 74.52, 74.64 | 74.64, 74.52 | 1.0014 | 7.17, 7.05 / 7.28, 7.05 | No |
+   | TIP3P 10k | NVT | 36.64, 36.64 | 36.52, 36.64 | 1.0000 | 3.64, 3.75 / 3.75, 3.64 | No |
+   | TIP3P 10k | NPT | 45.51, 45.40 | 45.40, 45.40 | 1.0011 | 2.84, 2.84 / 2.84, 3.19 | No |
+   | Trp-cage ff19SB+OPC | NVT | 102.17, 101.49 | 102.17, 101.60 | 1.0000 | 59.85, 60.53 / 59.96, 60.07 | No |
+   | Trp-cage ff19SB+OPC | NPT | 149.73, 149.73 | 149.62, 149.62 | 0.9997 | 138.92, 138.92 / 139.15, 139.15 | Yes |
+   | Trp-cage ff14SB+TIP3P | NVT | 73.73, 73.39 | 73.39, 73.39 | 0.9991 | 38.57, 38.80 / 38.68, 38.80 | Yes |
+   | Trp-cage ff14SB+TIP3P | NPT | 109.00, 108.89 | 108.77, 108.77 | 1.0002 | 88.18, 88.29 / 88.52, 88.41 | No |
+   | Factor IX | NVT | 152.80, 152.12 | 153.26, 152.58 | 1.0021 | 23.89, 24.01 / 24.35, 23.78 | No |
+   | Factor IX | NPT | 211.06, 210.83 | 210.94, 211.40 | 1.0007 | 11.72, 11.38 / 11.15, 11.83 | No |
+
+4. [measured] Setup-trial `trial_cost_ms` agreed within 4% between main and
+   branch and between the two main runs. On JAC NVT, main took 77,740 and
+   77,504 ms, and the branch took 77,902 and 77,865 ms.
+
+5. [measured] In the full manifests, the build's dirty flag was the only
+   non-timing field that differed consistently between main and branch.
+   The memory records were equal.
+
+6. [measured] `mdir check --json` produced byte-identical output on main
+   and branch for all ten inputs. Both binaries gave the same refusal on
+   the four Trp-cage inputs (issue #1078). For each manifest, `mdir pin`
+   produced identical output from both binaries.
+
+7. [measured] With API-error reporting off, `compute-sanitizer` memcheck
+   found zero errors in a JAC NPT run that included its setup trial and
+   held the device for 133 s. With API-error reporting on, every report came
+   from the existing kernel parameter count probe in the run's launch path,
+   where `cuFuncGetParamInfo` queries past the last parameter.
+
+8. [measured] The TOWERS tests (`test/Driver/towers-*` and
+   `test/Runtime/towers-*`) and `test/Runtime/trial-abi-gpu.test` passed on
+   RTX 4090.
+
+9. [derived] The trial's candidates and records agree, and its timings
+   agree within the run-to-run variation of main, so the branch selects
+   shapes that main would select.
