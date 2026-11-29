@@ -17,15 +17,19 @@ config.excludes = ["CMakeLists.txt", "lit.cfg.py", "lit.site.cfg.py.in", "mdir_l
 # the shell chose, and shared it with a benchmark there. The cache of the
 # CUDA driver, which holds the kernels that it compiles from PTX, reaches
 # the tests as well, so that a suite can keep it off a home directory on a
-# network file system (#223). Temporary files need nothing here: lit gives
+# network file system (#223), and so do the bounds of that cache and of
+# MDIR's compile cache, as lit was given them (#1068).
+# Temporary files need nothing here: lit gives
 # each run a directory of its own under the TMPDIR that lit was given, and
 # sets TMPDIR, TMP, and TEMP of the tests to it.
 llvm_config.with_system_environment(
     ["HOME", "TMP", "TEMP", "ASAN_OPTIONS", "UBSAN_OPTIONS",
-     "CUDA_VISIBLE_DEVICES", "CUDA_CACHE_PATH"])
+     "CUDA_VISIBLE_DEVICES", "CUDA_CACHE_PATH", "CUDA_CACHE_MAXSIZE",
+     "MDIR_COMPILE_CACHE_MAX_MB"])
 # What lit itself was given, for the test that the tests receive it
 # (test/Lit/environment.test).
-for variable in ("CUDA_CACHE_PATH", "TMPDIR"):
+for variable in ("CUDA_CACHE_PATH", "CUDA_CACHE_MAXSIZE", "MDIR_COMPILE_CACHE_MAX_MB",
+                 "TMPDIR"):
     config.substitutions.append(
         ("%suite_" + variable.lower(), os.environ.get(variable, "")))
 # with_system_environment forwards only values that are not empty; an empty
