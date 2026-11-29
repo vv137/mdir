@@ -1,0 +1,3 @@
+### Fixed
+
+- **The docs of `[barostat] work = "TROTTER"` say what its count approximates** (#1076). The count takes the work of a scaling from the mean of the virials before and after the step. Its error in the conserved energy needs a strain, grows as $1/\tau_P$ and at least as $\Delta t^2$, and hardly depends on the interval. On a 34,779-atom protein–DNA system at interval 50 it was +1.87 kcal/mol/ps, and −0.017 with `EXACT`. The sampled ensemble was the same. The docs no longer say that the count drifts with the period of coupling. `TROTTER` stays the default. `work = "EXACT"` is the count for a run whose conserved energy is the diagnostic, at 2.6 to 7.0% of the rate there (docs/dynamics.md, Section 2.4; white paper, Section 6.4). No program changes.
