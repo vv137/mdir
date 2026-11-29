@@ -200,7 +200,7 @@ type; the precision mode; and the inner trip counts of the dynamics
 schedule. The entry function `@mdir_run` takes the positions, velocities,
 masses, particle fields, parameter tables, and tuple members and fields.
 It also takes the cell, the starting step, the outermost dynamics trip
-count, and the random seed (D[run-arguments]). A term absent from the run
+count, and the random seed (D464). A term absent from the run
 has no op in the module, and a parameter shared by every type is a literal
 in the kernel.
 

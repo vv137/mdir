@@ -83,7 +83,7 @@ private:
 /// and then the fields of each tuple set, and the particle identities, in
 /// that order. Then come the three cell edges (nm), the time step (ps),
 /// and three i64 values: the step the run begins after, `runCount`, and
-/// the random seed (D[run-arguments]). A minimization in segments then takes
+/// the random seed (D464). A minimization in segments then takes
 /// the length of its first step (f64), and a program that branches at the
 /// start takes the first-call flag (i64). Last come the values of `startValues`,
 /// one f64 each, in their order. The entry never writes the buffers of the

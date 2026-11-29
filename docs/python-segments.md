@@ -625,7 +625,7 @@ without it, and `mdir.clear_compile_cache()` empties it
 [compile-cache.md](compile-cache.md#controls-from-python)).
 
 The activation takes the random seed from the simulation's control
-(D[run-arguments]). Counts still arrive with each part. Separate
+(D464). Counts still arrive with each part. Separate
 `mdir.compile` calls that differ only in seed can share the disk cache.
 The seed stays in the checkpoint fingerprint when explicitly set, and
 editing an input to a `Program` still makes that program stale.

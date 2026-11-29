@@ -786,7 +786,7 @@ before),
 | `dyn.program @step` | `integrator`, with the constraints, the virtual sites, and the restraints. A second program, `@step_energy`, returns the energy and the virial as well, for the last step before an output. With the barostat of Trotter type, `@step_virial`, `@step_trotter`, and `@step_trotter_energy` take the last two steps of a period (dynamics.md, Section 2.4). |
 | `func.func @mdir_run` | The schedule: the loops, the calls that write, and the buffers of the state |
 
-The entry argument order follows D[run-arguments].
+The entry argument order follows D464.
 
 1. The positions, velocities, forces when supplied, and masses.
 2. The particle fields, the parameter tables, and, for each tuple set,

@@ -39,7 +39,7 @@ and [The key](#the-key).
 ## Run length and random seed
 
 The dynamics entry takes the number of repetitions of its outermost
-enabled period and the random `seed` (D[run-arguments], #810). With the
+enabled period and the random `seed` (D464, #810). With the
 same initial-state layout, intervals, and code-generation choices,
 changing `steps` or `seed` can reuse the host object and every GPU module.
 Inner counts and the presence of each loop remain in the module, so

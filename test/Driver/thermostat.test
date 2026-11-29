@@ -36,7 +36,7 @@
 # The coupling ends a period of 10 steps. An interval between energies
 # holds 99 periods and a last one that its step of energy ends.
 # The outermost count is the number of energy intervals, passed as an
-# entry argument along with the seed (D[run-arguments]).
+# entry argument along with the seed (D464).
 #
 # MODULE:      func.func private @mdrtBussiFactor(i64, i64, f64, f64, f64, f64) -> f64
 # MODULE:      func.func @mdir_run({{.*}}: f64, {{%arg[0-9]+}}: i64, [[COUNT:%arg[0-9]+]]: i64, [[SEED:%arg[0-9]+]]: i64

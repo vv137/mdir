@@ -193,7 +193,7 @@ M2b is Section 6.1. M2a is done; each part is a decision and a document:
 | Persistent simulations and their ownership | D196 (#85, [python-segments.md](python-segments.md)), D199 (#89, [jit-invariants.md](jit-invariants.md)), D211 (#147), D215 (#135) |
 | Velocities, restraints, units, minimization | D198 (#92, [python-velocities-restraints.md](python-velocities-restraints.md)), D200 (#95, [python-units.md](python-units.md)), D202 (#91, [python-minimize.md](python-minimize.md)), D219 (#106), D274 (#369) |
 | Reporters and the example | D207 (#109, [python-reporters.md](python-reporters.md)); `examples/ala3/run.py` (#82) |
-| Compile reuse for run arguments (#810, step G) | Dynamics entries take the outer loop count and random seed at run time. Compiled intervals remain part of the program (D[run-arguments], [compile-cache.md](compile-cache.md#run-length-and-random-seed)) |
+| Compile reuse for run arguments (#810, step G) | Dynamics entries take the outer loop count and random seed at run time. Compiled intervals remain part of the program (D464, [compile-cache.md](compile-cache.md#run-length-and-random-seed)) |
 | The compile cache | D212 (#142, [compile-cache.md](compile-cache.md)), D214 (#148), D217 (#163), D227 (#162), D234 (#196), D236 (#236); on by default, keyed by the build (D397, #826); `mdir run` uses the owned JIT and caches host code (D462, #99) |
 | Tunable parameters | D213 (#130, [python-tunable.md](python-tunable.md)), D226 (#160) |
 | The model's terms and settings | D222 (#161), D232 and D233 (#188, [python-observe.md](python-observe.md)), D245 (#270; the default `AUTO` since D261, #350), D246 (#279), D247 (#275), D248 (#281), D249 (#278) |
