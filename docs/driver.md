@@ -475,6 +475,10 @@ sizes. AUTO height uses the perpendicular face heights, cutoff, and atom
 count. `mdir check` reports preflight under `run.neighbors.towers_shape`
 with `--json`. It checks compiled occupancy when the device, toolkit, and an
 eligible region are available. Run setup requires a visible CUDA device.
+The shared compiler library selects the launch shape in
+`lib/Compiler/TowersShape.cpp`, specializes the pair kernels in
+`lib/Compiler/TowersSpecialization.cpp`, and runs the timing trial in
+`lib/Compiler/TowersTrial.cpp` (D[towers-python]).
 At the resolved height, the setup trial uses the CUDA runtime's trial entries
 to time feasible launches on a private copy of the initial frame
 (D463), including the moving rebuild, direct force (or
