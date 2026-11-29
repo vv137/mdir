@@ -813,7 +813,7 @@ alone.
 | Python | Control file | Values |
 |---|---|---|
 | `Ensemble.barostat_coupling` | `[barostat] coupling` | `mdir.BarostatCoupling.Isotropic` (the default), `SemiIsotropic` (x and y together, z by its own; D119), `Anisotropic` (each axis by its own; D163c) |
-| `Ensemble.barostat_work` | `[barostat] work` | `mdir.BarostatWork.Trotter` (the default; D92), `TrotterFirstOrder`, `Exact`, `FirstOrder` (D77) |
+| `Ensemble.barostat_work` | `[barostat] work` | `mdir.BarostatWork.Auto` (the default; D[barostat-work-auto]), `Trotter` (D92), `TrotterFirstOrder`, `Exact`, `FirstOrder` (D77); `Program.plan["barostat"]` gives the resolved `work`, `work_requested`, `work_reason`, and `gain` |
 | `Ensemble.compressibility` | `[barostat] compressibility` | one number in 1/bar (or a unit quantity), as before; or, with the anisotropic coupling, three, those of x, y, and z, of which 0 keeps its axis |
 | `Ensemble.compressibility_z` | `[barostat] compressibility_z` | with the semi-isotropic coupling: the compressibility of z in 1/bar, 0 to keep the height; `None`, the default, follows `compressibility` |
 | `Ensemble.surface_tension` | `[barostat] surface_tension` | with the semi-isotropic coupling: the tension of each surface normal to z, in bar nm (the control file has dyn/cm; 1 dyn/cm is 10 bar nm); 0 by default |

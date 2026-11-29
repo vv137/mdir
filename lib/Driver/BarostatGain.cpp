@@ -179,7 +179,7 @@ void mdir::driver::resolveBarostatWork(Control &control,
          llvm::formatv(
              "the gain of one scaling of the barostat on the pressure of the "
              "bonds is {0}, above the limit {1} of the exact closing steps "
-             "as well (flexible water at G = 1.22: +0.4 K with "
+             "as well (flexible water at G = 1.22: +0.5 K with "
              "'work = \"EXACT\"'). To lower G, {2}",
              estimate, exactGainLimit, fixes)
              .str()});

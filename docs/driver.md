@@ -472,6 +472,25 @@ simulation of the Python interface, under a Nose–Hoover chain and under Langev
 `resolved_choices.coupling_step` give the request, the value and the
 reason; `mdir pin MANIFEST` writes the key.
 
+The `[barostat] work` key chooses the closing steps of a period of C-rescale
+and the count of its work (D92, D[barostat-work-auto]). `"AUTO"`, the
+default, takes `"TROTTER"` where the gain $G_P$ of one scaling on the
+pressure of the bonds that are not constrained is at most 0.5, and `"EXACT"`
+above it (docs/dynamics.md, Section 2.4). It is a rule of the input files and
+the control file: the bonds that the readers leave after the constraints, the
+volume of the input cell, and the barostat's coupling, compressibilities,
+`time_constant`, `interval`, and `time_step`, so a continuation resolves it
+as the run did. `mdir check` prints `barostat_work VALUE (REASON)`, and its
+JSON has `run.barostat_work`. The setup log line `MDIR: barostat_work` and
+the manifest's `resolved_choices.barostat_work` give `requested`, `value`,
+`category`, `reason`, `gain`, and `inputs` (`coupling`, `bonds`,
+`stiffness_kj_mol`, the sum of $k r_0^2$, `volume_nm3`, `rate`, the
+$N_P\Delta t/\tau_P$, `channel_gains`, `trotter_limit`, and `exact_limit`).
+`mdir pin MANIFEST` writes `work` in a `[barostat]` table after the keys of
+`[execution]`. Python takes `Ensemble.barostat_work`
+(`BarostatWork.Auto` by default), and `Program.plan["barostat"]` adds
+`work_requested`, `work_reason`, and `gain`.
+
 For periodic TOWERS, `[execution] towers_shape` defaults to `"AUTO"` and
 accepts an inline table such as `{threads = 512, blocks_per_sm = 2, panel = 352,
 stripe = 384, records = 1536, split = 1, cell_height = "HALF"}` on one
