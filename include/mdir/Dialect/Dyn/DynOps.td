@@ -202,26 +202,26 @@ def Dyn_VelocityRescalingOp : Dyn_Op<"velocity_rescaling", [Pure]> {
     Parrinello, J. Chem. Phys. 126, 014101 (2007), its appendix, with the
     target `K̄ = ½ N_f k_B T_0`, `N_f` degrees of freedom, and the decay
     `exp(−N_T Δt / τ_T)` over the period; 1 if `K ≤ 0`. The numbers are
-    drawn from Philox 4×32-10 under `seed`, at the step, in stream 0
-    (docs/dynamics.md, Section 2.2.6): the op is a function of its
-    operands and attributes.
+    drawn from Philox 4×32-10 with the runtime `i64` seed operand, at the
+    step, in stream 0 (docs/dynamics.md, Section 2.2.6). The op is a
+    function of its operands and attributes.
 
     ```mlir
-    %alpha = dyn.velocity_rescaling %k, %step
-        {seed = 314159 : i64, target_kinetic = 1.1e+04, freedom = 8.9e+03,
+    %alpha = dyn.velocity_rescaling %k, %step, %seed
+        {target_kinetic = 1.1e+04, freedom = 8.9e+03,
          decay = 0.99} : f64
     ```
   }];
   let arguments = (ins
     F64:$kinetic,
     I64:$step,
-    I64Attr:$seed,
+    I64:$seed,
     F64Attr:$target_kinetic,
     F64Attr:$freedom,
     F64Attr:$decay
   );
   let results = (outs F64:$result);
-  let assemblyFormat = "$kinetic `,` $step attr-dict `:` type($result)";
+  let assemblyFormat = "$kinetic `,` $step `,` $seed attr-dict `:` type($result)";
   let hasVerifier = 1;
 }
 
@@ -322,16 +322,17 @@ def Dyn_NoiseOp : Dyn_Op<"noise", [
     ```
 
     `R_i` are three standard normal numbers of particle `i` at the step:
-    one block of Philox 4×32-10 under `seed`, with the counter of the step,
-    the number of the particle in the input (`ids`), and stream 2
-    (docs/dynamics.md, Section 2.2.6). A particle of mass 0 keeps its
-    velocity. With `c = exp(−γ Δt)` and `σ = √((1 − c²) k_B T_0)` the O
-    step of Langevin dynamics; with `c = 1` and `σ = √(2 k_B T_0 / (γ Δt))`
-    on the velocity of the drift, the noise of Brownian dynamics.
+    one block of Philox 4×32-10 with the runtime `i64` seed operand and a
+    counter formed from the step, the number of the particle in the input
+    (`ids`), and stream 2 (docs/dynamics.md, Section 2.2.6). A particle of
+    mass 0 keeps its velocity. With `c = exp(−γ Δt)` and
+    `σ = √((1 − c²) k_B T_0)` this is the O step of Langevin dynamics.
+    With `c = 1` and `σ = √(2 k_B T_0 / (γ Δt))` on the velocity of the
+    drift, it is the noise of Brownian dynamics.
 
     ```mlir
-    %v1 = dyn.noise %v, %m, %step, %ids
-        {seed = 314159 : i64, decay = 0.99, spread = 0.22}
+    %v1 = dyn.noise %v, %m, %step, %ids, %seed
+        {decay = 0.99, spread = 0.22}
         : !md.field<@atoms, 3 x f64>, !md.field<@atoms, i32>
     ```
   }];
@@ -340,13 +341,13 @@ def Dyn_NoiseOp : Dyn_Op<"noise", [
     MD_ReferenceFieldType:$masses,
     I64:$step,
     MD_ReferenceFieldType:$ids,
-    I64Attr:$seed,
+    I64:$seed,
     F64Attr:$decay,
     F64Attr:$spread
   );
   let results = (outs MD_ReferenceFieldType:$result);
   let assemblyFormat = [{
-    $velocities `,` $masses `,` $step `,` $ids attr-dict `:`
+    $velocities `,` $masses `,` $step `,` $ids `,` $seed attr-dict `:`
     qualified(type($velocities)) `,` qualified(type($ids))
   }];
   let hasVerifier = 1;
@@ -449,14 +450,14 @@ def Dyn_CellRescalingOp : Dyn_Op<"cell_rescaling", [
     `compressibility` holds one number, two (of x and y, and of z), or
     three, in 1/bar; `rate` is N_P Δt / τ_P, `kT` in kJ/mol, and
     `tension` γ in bar nm, semi-isotropic only. The noise is drawn from
-    Philox 4×32-10 under `seed`, at the step, in stream 1
-    (docs/dynamics.md, Section 2.2.6). Semi-isotropic and anisotropic
+    Philox 4×32-10 with the runtime `i64` seed operand, at the step, in
+    stream 1 (docs/dynamics.md, Section 2.2.6). Semi-isotropic and anisotropic
     coupling also write the statistics of the pressures of the axes that
     the log reports at the end of the run.
 
     ```mlir
-    %de = dyn.cell_rescaling %p, %l0, %l1, %l2, %step
-        {coupling = "isotropic", seed = 314159 : i64, target = 1.01325,
+    %de = dyn.cell_rescaling %p, %l0, %l1, %l2, %step, %seed
+        {coupling = "isotropic", target = 1.01325,
          compressibility = [4.5e-05], rate = 0.01, kT = 2.494} : vector<3xf64>
     ```
   }];
@@ -464,8 +465,8 @@ def Dyn_CellRescalingOp : Dyn_Op<"cell_rescaling", [
     Dyn_Vector3:$pressures,
     F64:$l0, F64:$l1, F64:$l2,
     I64:$step,
+    I64:$seed,
     StrAttr:$coupling,
-    I64Attr:$seed,
     F64Attr:$target,
     F64ArrayAttr:$compressibility,
     F64Attr:$rate,
@@ -474,7 +475,7 @@ def Dyn_CellRescalingOp : Dyn_Op<"cell_rescaling", [
   );
   let results = (outs Dyn_Vector3:$result);
   let assemblyFormat = [{
-    $pressures `,` $l0 `,` $l1 `,` $l2 `,` $step attr-dict `:` type($result)
+    $pressures `,` $l0 `,` $l1 `,` $l2 `,` $step `,` $seed attr-dict `:` type($result)
   }];
   let hasVerifier = 1;
 }
