@@ -56,8 +56,7 @@ from pathlib import Path
 
 import numpy as np
 
-os.environ["MDIR_COMPILE_CACHE"] = "off"
-import mdir  # noqa: E402
+import mdir
 
 sys.path.append(str(Path(__file__).resolve().parent))
 

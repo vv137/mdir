@@ -41,8 +41,7 @@ from pathlib import Path
 
 import numpy as np
 
-os.environ["MDIR_COMPILE_CACHE"] = "off"
-import mdir  # noqa: E402
+import mdir
 
 model, integrator, ensemble = sys.argv[1:4]
 inputs, work = Path(sys.argv[4]), Path(sys.argv[5])

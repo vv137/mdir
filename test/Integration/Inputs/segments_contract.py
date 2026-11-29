@@ -44,8 +44,7 @@ import sys
 
 import numpy as np
 
-os.environ["MDIR_COMPILE_CACHE"] = "off"
-import mdir  # noqa: E402
+import mdir
 
 name, topology, coordinates, kinds, what = sys.argv[1:6]
 cutoff, pairlist, pruned = (map(float, sys.argv[6:9]) if len(sys.argv) > 8
@@ -79,6 +78,9 @@ def build():
 
 
 def evaluate(oracle):
+    # Each oracle lowers to other code, which the compile cache keys apart by
+    # its content (docs/environment.md), so the runs share only the modules
+    # that the oracle leaves the same.
     os.environ["MDIR_TRAVERSE_ORACLE"] = oracle
     program = mdir.compile(*build(), mdir.Schedule())
     taken = ",".join(str(k) for k in program.plan["rigid_units_kinds"])
@@ -106,6 +108,9 @@ u = 2.0 ** -24
 gamma = TERMS * u / (1 - TERMS * u)
 floor = 4 * u * float(np.abs(magnitude).max())
 assert float(np.abs(terms).max()) > 0, "the traversal contributes nothing"
+# The magnitudes are another program than the terms: equal results would
+# make the bound below hold for any sums.
+assert float(np.abs(magnitude - terms).max()) > 0, "the magnitudes are the terms"
 slack = 2 * gamma * np.abs(magnitude) + floor
 def where_of(k, count):
     return ("potential" if k == count - 2 else

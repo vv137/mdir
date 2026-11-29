@@ -44,8 +44,7 @@ import sys
 
 import numpy as np
 
-os.environ["MDIR_COMPILE_CACHE"] = "off"
-import mdir  # noqa: E402
+import mdir
 
 system_name, first, second, what, precision = sys.argv[1:6]
 TERMS = 1024
@@ -76,6 +75,9 @@ def build():
 
 
 def evaluate(oracle):
+    # Each oracle lowers to other code, which the compile cache keys apart by
+    # its content (docs/environment.md), so the runs share only the modules
+    # that the oracle leaves the same.
     os.environ["MDIR_TRAVERSE_ORACLE"] = oracle
     # The pruning in the loop from any number of groups, or none at all.
     os.environ["MDIR_FUSED_PRUNE"] = "always" if what == "fused" else "off"
@@ -98,6 +100,9 @@ u = 2.0 ** -24 if precision == "Mixed" else 2.0 ** -53
 gamma = (TERMS - 1) * u / (1 - (TERMS - 1) * u)
 floor = 4 * u * float(np.abs(magnitude).max())
 assert float(np.abs(terms).max()) > 0, "the traversal contributes nothing"
+# The magnitudes are another program than the terms: equal results would
+# make the bound below hold for any sums.
+assert float(np.abs(magnitude - terms).max()) > 0, "the magnitudes are the terms"
 slack = 2 * gamma * np.abs(magnitude) + floor
 assert np.all(np.abs(terms) <= np.abs(magnitude) + slack), \
     "the magnitudes do not bound the sums"
