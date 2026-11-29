@@ -27,7 +27,9 @@ through compiler entries. The certified path checks narrow sums and
 uses two-limb replay on demand before publication. Exclusion replay uses the
 closest periodic image. Setup retains the system-based AUTO height rule. At that height it
 measures competing eligible launches with the moving rebuild, force and
-finish entries, and caches the results (D432).
+finish entries, and caches the results (D432); under pressure coupling it
+prefers the plain force-only region when available so the launch shape is
+tuned for the non-virial steps that dominate the run (D[towers-npt-plain-trial]).
 The setup trial and compiled register check use isolated CUDA runtime entries (D463, #1071).
 The Python front end exposes TOWERS, its optional shape pins, and the setup
 report for segmented simulations (D468, #1071).
