@@ -8,6 +8,7 @@
 #include <cuda.h>
 #include "mdir/Runtime/GroupsABI.h"
 #include "mdir/Runtime/CopyAudit.h"
+#include "mdir/Runtime/TrialABI.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -4726,4 +4727,374 @@ int64_t mdrtDeviceConstant(int64_t host, int64_t bytes) {
   entry->bytes = bytes;
   entry->device = device;
   return (int64_t)device;
+}
+
+/*===----------------------------------------------------------------------===
+  Timing trials (D[towers-mdrt-trial])
+  ===----------------------------------------------------------------------===*/
+
+#define TRIAL_DEVICE_ATTRIBUTE(name)                                          \
+  _Static_assert((int)MDRT_TRIAL_##name == (int)CU_DEVICE_ATTRIBUTE_##name,      \
+                 "trial device attribute ABI")
+TRIAL_DEVICE_ATTRIBUTE(MAX_THREADS_PER_BLOCK);
+TRIAL_DEVICE_ATTRIBUTE(MULTIPROCESSOR_COUNT);
+TRIAL_DEVICE_ATTRIBUTE(MAX_THREADS_PER_MULTIPROCESSOR);
+TRIAL_DEVICE_ATTRIBUTE(COMPUTE_CAPABILITY_MAJOR);
+TRIAL_DEVICE_ATTRIBUTE(COMPUTE_CAPABILITY_MINOR);
+TRIAL_DEVICE_ATTRIBUTE(MAX_SHARED_MEMORY_PER_MULTIPROCESSOR);
+TRIAL_DEVICE_ATTRIBUTE(COOPERATIVE_LAUNCH);
+TRIAL_DEVICE_ATTRIBUTE(MAX_SHARED_MEMORY_PER_BLOCK_OPTIN);
+TRIAL_DEVICE_ATTRIBUTE(MAX_BLOCKS_PER_MULTIPROCESSOR);
+TRIAL_DEVICE_ATTRIBUTE(RESERVED_SHARED_MEMORY_PER_BLOCK);
+#undef TRIAL_DEVICE_ATTRIBUTE
+_Static_assert((int)MDRT_TRIAL_NUM_REGS == (int)CU_FUNC_ATTRIBUTE_NUM_REGS,
+               "trial function attribute ABI");
+
+struct TrialAllocation {
+  CUdeviceptr pointer;
+  struct TrialAllocation *next;
+};
+
+struct TimingTrial {
+  CUdevice device;
+  CUcontext context;
+  CUstream stream;
+  struct TrialAllocation *allocations;
+  struct TrialAllocation **nextAllocation;
+  int32_t eventCount;
+  bool capturing;
+  CUevent events[];
+};
+
+static void trialStage(int32_t *out, enum MdrtTrialStage stage) {
+  if (out)
+    *out = stage;
+}
+
+static CUresult trialFirstError(CUresult first, CUresult next) {
+  return first == CUDA_SUCCESS ? next : first;
+}
+
+static CUresult trialLeave(CUresult result) {
+  CUcontext previous;
+  return trialFirstError(result, cuCtxPopCurrent(&previous));
+}
+
+/* Call only after a successful push. Discarding never hands out a graph. */
+static CUresult trialEndCapture(struct TimingTrial *trial, void **graph) {
+  CUgraph captured = NULL;
+  CUresult result = cuStreamEndCapture(trial->stream, &captured);
+  if (result != CUDA_ERROR_STREAM_CAPTURE_WRONG_THREAD)
+    trial->capturing = false;
+  if (graph)
+    *graph = captured;
+  else if (captured)
+    result = trialFirstError(result, cuGraphDestroy(captured));
+  return result;
+}
+
+int32_t mdrtTrialDevice(int32_t ordinal, int32_t *device) {
+  if (!device)
+    return CUDA_ERROR_INVALID_VALUE;
+  CUresult result = cuInit(0);
+  return result == CUDA_SUCCESS ? cuDeviceGet(device, ordinal) : result;
+}
+
+int32_t mdrtTrialAttribute(int32_t device, int32_t attribute, int32_t *value) {
+  return cuDeviceGetAttribute(value, (CUdevice_attribute)attribute, device);
+}
+
+/* Preserve the UUID entry used by the TOWERS cache before the trial ABI. */
+#undef cuDeviceGetUuid
+extern CUresult CUDAAPI cuDeviceGetUuid(CUuuid *uuid, CUdevice device);
+
+int32_t mdrtTrialIdentity(int32_t device, char uuid[16], int32_t *version) {
+  if (!uuid || !version)
+    return CUDA_ERROR_INVALID_VALUE;
+  CUuuid id;
+  CUresult result = cuDeviceGetUuid(&id, device);
+  if (result != CUDA_SUCCESS)
+    return result;
+  memcpy(uuid, id.bytes, sizeof(id.bytes));
+  return cuDriverGetVersion(version);
+}
+
+int32_t mdrtTrialOpen(int32_t device, int32_t events, void **out,
+                      int32_t *stage) {
+  trialStage(stage, MDRT_TRIAL_RETAIN);
+  if (!out)
+    return CUDA_ERROR_INVALID_VALUE;
+  *out = NULL;
+  if (events < 0 ||
+      (size_t)events > (SIZE_MAX - sizeof(struct TimingTrial)) / sizeof(CUevent))
+    return CUDA_ERROR_INVALID_VALUE;
+  struct TimingTrial *trial =
+      calloc(1, sizeof(*trial) + (size_t)events * sizeof(CUevent));
+  if (!trial)
+    return CUDA_ERROR_OUT_OF_MEMORY;
+  trial->device = device;
+  trial->nextAllocation = &trial->allocations;
+
+  CUresult result = cuDevicePrimaryCtxRetain(&trial->context, device);
+  if (result != CUDA_SUCCESS) {
+    free(trial);
+    return result;
+  }
+  trialStage(stage, MDRT_TRIAL_ENTER);
+  result = cuCtxPushCurrent(trial->context);
+  if (result != CUDA_SUCCESS) {
+    cuDevicePrimaryCtxRelease(device);
+    free(trial);
+    return result;
+  }
+  for (int32_t i = 0; i < events; ++i) {
+    trialStage(stage, MDRT_TRIAL_CREATE_EVENT);
+    result = cuEventCreate(&trial->events[i], 0);
+    if (result != CUDA_SUCCESS)
+      break;
+    ++trial->eventCount;
+  }
+  result = trialLeave(result);
+  if (result == CUDA_SUCCESS)
+    *out = trial;
+  else
+    mdrtTrialClose(trial);
+  return result;
+}
+
+int32_t mdrtTrialClose(void *handle) {
+  struct TimingTrial *trial = handle;
+  if (!trial)
+    return CUDA_ERROR_INVALID_HANDLE;
+  CUresult result = cuCtxPushCurrent(trial->context);
+  if (result == CUDA_SUCCESS) {
+    if (trial->capturing)
+      result = trialEndCapture(trial, NULL);
+    if (trial->stream)
+      result = trialFirstError(result, cuStreamSynchronize(trial->stream));
+    for (struct TrialAllocation *a = trial->allocations; a; a = a->next)
+      result = trialFirstError(result, cuMemFree(a->pointer));
+    for (int32_t i = 0; i < trial->eventCount; ++i)
+      result = trialFirstError(result, cuEventDestroy(trial->events[i]));
+    if (trial->stream)
+      result = trialFirstError(result, cuStreamDestroy(trial->stream));
+    result = trialLeave(result);
+  }
+  result = trialFirstError(result, cuDevicePrimaryCtxRelease(trial->device));
+  while (trial->allocations) {
+    struct TrialAllocation *a = trial->allocations;
+    trial->allocations = a->next;
+    free(a);
+  }
+  free(trial);
+  return result;
+}
+
+/* Each operation restores the caller's current context, including when the
+   driver returns an error. Queries that take only a device need no context. */
+#define TRIAL_ENTER(handle)                                                   \
+  struct TimingTrial *trial = (handle);                                       \
+  if (!trial)                                                                 \
+    return CUDA_ERROR_INVALID_HANDLE;                                         \
+  CUresult result = cuCtxPushCurrent(trial->context);                          \
+  if (result != CUDA_SUCCESS)                                                 \
+    return result
+
+int32_t mdrtTrialStart(void *handle) {
+  TRIAL_ENTER(handle);
+  if (trial->stream)
+    return trialLeave(CUDA_ERROR_INVALID_VALUE);
+  return trialLeave(cuStreamCreate(&trial->stream, CU_STREAM_NON_BLOCKING));
+}
+
+int32_t mdrtTrialAllocate(void *handle, uint64_t bytes, const void *input,
+                          uint64_t *pointer, int32_t *stage) {
+  trialStage(stage, MDRT_TRIAL_ENTER);
+  TRIAL_ENTER(handle);
+  trialStage(stage, MDRT_TRIAL_ALLOCATE);
+  if (!pointer)
+    return trialLeave(CUDA_ERROR_INVALID_VALUE);
+  struct TrialAllocation *allocation = malloc(sizeof(*allocation));
+  if (!allocation)
+    return trialLeave(CUDA_ERROR_OUT_OF_MEMORY);
+
+  result = cuMemAlloc(&allocation->pointer, bytes);
+  if (result != CUDA_SUCCESS) {
+    free(allocation);
+    return trialLeave(result);
+  }
+  allocation->next = NULL;
+  *trial->nextAllocation = allocation;
+  trial->nextAllocation = &allocation->next;
+  *pointer = allocation->pointer;
+  trialStage(stage, MDRT_TRIAL_INITIALIZE);
+  return trialLeave(input ? cuMemcpyHtoD(allocation->pointer, input, bytes)
+                          : cuMemsetD8(allocation->pointer, 0, bytes));
+}
+
+int32_t mdrtTrialRead(void *handle, void *host, uint64_t device, uint64_t bytes) {
+  TRIAL_ENTER(handle);
+  return trialLeave(cuMemcpyDtoH(host, device, bytes));
+}
+
+int32_t mdrtTrialReadStrided(void *handle, void *host, uint64_t device,
+                             uint64_t pitch, uint64_t width, uint64_t rows) {
+  TRIAL_ENTER(handle);
+  CUDA_MEMCPY2D copy = {0};
+  copy.srcMemoryType = CU_MEMORYTYPE_DEVICE;
+  copy.srcDevice = device;
+  copy.srcPitch = pitch;
+  copy.dstMemoryType = CU_MEMORYTYPE_HOST;
+  copy.dstHost = host;
+  copy.dstPitch = copy.WidthInBytes = width;
+  copy.Height = rows;
+  return trialLeave(cuMemcpy2DUnaligned(&copy));
+}
+
+int32_t mdrtTrialClear(void *handle, uint64_t pointer, uint64_t bytes) {
+  TRIAL_ENTER(handle);
+  return trialLeave(trial->stream
+                        ? cuMemsetD8Async(pointer, 0, bytes, trial->stream)
+                        : CUDA_ERROR_INVALID_HANDLE);
+}
+
+int32_t mdrtTrialSynchronize(void *handle, int32_t wholeContext) {
+  TRIAL_ENTER(handle);
+  if (wholeContext)
+    return trialLeave(cuCtxSynchronize());
+  return trialLeave(trial->stream ? cuStreamSynchronize(trial->stream)
+                                 : CUDA_ERROR_INVALID_HANDLE);
+}
+
+int32_t mdrtTrialLoad(void *handle, const void *image, void **module,
+                      int32_t *stage) {
+  trialStage(stage, MDRT_TRIAL_ENTER);
+  TRIAL_ENTER(handle);
+  trialStage(stage, MDRT_TRIAL_LOAD);
+  if (!module || !image)
+    return trialLeave(CUDA_ERROR_INVALID_VALUE);
+  CUmodule loaded = NULL;
+  result = cuModuleLoadData(&loaded, image);
+  *module = loaded;
+  return trialLeave(result);
+}
+
+int32_t mdrtTrialUnload(void *handle, void *module) {
+  TRIAL_ENTER(handle);
+  return trialLeave(cuModuleUnload(module));
+}
+
+int32_t mdrtTrialFunction(void *handle, void *module, const char *name,
+                           int32_t dynamicShared, void **function) {
+  TRIAL_ENTER(handle);
+  if (!function || !name)
+    return trialLeave(CUDA_ERROR_INVALID_VALUE);
+  CUfunction found = NULL;
+  result = cuModuleGetFunction(&found, module, name);
+  if (result == CUDA_SUCCESS && dynamicShared >= 0)
+    result = cuFuncSetAttribute(found,
+                               CU_FUNC_ATTRIBUTE_MAX_DYNAMIC_SHARED_SIZE_BYTES,
+                               dynamicShared);
+  *function = found;
+  return trialLeave(result);
+}
+
+int32_t mdrtTrialSetDynamicShared(void *handle, void *function, int32_t bytes) {
+  TRIAL_ENTER(handle);
+  return trialLeave(cuFuncSetAttribute(
+      function, CU_FUNC_ATTRIBUTE_MAX_DYNAMIC_SHARED_SIZE_BYTES, bytes));
+}
+
+int32_t mdrtTrialFunctionAttribute(void *handle, void *function,
+                                    int32_t attribute, int32_t *value) {
+  TRIAL_ENTER(handle);
+  return trialLeave(cuFuncGetAttribute(value, (CUfunction_attribute)attribute,
+                                      function));
+}
+
+int32_t mdrtTrialOccupancy(void *handle, void *function, int32_t threads,
+                           uint64_t shared, int32_t *blocks) {
+  TRIAL_ENTER(handle);
+  return trialLeave(cuOccupancyMaxActiveBlocksPerMultiprocessor(
+      blocks, function, threads, shared));
+}
+
+int32_t mdrtTrialLaunch(void *handle, void *function, uint32_t gridX,
+                        uint32_t blockX, uint32_t shared, void **args,
+                        int32_t cooperative) {
+  TRIAL_ENTER(handle);
+  if (!trial->stream)
+    return trialLeave(CUDA_ERROR_INVALID_HANDLE);
+  if (cooperative)
+    return trialLeave(cuLaunchCooperativeKernel(
+        function, gridX, 1, 1, blockX, 1, 1, shared, trial->stream, args));
+  return trialLeave(cuLaunchKernel(function, gridX, 1, 1, blockX, 1, 1, shared,
+                                  trial->stream, args, NULL));
+}
+
+int32_t mdrtTrialCaptureBegin(void *handle) {
+  TRIAL_ENTER(handle);
+  if (!trial->stream)
+    return trialLeave(CUDA_ERROR_INVALID_HANDLE);
+  result =
+      cuStreamBeginCapture(trial->stream, CU_STREAM_CAPTURE_MODE_THREAD_LOCAL);
+  if (result == CUDA_SUCCESS)
+    trial->capturing = true;
+  return trialLeave(result);
+}
+
+int32_t mdrtTrialMark(void *handle, int32_t index) {
+  TRIAL_ENTER(handle);
+  if (index < 0 || index >= trial->eventCount || !trial->capturing)
+    return trialLeave(CUDA_ERROR_INVALID_VALUE);
+  return trialLeave(cuEventRecordWithFlags(
+      trial->events[index], trial->stream, CU_EVENT_RECORD_EXTERNAL));
+}
+
+int32_t mdrtTrialCaptureEnd(void *handle, void **graph) {
+  TRIAL_ENTER(handle);
+  if (!trial->capturing)
+    return trialLeave(graph ? CUDA_ERROR_INVALID_VALUE : CUDA_SUCCESS);
+  return trialLeave(trialEndCapture(trial, graph));
+}
+
+int32_t mdrtTrialInstantiate(void *handle, void *graph, void **exec) {
+  TRIAL_ENTER(handle);
+  if (!exec)
+    return trialLeave(CUDA_ERROR_INVALID_VALUE);
+  CUgraphExec executable = NULL;
+  result = cuGraphInstantiateWithFlags(&executable, graph, 0);
+  *exec = executable;
+  return trialLeave(result);
+}
+
+int32_t mdrtTrialReplay(void *handle, void *exec) {
+  TRIAL_ENTER(handle);
+  return trialLeave(trial->stream ? cuGraphLaunch(exec, trial->stream)
+                                 : CUDA_ERROR_INVALID_HANDLE);
+}
+
+int32_t mdrtTrialDestroyGraph(void *handle, void *graph, void *exec) {
+  TRIAL_ENTER(handle);
+  if (exec)
+    result = cuGraphExecDestroy(exec);
+  if (graph)
+    result = trialFirstError(result, cuGraphDestroy(graph));
+  return trialLeave(result);
+}
+
+int32_t mdrtTrialElapsed(void *handle, int32_t first, int32_t last, float *ms) {
+  TRIAL_ENTER(handle);
+  if (first < 0 || first >= trial->eventCount ||
+      last < 0 || last >= trial->eventCount)
+    return trialLeave(CUDA_ERROR_INVALID_VALUE);
+  return trialLeave(cuEventElapsedTime(ms, trial->events[first],
+                                     trial->events[last]));
+}
+
+#undef TRIAL_ENTER
+
+const char *mdrtTrialErrorName(int32_t result) {
+  const char *name = NULL;
+  return cuGetErrorName((CUresult)result, &name) == CUDA_SUCCESS ? name : NULL;
 }

@@ -475,8 +475,9 @@ sizes. AUTO height uses the perpendicular face heights, cutoff, and atom
 count. `mdir check` reports preflight under `run.neighbors.towers_shape`
 with `--json`. It checks compiled occupancy when the device, toolkit, and an
 eligible region are available. Run setup requires a visible CUDA device.
-At the resolved height, the setup trial times feasible launches on a private
-copy of the initial frame, including the moving rebuild, direct force (or
+At the resolved height, the setup trial uses the CUDA runtime's trial entries
+to time feasible launches on a private copy of the initial frame
+(D[towers-mdrt-trial]), including the moving rebuild, direct force (or
 force and virial under pressure coupling), and cooperative finish. It
 repeats up to five fastest launches five times in shuffled order, adding
 the fastest launch of an unrepresented feasible split. For each sample,

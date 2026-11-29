@@ -357,6 +357,25 @@ dropped otherwise, a frame whose copies were in flight at the failure among
 them, and the run ends with the runtime's report of the failure, once
 (`test/Driver/frame-writer-fault-gpu.test`).
 
+### 5.4 CUDA timing trials
+
+The trial ABI in `include/mdir/Runtime/TrialABI.h` lets setup measure
+candidate kernels and check compiled occupancy with the CUDA runtime
+(D[towers-mdrt-trial]). Its entries return CUDA status codes to the
+caller. The caller can obtain a status name from `mdrtTrialErrorName`.
+Trial operations restore the caller's current context and keep their
+stream, events, and allocations outside the run's pool, memory accounts,
+and profile.
+
+| Entries | Operation |
+|---|---|
+| `mdrtTrialDevice`, `mdrtTrialAttribute`, `mdrtTrialIdentity` | Query a device, its launch limits, and its UUID and driver version. |
+| `mdrtTrialOpen`, `mdrtTrialStart`, `mdrtTrialClose` | Retain the primary context and create a fixed event array, start a private non-blocking stream when needed, and release the trial and its buffers. |
+| `mdrtTrialAllocate`, `mdrtTrialRead`, `mdrtTrialReadStrided`, `mdrtTrialClear`, `mdrtTrialSynchronize` | Allocate and initialize buffers, read them, clear them on the stream, and synchronize the stream or context. |
+| `mdrtTrialLoad`, `mdrtTrialUnload`, `mdrtTrialFunction`, `mdrtTrialSetDynamicShared`, `mdrtTrialFunctionAttribute`, `mdrtTrialOccupancy` | Manage compiled modules and query or configure kernels. |
+| `mdrtTrialLaunch` | Launch an ordinary or cooperative kernel on the trial stream. |
+| `mdrtTrialCaptureBegin`, `mdrtTrialMark`, `mdrtTrialCaptureEnd`, `mdrtTrialInstantiate`, `mdrtTrialReplay`, `mdrtTrialDestroyGraph`, `mdrtTrialElapsed` | Capture thread-local graphs with external event markers, replay them, and read elapsed event intervals. A capture can also end by discarding the graph. |
+
 ## 6. Reference interpreter
 
 V1 decided against an interpreter. The options that were considered:
