@@ -20,6 +20,7 @@
 #include "llvm/TargetParser/Triple.h"
 #include "llvm/TargetParser/X86TargetParser.h"
 #include "llvm/Passes/PassBuilder.h"
+#include "llvm/Support/CommandLine.h"
 #include "llvm/Support/ThreadPool.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Path.h"
@@ -819,6 +820,12 @@ static constexpr llvm::OptimizationLevel hostLevel = llvm::OptimizationLevel::O3
 
 llvm::StringRef compiler::hostOptimization() {
   return hostLevel == llvm::OptimizationLevel::O3 ? "O3" : "O2";
+}
+
+std::string compiler::hostCodegen() {
+  const auto &options = llvm::cl::getRegisteredOptions();
+  return (options.contains("pre-RA-sched") ? "pre-RA-sched=fast " : "") +
+         ("host-opt=" + hostOptimization()).str();
 }
 
 void compiler::optimizeHostModule(llvm::Module &module,

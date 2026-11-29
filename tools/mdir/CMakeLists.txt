@@ -1,6 +1,6 @@
 # The driver compiles and runs in its own process, so it links the compiler
 # (MDIRCompiler, with the MLIR of the lowerings alone, #655) and the
-# execution engine.
+# owned JIT in MDIRSimulation.
 set(LLVM_LINK_COMPONENTS
   Core
   Support
@@ -51,7 +51,6 @@ target_link_libraries(mdir PRIVATE
   MDIRMDRT
   MDIRMDToMDExec
   MDIRMDTransforms
-  MLIRExecutionEngine
   )
 # Compiled code calls the functions of the driver through the symbols that
 # Run.cpp gives the engine, and those of the runtime through its library, so

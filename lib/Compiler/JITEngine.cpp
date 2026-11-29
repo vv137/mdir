@@ -15,11 +15,10 @@ using namespace llvm;
 using namespace llvm::orc;
 using namespace mdir::compiler;
 namespace {
-/// LLVM's module pipeline and then the code generator (D269), as
-/// `mdir run` compiles. The cache is asked first, for the module as the
-/// lowering made it: its key is the bitcode before the pipeline, so that a
-/// hit costs neither the pipeline nor the code generation, and its
-/// description of the machine names the level (`hostOptimization`).
+/// The shared host compiler for Python simulations and `mdir run`
+/// (D[cli-owned-jit]). The cache keys the bitcode before LLVM's module
+/// pipeline, so a hit skips optimization (D269) and code generation.
+/// The machine description includes the optimization level.
 class OptimizingCompiler : public IRCompileLayer::IRCompiler {
 public:
   OptimizingCompiler(std::unique_ptr<TargetMachine> machine, ObjectCache *cache)
