@@ -1266,6 +1266,30 @@
               "type": "integer",
               "minimum": 0
             },
+            "host_compiled": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "host_read": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "host_stored": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "host_rejected": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "host_saved_seconds": {
+              "type": "number",
+              "minimum": 0
+            },
+            "host_compile_seconds": {
+              "type": "number",
+              "minimum": 0
+            },
             "skin_search_host_compiled": {
               "type": "integer",
               "minimum": 0

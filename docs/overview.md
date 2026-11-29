@@ -84,7 +84,7 @@ flowchart TD
     CONV --> EXV["md_exec, value form<br/>reuse-neighbors, expose-validity, fuse-loops,<br/>accumulate-destinations, fold-tables,<br/>assign-precision, assign-algebra"]
     EXV --> CPU["CPU: assign-storage, convert-md-exec-to-loops,<br/>fixed-order-reductions, OpenMP, LLVM"]
     EXV --> GPU["GPU: choose-scatter, assign-storage on the device,<br/>assign-streams, stage bodies,<br/>convert-md-exec-to-gpu, NVVM, cubins"]
-    CPU --> JIT["MLIR ExecutionEngine<br/>host code at O3, linked with the runtime"]
+    CPU --> JIT["MDIR host JIT<br/>host code at O3, linked with the runtime"]
     GPU --> JIT
     JIT --> RT["mdrt runtime<br/>CPU: pocketfft, OpenMP threads<br/>GPU: launches, memory pool, cuFFT, cuBLAS"]
     RT --> OUT["Log, energies, trajectories,<br/>checkpoints, manifest, Python state"]
@@ -163,7 +163,7 @@ Table 3.3 describes those over `md_exec`
 
 | Concern | Target |
 |---|---|
-| CPU | `scf` loops, `scf.parallel` made OpenMP with more than one thread, then the LLVM dialect; reductions folded over fixed chunks (D171); host code at O3 in MLIR's `ExecutionEngine` (D269) |
+| CPU | `scf` loops, `scf.parallel` made OpenMP with more than one thread, then the LLVM dialect; reductions folded over fixed chunks (D171); host code at O3 in MDIR's owned JIT (D269, D[cli-owned-jit]) |
 | NVIDIA GPU | The `gpu` dialect, NVVM, and LLVM's NVPTX back end; each kernel a GPU module of its own, serialized in parallel to a cubin for the device's architecture by `ptxas`, or to PTX that the driver compiles where that is not possible (D214) |
 | Structures that are not loops over a set | Templates written in MLIR (`lib/Runtime/Templates/`): the builds of the neighbor matrix and of the groups, the spatial sort, and particle mesh Ewald on a device, parsed into the module and specialized by its constants ([white paper, Section 3.5](paper/03-design.md#35-lowerings-and-templates)) |
 | Dense math of neural stages | Batched bodies of `linalg`; on a device, products as calls of cuBLAS (D302) |

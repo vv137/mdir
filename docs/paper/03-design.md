@@ -764,14 +764,16 @@ lowered, so the grid, order and precision are available to optimization.
 ## 3.6 Compilation at run time, and the runtime
 
 `mdir run` compiles before it runs. It builds the module, parses it, runs
-the pipeline, and hands the result to MLIR's `ExecutionEngine`, which
-runs LLVM's module pipeline at O3 on the host code, inlining the helpers
-of the lowering and keeping their arrays in registers (D269), and
-then its code generator at the default level
+the pipeline, and passes the result to MDIR's owned JIT. On a cache miss,
+the JIT runs LLVM's module pipeline at O3 on the host code, inlining the
+helpers of the lowering and keeping their arrays in registers (D269),
+then runs the code generator at the default level
 (the most aggressive level measured no faster on the Amber suite,
 D197), with the fast list scheduler, whose time does not grow
 exponentially with the calls of a block as the default's can (D150), and
-links it with the runtime. Each kernel is a GPU module of its own.
+stores the relocatable host object when caching is enabled. The JIT links
+the host object with the runtime on every run (D[cli-owned-jit]). Each
+kernel is a GPU module of its own.
 The modules are serialized in parallel on the threads of the process
 (D214). Their architecture is that of the device that
 will run them, which the compiler asks of NVML when it lowers the
