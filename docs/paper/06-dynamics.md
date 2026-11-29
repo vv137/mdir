@@ -950,7 +950,7 @@ scaling if the test of Section 4.1 holds, so a change of the cell does not
 force a build (D80).
 
 **The work of a scaling.** The conserved energy must take away the energy
-a scaling gives the system. The default (`work = "TROTTER"`, D92) scales
+a scaling gives the system. `work = "TROTTER"` (D92), which `AUTO` takes with constraints (below), scales
 within the drift of the last step of a period, after eqs. (S12a–d) of
 [[Bernetti2020]](references.md#bernetti2020): the step kicks half, drifts half, scales the positions
 by $\mu$ and the velocities by $1/\mu$, drifts the other half,
@@ -1062,7 +1062,7 @@ $(1.3\pm1.4)\times10^{-4}$ of it, the standard deviation of $V$ is 0.99
 of it, and the isothermal compressibility from that deviation, the
 variance of $V$ over $k_BT\langle V\rangle$, is
 $(6.99\pm0.24)\times10^{-5}$ against $(7.12\pm0.21)\times10^{-5}$ /bar.
-`TROTTER` stays the default for its rate. `EXACT` costs one evaluation
+With constraints `AUTO` keeps `TROTTER` for its rate (below). `EXACT` costs one evaluation
 per period, 2.6% of the rate at $N_P = 50$ (697.1 against 715.8 ns/day
 with `TROTTER`) and 7.0% at $N_P = 10$ (593.7 against 638.6) on that
 system, one run each, and is the
@@ -1117,7 +1117,7 @@ At 1 fs no difference between the two counts is resolved at $G_P \le 0.61$. The 
 
 The limits are $G_\text{T}^\star = 0.5$ for the Trotter steps and $G_\text{E}^\star = 1.0$ for the exact ones. $G_\text{T}^\star$ is 1.6 times below the smallest gain with a resolved bias (0.81) and 1.2 times below the largest without one (0.61). `AUTO` takes `TROTTER` at $G_P \le G_\text{T}^\star$ and `EXACT` above it.
 
-With constraints, the bonds of hydrogen and the waters are gone from the sum. JAC NPT gives $G_P = 0.074$ at the settings of the suite (2 fs, $\tau_P$ 2 ps, $N_P = 25$), and 0.149 at 4 fs. Factor IX gives 0.046, Cellulose 0.152, and the protein–DNA system of #1073 0.239 (2 fs, $\tau_P$ 1 ps, $N_P = 50$). Without constraints that system gives 1.339. On JAC, three seeds of 1 ns per count, the 100 ps at the start left out, show no difference. At the settings of the suite $\langle T\rangle$ differs by −0.01 ± 0.04 K and $\langle V\rangle$ by +0.01 ± 0.03%. At $\tau_P$ = 0.33 ps, $G_P = 0.451$ just below the limit, the differences are +0.02 ± 0.01 K and +0.01 ± 0.03%. On these inputs `AUTO` therefore builds the program of `TROTTER`: `mdir emit` of the four NPT systems of the suite and of the protein–DNA system with constraints is byte for byte that of `main`, and their rates are within 0.2% of those of `main` (JAC NPT, about 1,400 ns/day, and the protein–DNA system, about 730 ns/day, on an RTX 4090, two jobs of two runs each). `mdir check` and the log give the estimate and warn above each limit. They diagnose and do not refuse: the warning names constraints, a longer `time_constant`, a shorter `time_step` or `interval`, and, under a Trotter count, `work = "EXACT"`.
+With constraints, the bonds of hydrogen and the waters are gone from the sum. JAC NPT gives $G_P = 0.074$ at the settings of the suite (2 fs, $\tau_P$ 2 ps, $N_P = 25$), and 0.149 at 4 fs. Factor IX gives 0.046, Cellulose 0.152, and the protein–DNA system of #1073 0.239 (2 fs, $\tau_P$ 1 ps, $N_P = 50$). Without constraints that system gives 1.339. On JAC, three seeds of 1 ns per count, the 100 ps at the start left out, show no difference. At the settings of the suite $\langle T\rangle$ differs by −0.01 ± 0.04 K and $\langle V\rangle$ by +0.01 ± 0.03%. At $\tau_P$ = 0.33 ps, $G_P = 0.451$ just below the limit, the differences are +0.02 ± 0.01 K and +0.01 ± 0.03%. On these inputs `AUTO` therefore builds the program of `TROTTER`: `mdir emit` of the four NPT systems of the suite and of the protein–DNA system with constraints is byte for byte that of `work = "TROTTER"`, and their rates are within 0.2% of those of `main` (JAC NPT, about 1,400 ns/day, and the protein–DNA system, about 730 ns/day, on an RTX 4090, two jobs of two runs each). `mdir check` and the log give the estimate and warn above each limit. They diagnose and do not refuse: the warning names constraints, a longer `time_constant`, a shorter `time_step` or `interval`, and, under a Trotter count, `work = "EXACT"`.
 
 **Schedule.** A period is $N_P - 2$ plain steps, a step that computes the
 virial (whose pressure gives $\mu$), and the Trotter step, followed by

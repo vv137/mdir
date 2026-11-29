@@ -44,7 +44,7 @@ At 1 fs and interval 50, `TROTTER` minus `EXACT` in $\langle T\rangle$:
 
 The limits:
 - **Trotter, 0.5.** It is 1.6 times below the smallest gain with a resolved bias (0.81) and 1.2 times below the largest without one (0.61).
-- **Exact, 1.0.** It is the gain above which the exact steps were resolved above the runs without a strain.
+- **Exact, 1.0.** It has no margin: the exact steps are resolved above the runs without a strain at 1.02, and nothing was measured between 0.81 (not resolved) and 1.02. The ruling named one limit, that of the Trotter steps. This second one only warns; it is an open question of the PR.
 
 ## 4. Constrained runs keep `TROTTER`, at the rate of `main`
 
@@ -61,9 +61,9 @@ On JAC, three seeds of 1 ns per count, `TROTTER` minus `EXACT`:
 - At the settings of the suite: −0.01 ± 0.04 K and +0.01 ± 0.03% in $\langle V\rangle$.
 - At $\tau_P$ 0.33 ps ($G_P$ = 0.451, below the limit): +0.02 ± 0.01 K and +0.01 ± 0.03%.
 
-`mdir emit` of the four NPT systems of the suite and of the constrained protein–DNA system is byte for byte that of `main`. On the protein–DNA system without constraints, AUTO emits `main`'s program of `work = "EXACT"`.
+`mdir emit` of the four NPT systems of the suite and of the constrained protein–DNA system is byte for byte that of `main` at the base c757144f6. At any base it is that of `work = "TROTTER"`, which `barostat-work-auto.test` checks on rigid water. On the protein–DNA system without constraints, AUTO emits `main`'s program of `work = "EXACT"`.
 
-Timings on an RTX 4090, two jobs, with `main` and the branch interleaved:
+Timings on an RTX 4090, two jobs, with `main` (code of f1976b2bf, the base c757144f6 differing only in docs) and the branch before its rebase interleaved:
 
 | System | `main` (ns/day) | Branch (ns/day) |
 |---|---|---|
@@ -86,4 +86,4 @@ The differences are within 0.2%.
 
 - Angles: an isotropic strain does not change them.
 - Custom tuple terms, and the affine response of the intermolecular forces.
-- A Trotter step that takes the pressure at the point of the scaling (#1084, option (c)) is a separate issue.
+- A Trotter step that takes the pressure at the point of the scaling is #1092.

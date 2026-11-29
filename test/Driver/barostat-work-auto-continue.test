@@ -1,0 +1,19 @@
+# `work = "AUTO"` is a rule of the input files and the control file
+# (D[barostat-work-auto]): a run stopped at its checkpoint and continued
+# with `--continue` resolves it again to the same closing steps, with the
+# same gain, and the checkpoint's fingerprint does not differ.
+#
+# REQUIRES: hdf5
+#
+# RUN: rm -rf %t && mkdir %t
+# RUN: cp %S/Inputs/triclinic/water.top %S/Inputs/triclinic/dodecahedron.gro %t
+# RUN: sed -n '/^#--- flex.toml/,/^#--- end/p' %S/barostat-work-auto.test | sed '1d;$d' > %t/flex.toml
+# RUN: sed -e '/^manifest/d' -e '/^\[output\]/a checkpoint = "part.h5"\ncheckpoint_interval = 50' %t/flex.toml > %t/part.toml
+# RUN: cd %t && %python %S/Inputs/exit_status.py mdir run --continue --max-walltime 0.000001 part.toml 2>&1 | FileCheck %s --check-prefix=FIRST
+# RUN: cd %t && mdir run --continue part.toml 2>&1 | FileCheck %s --check-prefix=SECOND
+# FIRST: MDIR: barostat_work {"category":"rule","gain":1.239{{[0-9]*}},{{.*}}"requested":"AUTO","value":"EXACT"}
+# FIRST: MDIR: stopped after step 50 on the wall time
+# FIRST: exit status 75
+# SECOND: MDIR: continues the run after step 50, from '{{.*}}part.h5', to step 100 (part 2)
+# SECOND: MDIR: barostat_work {"category":"rule","gain":1.239{{[0-9]*}},{{.*}}"requested":"AUTO","value":"EXACT"}
+# SECOND-NOT: written by a run of other physics or coupling

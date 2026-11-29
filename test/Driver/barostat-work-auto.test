@@ -49,6 +49,16 @@
 # RIGID-NOT: warning: the gain
 # RIGID: barostat_work TROTTER (G = 0.000 from 0 bonds that are not constrained
 
+# AUTO builds the program of the count it takes: that of `work = "TROTTER"`
+# on the rigid waters, whose rate is therefore unchanged, and that of
+# `work = "EXACT"` on the flexible ones.
+# RUN: mdir emit %t/rigid.toml > %t/rigid-auto.mlir
+# RUN: sed -e '/^time_constant = 1.0/a work = "TROTTER"' %t/rigid.toml > %t/rigid-trotter.toml
+# RUN: mdir emit %t/rigid-trotter.toml | diff - %t/rigid-auto.mlir
+# RUN: mdir emit %t/flex.toml > %t/flex-auto.mlir
+# RUN: sed -e '/^time_constant = 1.0/a work = "EXACT"' %t/flex.toml > %t/flex-exact.toml
+# RUN: mdir emit %t/flex-exact.toml | diff - %t/flex-auto.mlir
+
 # A count that is given is kept, and the warning above the Trotter limit
 # names the fixes, `work = "EXACT"` among them; that of the exact limit
 # follows.
