@@ -31,6 +31,8 @@ int main(int argc, char **argv) {
   auto fileSystem = take(driver::readSystem(c));
   // As `mdir run` does before it builds (D261).
   driver::resolveNeighborStructure(c, fileSystem);
+  // And `work = "AUTO"` of the barostat (D[barostat-work-auto]).
+  driver::resolveBarostatWork(c, fileSystem);
   if (argc == 3 && llvm::StringRef(argv[2]) == "--selections") {
     // The particles, from 0, that the masks of this control file select as
     // `mdir run` prepares them: the restrained ones (with a mass), those of
