@@ -2,7 +2,7 @@
 // embedding front end (D196, docs/python-segments.md).
 #ifndef MDIR_COMPILER_SIMULATION_H
 #define MDIR_COMPILER_SIMULATION_H
-#include "mdir/Compiler/CompileCache.h"
+#include "mdir/Compiler/Compile.h"
 #include "mdir/Driver/Checkpoint.h"
 #include "mdir/Driver/Model.h"
 #include "mdir/Driver/Profile.h"
@@ -19,9 +19,6 @@
 #include <vector>
 namespace mdir { namespace driver { struct Output; } }
 namespace mdir { namespace compiler {
-/// The directory of MDIR's runtime libraries, where the plugin of learned
-/// potentials is looked for beside them (D270).
-std::string getRuntimeDirectory();
 /// The activation of the entry that runs the parts of a simulation
 /// (D215).
 struct Activation;
@@ -123,11 +120,16 @@ public:
   /// With `frameProduct` as well, the program is the product program of a
   /// frame evaluator (D381, #726): its loop over frames
   /// evaluates no energy, and takes `evaluateFrameProduct` alone.
+  /// A checkpoint can pin the TOWERS height before compilation. The
+  /// simulation takes the rest of its state in continueFrom.
+  /// `retuneTowers` repeats setup with the requested cache policy.
   static llvm::Expected<std::unique_ptr<Simulation>>
   create(const model::PreparedModel &prepared, bool cache = true,
          CodeStore *store = nullptr, bool frames = false,
          bool frameProduct = false, bool frameProductPositions = false,
-         bool deviceBatch = false, bool frameProductDirection = false);
+         bool deviceBatch = false, bool frameProductDirection = false,
+         const driver::Checkpoint *checkpoint = nullptr,
+         bool retuneTowers = false);
   ~Simulation();
   Simulation(const Simulation &) = delete;
   Simulation &operator=(const Simulation &) = delete;

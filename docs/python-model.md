@@ -198,7 +198,8 @@ Python simulation had the neighbor matrix alone, and the rates of
 |---|---|---|
 | `Execution.term_streams` | `[execution] term_streams` | `"SINGLE"` (default), `"RECIPROCAL"`, or `"TERMS"` (D449). `Program.plan` records the resolved value as `term_streams` and the request as `term_streams_requested`. |
 | `Execution.step_graph` | `[execution] step_graph` | `"LAUNCH"` (default), `"GRAPH"`, or `"AUTO"`; `"SPANS"`, the default of `mdir run`, is refused (D448). Segmented simulations resolve AUTO to LAUNCH and refuse GRAPH. `Program.plan` records the resolved value and the reason for AUTO. |
-| `Execution.neighbor_structure` | `[execution] neighbor_structure` | `mdir.NeighborStructure.Auto` (the default, D261), `mdir.NeighborStructure.Matrix`, `mdir.NeighborStructure.Groups` |
+| `Execution.neighbor_structure` | `[execution] neighbor_structure` | `mdir.NeighborStructure.Auto` (the default, D261), `mdir.NeighborStructure.Matrix`, `mdir.NeighborStructure.Groups`, or `mdir.NeighborStructure.Towers` (periodic GPU mixed precision with deterministic mode off, D[towers-python]) |
+| `Execution.towers_shape` | `[execution] towers_shape` | `mdir.Auto` (default), or a dict of optional pins with the same keys and values as the inline table. Reading it back preserves the given keys and values. |
 | `System.pruned_distance` | `[energy] pruned_distance` | a length in nm or a unit quantity (D200), between `System.cutoff` and `System.pairlist_distance`; `0`, the default, keeps one list, and under `Auto` is the key not given: groups that `Auto` takes have the inner reach of the control file; or `mdir.Auto`, as `"AUTO"` (D281) |
 | `System.pairlist_distance` | `[energy] pairlist_distance` | a length in nm or a unit quantity; `None`, the default, follows the cutoff; or `mdir.Auto`, as `"AUTO"` of the control file (D281): the reaches that an earlier `mdir run` of the same key cached, else the defaults. A Python simulation measures no candidates |
 
@@ -217,6 +218,7 @@ out: the draw does not read the lists.
 | Case | Message |
 |---|---|
 | `Groups` with `Target.CPU`, or with `Execution.deterministic` | `model: 'neighbor_structure = "GROUPS"' needs 'target = "GPU"' and not 'deterministic'` |
+| `Towers` with a CPU target or a precision other than mixed | `TOWERS requires the GPU target and mixed precision` |
 | `pruned_distance` with `Matrix`, or with `Auto` on the CPU or in the deterministic mode | `model: 'pruned_distance' keeps a dual list, which needs 'neighbor_structure = "GROUPS"', or "AUTO" on a GPU and not 'deterministic'` |
 | `pruned_distance` not between the cutoff and the pairlist distance | `model: 'pruned_distance' is not between 'cutoff' and 'pairlist_distance'` |
 | a negative or non-finite `pruned_distance` | `System.pruned_distance must be positive, or 0 for one list` |
@@ -236,10 +238,10 @@ reach and the test of the inner list from the refreshes of the structures
 that it leaves as matrices
 (`test/Dialect/MDExec/Transforms/choose-neighbors.mlir`).
 
-`Program.plan["neighbor_structure"]` is `"matrix"` or `"groups"`, the
+`Program.plan["neighbor_structure"]` is `"matrix"`, `"groups"`, or `"towers"`, the
 structure that the program builds (`Auto` resolved for the system;
 D261), `Program.plan["neighbor_structure_requested"]` what was
-asked (`"auto"`, `"matrix"`, or `"groups"`, the
+asked (`"auto"`, `"matrix"`, `"groups"`, or `"towers"`, the
 `neighbor_structure_requested` of a manifest of `mdir run`),
 `Program.plan["neighbor_structure_reason"]` why (`"given"`, or the words of
 the log of `mdir run`), `Program.plan["rigid_units"]` the route of the rigid units, `"units"` or `"general"`,
@@ -265,6 +267,13 @@ not take the choice of the `mdir` of a dirty build. `Program.pipeline` has
 `md-exec-reuse-neighbors`, so the key of the code that a `Program` keeps
 (D236), which holds the pipeline and the module, tells the structures
 apart.
+
+For a TOWERS program, `Program.plan["towers_shape"]` holds the same setup
+report as `effective.towers_shape` in the run manifest, and
+`Program.plan["towers_cell_height"]` holds the resolved `"FULL"` or
+`"HALF"`. These keys appear only on TOWERS programs. The requested
+`[execution] towers_shape` is an execution entry of the checkpoint
+fingerprint when given.
 
 **What follows the structure.**
 

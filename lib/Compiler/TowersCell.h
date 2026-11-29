@@ -5,7 +5,7 @@
 #include <array>
 #include <cmath>
 
-namespace mdir::tool {
+namespace mdir::compiler {
 struct TowersCell {
   explicit TowersCell(const driver::System &system)
       : triclinic(system.tilt[0] || system.tilt[1] || system.tilt[2]),
@@ -64,4 +64,4 @@ struct TowersCell {
   std::array<double, 9> lattice;
   std::array<double, 3> heights;
 };
-} // namespace mdir::tool
+} // namespace mdir::compiler

@@ -3,7 +3,7 @@
 #include "TowersTrialInputs.h"
 #include "mdir/Conversion/TowersBuild.h"
 
-namespace mdir::tool {
+namespace mdir::compiler {
 struct TowersTrial;
 struct DropTowersTrial {
   void operator()(TowersTrial *) const;
@@ -26,4 +26,4 @@ struct TowersTiming {
 llvm::Expected<TowersTiming>
 measureTowersTrial(TowersTrial &frame, const std::string &image,
                    const driver::TowersShape &shape, bool pressure);
-} // namespace mdir::tool
+} // namespace mdir::compiler

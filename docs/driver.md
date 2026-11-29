@@ -436,8 +436,8 @@ PTX, cubin and host object counts distinguish cache hits from compilation.
 `shared_lowering` indicates reuse of the other candidate’s common passes. Set `step_graph` to the
 record's `value` to pin that choice and skip the trial. Python exposes
 `LAUNCH`, `GRAPH` and `AUTO` through `Execution.step_graph` and refuses
-`SPANS`. Python also refuses GRAPH because it does not support TOWERS,
-and its segmented simulations resolve AUTO to LAUNCH. `mdir pin MANIFEST`
+`SPANS`. Python's segmented simulations also refuse GRAPH and resolve AUTO
+to LAUNCH. `mdir pin MANIFEST`
 prints the latest start event's resolved `[execution]` keys as TOML,
 including the TOWERS shape when present, with its resolved `screen`
 (D460), and the step timings in a comment.
@@ -475,11 +475,17 @@ reason; `mdir pin MANIFEST` writes the key.
 For periodic TOWERS, `[execution] towers_shape` defaults to `"AUTO"` and
 accepts an inline table such as `{threads = 512, blocks_per_sm = 2, panel = 352,
 stripe = 384, records = 1536, split = 1, cell_height = "HALF"}` on one
-TOML line. The device limits and initial cell populations determine tile
-sizes. AUTO height uses the perpendicular face heights, cutoff, and atom
-count. `mdir check` reports preflight under `run.neighbors.towers_shape`
+TOML line. Python takes the same pins in an `Execution.towers_shape` dict
+or `mdir.Auto` for automatic selection. The device limits and initial
+cell populations determine tile sizes. AUTO height uses the perpendicular
+face heights, cutoff, and atom count. `mdir check` reports preflight under
+`run.neighbors.towers_shape`
 with `--json`. It checks compiled occupancy when the device, toolkit, and an
 eligible region are available. Run setup requires a visible CUDA device.
+The shared compiler library selects the launch shape in
+`lib/Compiler/TowersShape.cpp`, specializes the pair kernels in
+`lib/Compiler/TowersSpecialization.cpp`, and runs the timing trial in
+`lib/Compiler/TowersTrial.cpp` (D[towers-python]).
 At the resolved height, the setup trial uses the CUDA runtime's trial entries
 to time feasible launches on a private copy of the initial frame
 (D463), including the moving rebuild, direct force (or

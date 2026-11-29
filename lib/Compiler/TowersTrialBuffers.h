@@ -4,7 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace mdir::tool {
+namespace mdir::compiler {
 struct TowersTrialBufferSizes {
   // Reserve room for the full tensor, including for diagonal virial kernels.
   static constexpr size_t virial =
@@ -44,4 +44,4 @@ struct TowersTrialBufferSizes {
       arrivals, state, failed, words, low, high, bonds, exclusionIndex, retries,
       output;
 };
-} // namespace mdir::tool
+} // namespace mdir::compiler

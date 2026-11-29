@@ -316,6 +316,8 @@ struct Execution {
   /// or TERMS, as the control file's.
   std::string termStreams = "SINGLE";
   driver::NeighborStructure neighborStructure = driver::NeighborStructure::Auto;
+  /// `[execution] towers_shape`: AUTO, or an inline table of pins.
+  std::optional<driver::TowersShapeTable> towersShape;
   /// `[performance] rigid_units` (D424): the pairs of the
   /// rigid kinds of D403 by units, resolved as the control file's.
   driver::RigidUnits rigidUnits = driver::RigidUnits::Auto;

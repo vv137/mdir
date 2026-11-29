@@ -8,6 +8,7 @@
 #include <pybind11/stl.h>
 #include <memory>
 #include <cstdlib>
+#include <limits>
 #include <mutex>
 #include <stdexcept>
 #include <optional>
@@ -58,6 +59,33 @@ struct Version {
 template <class T> struct Input : Version { T value; std::optional<size_t> particleCount; };
 /// The type of `mdir.Auto` (D281).
 struct AutoValue {};
+
+static py::object toPython(const llvm::json::Value &value) {
+  if (const auto *object = value.getAsObject()) {
+    py::dict result;
+    for (const auto &[key, item] : *object)
+      result[py::str(key.str())] = toPython(item);
+    return result;
+  }
+  if (const auto *array = value.getAsArray()) {
+    py::list result;
+    for (const auto &item : *array)
+      result.append(toPython(item));
+    return result;
+  }
+  if (auto string = value.getAsString())
+    return py::str(string->str());
+  if (auto flag = value.getAsBoolean())
+    return py::bool_(*flag);
+  if (auto integer = value.getAsInteger())
+    return py::int_(*integer);
+  if (auto integer = value.getAsUINT64())
+    return py::int_(*integer);
+  if (auto number = value.getAsNumber())
+    return py::float_(*number);
+  return py::none();
+}
+
 template <class T, class V>
 static void property(py::class_<Input<T>, std::shared_ptr<Input<T>>> &c,
                      const char *name, V T::*member) {
@@ -240,6 +268,7 @@ PYBIND11_MODULE(_core, m) {
   py::enum_<driver::NeighborStructure>(m, "NeighborStructure")
     .value("Matrix", driver::NeighborStructure::Matrix)
     .value("Groups", driver::NeighborStructure::Groups)
+    .value("Towers", driver::NeighborStructure::Towers)
     .value("Auto", driver::NeighborStructure::Auto);
   // `[performance] rigid_units` (D424).
   py::enum_<driver::RigidUnits>(m, "RigidUnits")
@@ -729,6 +758,44 @@ PYBIND11_MODULE(_core, m) {
   property(execution, "step_graph", &model::Execution::stepGraph);
   property(execution, "term_streams", &model::Execution::termStreams);
   property(execution, "neighbor_structure", &model::Execution::neighborStructure);
+  execution.def_property("towers_shape", [](const Input<model::Execution> &o) -> py::object {
+    if (!o.value.towersShape)
+      return py::cast(AutoValue{});
+    py::dict result;
+    for (const auto &[key, value] : *o.value.towersShape)
+      result[py::str(key)] = py::cast(value);
+    return result;
+  }, [](Input<model::Execution> &o, py::object value) {
+    std::optional<driver::TowersShapeTable> shape;
+    if (!py::isinstance<AutoValue>(value)) {
+      if (!py::isinstance<py::dict>(value))
+        throw InputError("Execution.towers_shape takes mdir.Auto or a dict");
+      shape.emplace();
+      for (const auto &[key, pin] : py::reinterpret_borrow<py::dict>(value)) {
+        if (!py::isinstance<py::str>(key))
+          throw InputError("Execution.towers_shape keys must be strings");
+        auto &field = shape->emplace_back(py::cast<std::string>(key),
+                                          std::monostate{}).second;
+        if (py::isinstance<py::str>(pin)) {
+          field = py::cast<std::string>(pin);
+        } else if (PyLong_Check(pin.ptr()) && !PyBool_Check(pin.ptr())) {
+          int overflow = 0;
+          int64_t count = PyLong_AsLongLongAndOverflow(pin.ptr(), &overflow);
+          if (PyErr_Occurred())
+            throw py::error_already_set();
+          // Keep an out-of-range value out of range for the shared parser.
+          if (overflow)
+            count = overflow > 0 ? std::numeric_limits<int64_t>::max()
+                                 : std::numeric_limits<int64_t>::min();
+          field = count;
+        }
+      }
+      unwrap(driver::parseTowersShape(*shape));
+    }
+    o.value.towersShape = std::move(shape);
+    ++o.version;
+    o.given.insert("towers_shape");
+  });
   property(execution, "rigid_units", &model::Execution::rigidUnits);
   auto schedule = input<model::Schedule>(m, "Schedule");
   property(schedule, "steps", &model::Schedule::steps);
@@ -846,6 +913,10 @@ PYBIND11_MODULE(_core, m) {
       d["term_streams"] = resolved.resolveTermStreams().first.str();
       d["term_streams_requested"] = c.execution.termStreams;
       d["neighbor_structure"] = driver::getNeighborStructureName(resolved.neighborStructure);
+      if (c.towersShapeReport) {
+        d["towers_shape"] = toPython(*c.towersShapeReport);
+        d["towers_cell_height"] = resolved.towersSetup.launch.cellHeight;
+      }
       d["neighbor_structure_requested"] =
           driver::getNeighborStructureName(resolved.neighborStructureRequested);
       d["neighbor_structure_reason"] = resolved.neighborStructureReason;
@@ -1128,6 +1199,10 @@ PYBIND11_MODULE(_core, m) {
     })
     .def_property_readonly("periodic", [](const Checkpoint &c) { return c.periodic; })
     .def_property_readonly("integrator", [](const Checkpoint &c) { return c.integrator; })
+    .def_property_readonly("towers_cell_height", [](const Checkpoint &c) -> py::object {
+      if (c.towersCellHeight.empty()) return py::none();
+      return py::str(c.towersCellHeight);
+    })
     .def_property_readonly("velocity_offset", [](const Checkpoint &c) { return c.velocityOffset; })
     .def_property_readonly("precision", [](const Checkpoint &c) { return c.precision; })
     .def_property_readonly("timestep", [](const Checkpoint &c) { return c.timestep; })
@@ -1669,7 +1744,9 @@ PYBIND11_MODULE(_core, m) {
         created.emplace(compiler::Simulation::create(*prepared, useCache,
                                                      program->code.get(), frames,
                                                      frameProduct, frameProductPositions,
-                                                     false, frameProductDirection));
+                                                     false, frameProductDirection,
+                                                     taken ? &*taken : nullptr,
+                                                     /*retuneTowers=*/cache == false));
       }
       PySimulation result;
       result.program = std::move(program);

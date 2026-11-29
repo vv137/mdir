@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-namespace mdir::tool {
+namespace mdir::compiler {
 struct TowersTrial {
   int device, atoms, cells, exclusions;
   kernels::TowersLayout layout;
@@ -377,5 +377,5 @@ void DropTowersTrial::operator()(TowersTrial *f) const {
   delete f;
 }
 
-} // namespace mdir::tool
+} // namespace mdir::compiler
 #endif

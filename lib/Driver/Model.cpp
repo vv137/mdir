@@ -501,12 +501,25 @@ llvm::Expected<PreparedModel> mdir::model::prepare(
   c.reorder = execution.reorder;
   c.fastMath = execution.fastMath;
   c.neighborWidth = execution.neighborCapacity;
-  // The groups, with the refusal and the words of the control file
-  // (Reader::readExecution; D89, D245).
-  if (execution.neighborStructure != driver::NeighborStructure::Matrix &&
-      execution.neighborStructure != driver::NeighborStructure::Groups &&
-      execution.neighborStructure != driver::NeighborStructure::Auto)
+  c.neighborStructure = execution.neighborStructure;
+  if (c.neighborStructure != driver::NeighborStructure::Matrix &&
+      c.neighborStructure != driver::NeighborStructure::Groups &&
+      c.neighborStructure != driver::NeighborStructure::Auto &&
+      c.neighborStructure != driver::NeighborStructure::Towers)
     return unsupported("unsupported neighbor structure");
+  if (c.neighborStructure == driver::NeighborStructure::Towers) {
+    auto refusal = driver::towersExecutionRefusal(c.target, c.precision,
+                                                 c.deterministic);
+    if (!refusal.empty())
+      return input(refusal);
+  }
+  if (execution.towersShape) {
+    auto shape = driver::parseTowersShape(*execution.towersShape);
+    if (!shape)
+      return typed(shape.takeError());
+    c.towersShape = std::move(*shape);
+    c.towersShapeGiven = c.towersShapeTable = true;
+  }
   c.pythonSimulation = true;
   c.stepGraph = execution.stepGraph;
   if (c.stepGraph == "SPANS")
@@ -518,7 +531,6 @@ llvm::Expected<PreparedModel> mdir::model::prepare(
   if (c.termStreams != "SINGLE" && c.termStreams != "RECIPROCAL" &&
       c.termStreams != "TERMS")
     return input("term_streams requires SINGLE, RECIPROCAL or TERMS");
-  c.neighborStructure = execution.neighborStructure;
   c.rigidUnits = execution.rigidUnits;
   c.rigidUnitsGiven = execution.rigidUnits != driver::RigidUnits::Auto;
   if (c.neighborStructure == driver::NeighborStructure::Groups &&

@@ -96,6 +96,17 @@ mdir.read_checkpoint("prod.h5")           # a read-only view of a checkpoint
   fingerprint as `(group, name, value)` tuples, the tunables, and the
   provenance entries.
 
+For TOWERS, Python writes the resolved height to the checkpoint's
+`/parameters/mdir/towers_cell_height` attribute (D[towers-python]).
+`mdir.read_checkpoint(path).towers_cell_height` returns `"FULL"` or `"HALF"`,
+or `None` when the attribute is absent. As with `mdir run --continue`,
+`Simulation(program, checkpoint=path)` uses the saved height when present,
+including with an AUTO shape or a conflicting `Execution.towers_shape`
+pin. If the heights differ, the simulation resolves the shape again at
+the saved height before building its engine. `Program.plan` still describes
+the original compilation. A checkpoint from the continued simulation
+records the height it used.
+
 ### Errors
 
 - A build without HDF5: `UnsupportedError`.

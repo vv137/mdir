@@ -31,16 +31,24 @@ std::string getPipeline(const driver::Control &, const driver::Program &,
 /// (D284): "off" or "always" as MDIR_FUSED_PRUNE says, else
 /// "default", from a number of groups that depends on the architecture.
 llvm::StringRef getFusedPruningSetting();
+/// The CUDA toolkit whose libdevice the kernels of a GPU link: the one that
+/// CUDA_ROOT, CUDA_HOME, or CUDA_PATH names; else the copy of libdevice
+/// installed with mdir, <prefix>/share/mdir/cuda (a release build,
+/// D177); else the toolkit of the build; empty if there is none.
+std::string getCudaToolkitRoot();
 /// Points CUDA_ROOT at the toolkit whose libdevice and ptxas the kernels of
 /// a GPU take: the one the environment names (CUDA_ROOT, CUDA_HOME, or
 /// CUDA_PATH); else the copy of libdevice carried with the module that holds
 /// this code, `cuda` beside it (a wheel, D228) or
 /// `../share/mdir/cuda` (an installed release, D177); else that of the
-/// build, as for `mdir run` (tools/mdir/BugReport.cpp, getCudaToolkitRoot).
+/// build.
 void useCudaToolkit();
 /// The directory of the shared object or executable that holds this code
 /// (the Python extension, or `mdir`); empty if it cannot be told.
 std::string getModuleDirectory();
+/// The directory of MDIR's runtime libraries, where the plugin of learned
+/// potentials is looked for beside them (D270).
+std::string getRuntimeDirectory();
 /// For a GPU program, the options of the serialization of its kernels for
 /// the visible device `device` (mdir::getGpuPipelineOptions); else empty.
 /// Without `cache`, the serialization bypasses the compile cache
@@ -54,6 +62,8 @@ struct CompiledProgram {
   std::string pipeline, loweredIR;
   /// The options of the serialization of the GPU modules (getGpuOptions).
   std::string gpuOptions;
+  /// The TOWERS setup report, as in the run manifest.
+  std::optional<llvm::json::Value> towersShapeReport;
 };
 /// Owns all returned data; initializes no runtime and creates no files.
 /// Lower already-built IR; used by compiler integration and diagnostic tests.
@@ -69,9 +79,9 @@ llvm::Expected<CompiledProgram> compile(const model::PreparedModel &,
 /// a simulation lowers programs of its own. The errors of the build, of a
 /// GPU program in a build without CUDA, and of the GPU options are those of
 /// compile, and so is a derivative without a rule (checkDerivatives).
-/// Without `cache`, the lowering of the result reads and writes no entry of
-/// the compile cache (D217).
-llvm::Expected<CompiledProgram> plan(const model::PreparedModel &,
+/// Resolves the TOWERS shape in `prepared.control` before either build.
+/// Without `cache`, setup and lowering bypass the compile cache (D217).
+llvm::Expected<CompiledProgram> plan(model::PreparedModel &,
                                      bool cache = true);
 /// The control of the program that a simulation of a model with the control
 /// `control` builds and lowers: the program of its segments (D196), which

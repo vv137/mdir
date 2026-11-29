@@ -1,12 +1,12 @@
 #include "TowersRuntime.h"
 
 #if MDIR_HAS_CUDA
-#include "mdir/Compiler/Simulation.h"
+#include "mdir/Compiler/Compile.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/Support/DynamicLibrary.h"
 #include "llvm/Support/Path.h"
 
-namespace mdir::tool {
+namespace mdir::compiler {
 namespace {
 struct LoadedRuntime {
   llvm::sys::DynamicLibrary library;
@@ -14,7 +14,7 @@ struct LoadedRuntime {
   bool complete = false;
 
   LoadedRuntime() {
-    llvm::SmallString<256> path(compiler::getRuntimeDirectory());
+    llvm::SmallString<256> path(getRuntimeDirectory());
     if (path.empty())
       return;
     llvm::sys::path::append(path, "libmdrt_cuda.so");
@@ -37,5 +37,5 @@ const TowersRuntime *towersRuntime() {
   static const LoadedRuntime runtime;
   return runtime.complete ? &runtime.entries : nullptr;
 }
-} // namespace mdir::tool
+} // namespace mdir::compiler
 #endif

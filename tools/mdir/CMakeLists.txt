@@ -11,11 +11,6 @@ set(LLVM_LINK_COMPONENTS
 add_llvm_executable(mdir
   mdir.cpp
   BugReport.cpp
-  TowersRuntime.cpp
-  TowersSpecialization.cpp
-  TowersTrial.cpp
-  TowersTrialInputs.cpp
-  TowersShape.cpp
   Check.cpp
   Checkpoint.cpp
   Manifest.cpp
@@ -36,7 +31,6 @@ add_dependencies(mdir mdir-build-info)
 target_include_directories(mdir PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 if(MDIR_CUDA_FOUND)
   add_dependencies(mdir mdrt_cuda)
-  target_include_directories(mdir PRIVATE "${MDIR_CUDA_ROOT}/include")
 endif()
 llvm_update_compile_flags(mdir)
 target_link_libraries(mdir PRIVATE
@@ -63,7 +57,6 @@ target_link_libraries(mdir PRIVATE
 target_compile_definitions(mdir PRIVATE
   MDIR_LLVM_LIBRARY_DIR="${LLVM_LIBRARY_DIR}"
   MDIR_CUDA_VERSION="${MDIR_CUDA_VERSION}"
-  MDIR_CUDA_ROOT="${MDIR_CUDA_ROOT}"
   MDIR_HAS_CUDA=$<BOOL:${MDIR_CUDA_FOUND}>
   MDIR_VERSION="${PROJECT_VERSION}"
   )

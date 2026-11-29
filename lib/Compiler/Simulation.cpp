@@ -7,6 +7,7 @@
 // step of the period of coupling.
 #include "mdir/Compiler/Simulation.h"
 #include "mdir/Compiler/Compile.h"
+#include "mdir/Compiler/TowersShape.h"
 #include "mdir/Driver/Builder.h"
 #include "mdir/Driver/Checkpoint.h"
 #include "mdir/Driver/Fingerprint.h"
@@ -183,45 +184,7 @@ template <typename Function> Function *findRuntime(const char *name) {
   return reinterpret_cast<Function *>(
       llvm::sys::DynamicLibrary::SearchForAddressOfSymbol(name));
 }
-
-/// The directory of the runtime libraries: `MDIR_RUNTIME_DIR`; `lib` beside
-/// the module that holds this code, as a wheel places them (site-packages/
-/// mdir/lib, D228); `lib` next to a directory above it, as a
-/// build tree and an installed prefix place them; or that of the build.
-std::string findRuntimeDirectory() {
-  std::vector<std::string> candidates;
-  if (const char *named = std::getenv("MDIR_RUNTIME_DIR"); named && *named)
-    candidates.push_back(named);
-  std::string module = compiler::getModuleDirectory();
-  if (!module.empty()) {
-    llvm::SmallString<256> beside(module);
-    llvm::sys::path::append(beside, "lib");
-    candidates.push_back(std::string(beside));
-    // build/python/mdir/_core*.so takes build/lib; <prefix>/lib/pythonX.Y/
-    // site-packages/mdir/_core*.so takes <prefix>/lib.
-    llvm::SmallString<256> here(module);
-    for (int up = 0; up != 3 && !here.empty(); ++up) {
-      llvm::SmallString<256> parent(llvm::sys::path::parent_path(here));
-      llvm::SmallString<256> lib(parent);
-      llvm::sys::path::append(lib, "lib");
-      candidates.push_back(std::string(lib));
-      if (llvm::sys::path::filename(parent) == "lib")
-        candidates.push_back(std::string(parent));
-      here = parent;
-    }
-  }
-  candidates.push_back(MDIR_BUILD_LIBRARY_DIR);
-  for (const std::string &directory : candidates) {
-    llvm::SmallString<256> path(directory);
-    llvm::sys::path::append(path, "libmdrt.so");
-    if (llvm::sys::fs::exists(path))
-      return directory;
-  }
-  return "";
-}
 } // namespace
-
-std::string compiler::getRuntimeDirectory() { return findRuntimeDirectory(); }
 
 bool compiler::Simulation::readModelTerms(double &energy,
                                           std::array<double, 9> &virial) const {
@@ -639,7 +602,7 @@ compileEngine(const Control &control, const System &system,
   engine->control = control;
   // The program of a model term asks the plugin for its cutoff
   // (D277).
-  driver::setPluginDirectory(findRuntimeDirectory());
+  driver::setPluginDirectory(compiler::getRuntimeDirectory());
   auto program = buildProgram(control, system);
   if (!program)
     return program.takeError();
@@ -700,7 +663,7 @@ compileEngine(const Control &control, const System &system,
     engine->module = std::move(*module);
     engine->stats.pipelineSeconds = seconds();
   }
-  std::string directory = findRuntimeDirectory();
+  std::string directory = compiler::getRuntimeDirectory();
   if (directory.empty())
     return unsupported("cannot find the MDIR runtime (libmdrt.so); set "
                        "MDIR_RUNTIME_DIR to the directory that holds it");
@@ -872,7 +835,8 @@ llvm::Expected<std::unique_ptr<Simulation>>
 Simulation::create(const model::PreparedModel &prepared, bool cache,
                    compiler::CodeStore *store, bool frames,
                    bool frameProduct, bool frameProductPositions, bool deviceBatch,
-                   bool frameProductDirection) {
+                   bool frameProductDirection, const Checkpoint *checkpoint,
+                   bool retuneTowers) {
   if (deviceBatch && (!frames || frameProduct))
     return inputError("the device batch entry requires frames without the separate force product");
   std::unique_lock<std::mutex> lock(getRunMutex());
@@ -920,6 +884,27 @@ Simulation::create(const model::PreparedModel &prepared, bool cache,
     system.referencePositions = system.positions;
   for (int k = 0; k != 3; ++k)
     system.inputBox[k] = system.box[k];
+
+  if (control.neighborStructure == NeighborStructure::Towers) {
+    StringRef height;
+    if (checkpoint && checkpoint->getNumParticles() == count)
+      height = checkpoint->towersCellHeight;
+    bool changedHeight =
+        !height.empty() && height != control.towersSetup.launch.cellHeight;
+    if (retuneTowers || changedHeight) {
+      std::optional<System> trial;
+      if (!height.empty()) {
+        trial = system;
+        trial->positions = checkpoint->positions;
+        trial->setInitialCell(control, checkpoint->box, checkpoint->tilt);
+      }
+      auto report = compiler::checkTowersShape(
+          control, trial ? *trial : system, /*setup=*/true, height,
+          &control.towersSetup, cache, prepared.execution.device);
+      if (!report)
+        return report.takeError();
+    }
+  }
 
   // The values of the tunables are put into the system that the program is
   // built from to build them anew (D213).
@@ -978,7 +963,7 @@ Simulation::create(const model::PreparedModel &prepared, bool cache,
   // and checked its version against the plugin's before.
   if (!control.models.empty()) {
     auto models = driver::ModelTerms::load(control, system,
-                                           findRuntimeDirectory());
+                                           compiler::getRuntimeDirectory());
     if (!models) {
       lock.unlock();
       return llvm::make_error<compiler::CompileError>(
@@ -4101,6 +4086,8 @@ llvm::Error Simulation::saveCheckpoint(const std::string &path,
     checkpoint.tilt[k] = system.tilt[k];
   }
   checkpoint.periodic = control.periodic;
+  if (control.neighborStructure == NeighborStructure::Towers)
+    checkpoint.towersCellHeight = control.towersSetup.launch.cellHeight;
   checkpoint.integrator = getIntegratorName(control);
   checkpoint.velocityOffset =
       hasRun && control.integrator == Integrator::Leapfrog && !control.minimize
@@ -4288,6 +4275,14 @@ Simulation::continueFrom(const Checkpoint &checkpoint, bool stage,
   system.positions = checkpoint.positions;
   system.velocities = checkpoint.velocities;
   takeCell();
+  StringRef height = control.neighborStructure == NeighborStructure::Towers
+                         ? StringRef(control.towersSetup.launch.cellHeight)
+                         : StringRef();
+  if (height != checkpoint.towersCellHeight) {
+    takesForces = false;
+    notes.push_back("the tower geometry differs from the checkpoint; "
+                    "the simulation evaluates the forces again at its first step");
+  }
   if (llvm::any_of(system.boxRounding, [](double d) { return d != 0; })) {
     takesForces = false;
     notes.push_back("the checkpoint cell was rounded to binary32; "

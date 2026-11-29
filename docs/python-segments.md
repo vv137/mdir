@@ -638,6 +638,8 @@ simulation links a copy of its own (D236,
 On the dipeptide in water, `mdir.Simulation(program)` then takes 0.07 s on
 the CPU and 0.13 s on a GPU instead of 5.4 s and 9.4 s;
 `compile_stats["program_reused"]` says so. `cache=False` compiles anew.
+TOWERS reuses the Program's resolved launch shape along with its code, and
+`cache=False` repeats shape setup without the grid cache (D[towers-python]).
 
 ## Evaluations without a step
 

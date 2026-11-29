@@ -1,0 +1,12 @@
+# REQUIRES: python-api, cuda, hdf5
+# Pinned TOWERS in both front ends, with mixed-precision bounds for
+# run-to-run rounding. Exercise AUTO selection, reuse, and checkpoint height.
+# RUN: rm -rf %t && mkdir -p %t
+# RUN: env MDIR_COMPILE_CACHE=on MDIR_COMPILE_CACHE_MAX_MB=512 MDIR_COMPILE_CACHE_DIR=%t/cache MDIR_COMPILE_CACHE_TEST_LOCAL=1 %mdir_python %S/Inputs/towers_python.py mdir %S/Inputs %t | FileCheck %s
+# CHECK: rectangular NVT matches
+# CHECK: rectangular NPT matches
+# CHECK: triclinic NVT matches
+# CHECK: triclinic NPT matches
+# CHECK: AUTO selection and reuse passed
+# CHECK: TOWERS checkpoint height preserved with AUTO and a conflicting pin
+# CHECK: shared validation passed

@@ -1,12 +1,13 @@
-#include "TowersShape.h"
-#include "Commands.h"
+#include "mdir/Compiler/TowersShape.h"
 #include "TowersCell.h"
 #include "TowersHeight.h"
 #include "TowersRuntime.h"
 #include "TowersSpecialization.h"
 #include "TowersTrial.h"
 #include "TowersTrialRecord.h"
+#include "mdir/Compiler/Compile.h"
 #include "mdir/Compiler/CompileCache.h"
+#include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/FileSystem.h"
@@ -38,13 +39,16 @@ struct Limits {
   int driver;
   int device, blockBytes, smBytes, reserved, threads, smThreads, blocks;
 };
-llvm::Expected<std::optional<Limits>> deviceLimits(bool requireMma) {
+llvm::Expected<std::optional<Limits>>
+deviceLimits(bool requireMma, std::optional<int64_t> ordinal) {
 #if MDIR_HAS_CUDA
-  const auto *api = mdir::tool::towersRuntime();
+  const auto *api = mdir::compiler::towersRuntime();
   if (api) {
     int32_t device;
-    const char *ordinal = std::getenv("MDRT_DEVICE");
-    if (api->Device(ordinal ? std::atoi(ordinal) : 0, &device) == 0) {
+    const char *environment = std::getenv("MDRT_DEVICE");
+    int64_t selected = ordinal.value_or(environment ? std::atoi(environment) : 0);
+    if (selected >= 0 && selected <= INT32_MAX &&
+        api->Device(static_cast<int32_t>(selected), &device) == 0) {
       int major, minor;
       if (api->Attribute(device, MDRT_TRIAL_COMPUTE_CAPABILITY_MAJOR, &major) ||
           api->Attribute(device, MDRT_TRIAL_COMPUTE_CAPABILITY_MINOR, &minor))
@@ -86,7 +90,7 @@ llvm::Error occupancyRefusal(int registers, int blocks, int64_t resident) {
 llvm::Expected<Object> checkRegisters(int device, const TowersShape &shape,
                                       const std::string &image, bool pressure,
                                       bool require = true) {
-  const auto *api = mdir::tool::towersRuntime();
+  const auto *api = mdir::compiler::towersRuntime();
   if (!api)
     return refusal("missing CUDA function for compiled register check");
   void *trial;
@@ -134,7 +138,7 @@ struct FrameSpans {
 
 llvm::Expected<FrameSpans> measureSpans(const System &system, double cutoff,
                                         int reach, bool reserve) {
-  mdir::tool::TowersCell geometry(system);
+  mdir::compiler::TowersCell geometry(system);
   FrameSpans maximum;
   Cell dims;
   for (int i = 0; i < 3; ++i) {
@@ -178,7 +182,7 @@ llvm::Expected<FrameSpans> measureSpans(const System &system, double cutoff,
   }
   maximum.startMean =
       counts.empty() ? 0 : double(system.getNumParticles()) / counts.size();
-  maximum.capacity = mdir::tool::towersCellCapacity(maximum.startMaximum,
+  maximum.capacity = mdir::compiler::towersCellCapacity(maximum.startMaximum,
                                                     maximum.startMean);
   // Slot offsets, including the growth pool, are signed 32-bit indices.
   int64_t limit =
@@ -322,7 +326,7 @@ Object fields(const TowersShape &s, bool provenance) {
   return result;
 }
 #if MDIR_HAS_CUDA
-std::string resolvePack(const TowersShape &given, mdir::tool::TowersPopulation pop,
+std::string resolvePack(const TowersShape &given, mdir::compiler::TowersPopulation pop,
                         Object &report) {
   report["population_source"] = "device spans";
   report["maximum_population"] = pop.maximum;
@@ -335,10 +339,11 @@ std::string resolvePack(const TowersShape &given, mdir::tool::TowersPopulation p
 llvm::Expected<TowersShape>
 timeCandidates(const Control &control, const System &system,
                const Limits &limits, const mdir::kernels::TowersLayout &layout,
-               const mdir::tool::TowersEmitter &emit,
-               std::vector<TowersShape> &candidates, Object &report) {
+               const mdir::compiler::TowersEmitter &emit,
+               std::vector<TowersShape> &candidates, Object &report,
+               bool useCache) {
   using namespace mdir;
-  using namespace mdir::tool;
+  using namespace mdir::compiler;
   auto start = std::chrono::steady_clock::now();
   if (candidates.empty())
     return refusal("no launch satisfies the supplied pins and device limits");
@@ -387,7 +392,9 @@ timeCandidates(const Control &control, const System &system,
     os << " " << llvm::format_hex(llvm::bit_cast<uint64_t>(tilt), 18);
   for (const auto &s : candidates)
     os << "\n" << Value(fields(s, false));
-  auto cache = compiler::CompileCacheConfig::fromEnvironment();
+  std::optional<compiler::CompileCacheConfig> cache;
+  if (useCache)
+    cache = compiler::CompileCacheConfig::fromEnvironment();
   auto name = compiler::getCacheEntryName(key, ".shape");
   if (cache && cache->opened) {
     double seconds = 0;
@@ -553,13 +560,14 @@ timeCandidates(const Control &control, const System &system,
 } // namespace
 
 llvm::Expected<Object>
-mdir::tool::checkTowersShape(const Control &control, const System &system,
+mdir::compiler::checkTowersShape(const Control &control, const System &system,
                              bool setup, llvm::StringRef checkpointHeight,
-                             TowersSetup *resolved) {
+                             TowersSetup *resolved, bool cache,
+                             std::optional<int64_t> device) {
   if (!control.periodic)
     return refusal("cell height requires a periodic box");
   TowersCell geometry(system);
-  auto limits = deviceLimits(control.towersShape.screen == "MMA");
+  auto limits = deviceLimits(control.towersShape.screen == "MMA", device);
   if (!limits)
     return limits.takeError();
   auto given = control.towersShape;
@@ -658,7 +666,8 @@ mdir::tool::checkTowersShape(const Control &control, const System &system,
   std::string rebuildOnly;
   auto emit = prepareTowersSpecialization(control, system, layout,
                                           (*limits)->device,
-                                          setup ? &rebuildOnly : nullptr);
+                                          setup ? &rebuildOnly : nullptr,
+                                          cache);
   if (!emit)
     return emit.takeError();
   if (!*emit) {
@@ -678,7 +687,7 @@ mdir::tool::checkTowersShape(const Control &control, const System &system,
         control.barostat ? "towers_force_virial" : "towers_force";
     if (setup) {
       shape = timeCandidates(control, system, **limits, layout, *emit,
-                             candidates, result);
+                             candidates, result, cache);
       if (!shape)
         return shape.takeError();
     } else {
@@ -706,7 +715,7 @@ mdir::tool::checkTowersShape(const Control &control, const System &system,
   return result;
 }
 
-void mdir::tool::addSpansChoice(Object &choice, bool onDevice, bool trial) {
+void mdir::compiler::addSpansChoice(Object &choice, bool onDevice, bool trial) {
   // Whether the runtime records spans (D448): the value,
   // unless MDRT_SPANS says otherwise or a variable that observes each
   // launch turns them off. The record says which.
@@ -727,7 +736,7 @@ void mdir::tool::addSpansChoice(Object &choice, bool onDevice, bool trial) {
   choice["spans"] = on;
 }
 
-void mdir::tool::resolveAutoWithoutGraph(Object &choice,
+void mdir::compiler::resolveAutoWithoutGraph(Object &choice,
                                          llvm::StringRef graphRefusal,
                                          llvm::StringRef spansRefusal) {
   // AUTO chooses between LAUNCH and GRAPH only where GRAPH can run. Where
@@ -745,7 +754,7 @@ void mdir::tool::resolveAutoWithoutGraph(Object &choice,
   }
 }
 
-llvm::json::Object mdir::tool::initialStepGraphChoice(llvm::StringRef request,
+llvm::json::Object mdir::compiler::initialStepGraphChoice(llvm::StringRef request,
     llvm::StringRef refusal, size_t particles, bool given,
     llvm::StringRef spansRefusal) {
   Object choice{{"requested", request.str()}, {"value", request.str()},
