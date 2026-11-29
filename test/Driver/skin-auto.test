@@ -5,7 +5,7 @@
 # matrix at 1.5 Å); only `mdir run` of a long run with the groups on a GPU,
 # outside the deterministic mode, measures candidates. A short run of the
 # groups that AUTO chose takes the rule of short runs for the outer reach,
-# the cutoff + 4 Å (D[short-run-skins]); MDIR_SKIN_SEARCH=never keeps D261's. A number is fixed,
+# the cutoff + 4 Å (D467); MDIR_SKIN_SEARCH=never keeps D261's. A number is fixed,
 # and a value that is neither a positive number nor "AUTO" is refused.
 # "AUTO" is read without regard to case (#551): "auto" and "Auto" give what
 # "AUTO" gives (the run of `mdir check --json` and the program of

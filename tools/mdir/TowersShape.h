@@ -16,7 +16,7 @@ llvm::json::Object initialStepGraphChoice(llvm::StringRef request,
 /// Where GRAPH is not eligible for `AUTO` (`graphRefusal`, from
 /// `Control::stepGraphRefusal` or the setup trial), the value that an absent
 /// key takes: SPANS, or LAUNCH where `spansRefusal` is not empty
-/// (D[auto-step-graph]). Records the value, the reason and the refusal of
+/// (D466). Records the value, the reason and the refusal of
 /// GRAPH (`graph_refusal`) in `choice`.
 void resolveAutoWithoutGraph(llvm::json::Object &choice,
                              llvm::StringRef graphRefusal,

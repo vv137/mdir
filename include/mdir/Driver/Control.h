@@ -519,7 +519,7 @@ struct Control {
   bool skinsRequested = false;
   /// Where the reaches of the run came from, for the log, the manifest,
   /// and `mdir check`: "given", "default", "rule" (the outer reach of a
-  /// short run, D[short-run-skins]), "cached", or "measured", and why
+  /// short run, D467), "cached", or "measured", and why
   /// (D281).
   std::string skinSource = "given";
   std::string skinReason;

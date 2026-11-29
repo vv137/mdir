@@ -1,4 +1,4 @@
-# AUTO on the groups resolves to SPANS, with the reason (D[auto-step-graph]).
+# AUTO on the groups resolves to SPANS, with the reason (D466).
 # REQUIRES: cuda
 # RUN: rm -rf %t && mkdir %t
 # RUN: %python %S/Inputs/check_step_graph_auto_groups.py %S/Inputs/dipeptide %t mdir

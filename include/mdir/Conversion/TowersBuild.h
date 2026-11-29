@@ -28,7 +28,7 @@ struct TowersLayout {
   // and (n0 - n1)/|n0 - n1|, the support of the row's face normal and that
   // of the row's diagonal axis over the cross-section of a column
   // (D453). An adaptive grid appends one column for the active bin count
-  // (D456, D[towers-triclinic-npt-grid]).
+  // (D456, D465).
   static constexpr int lattice = 3, step = 6, normal = 9, slab = 12,
                        diagonal = 13, support = 16;
   int activeBinsColumn() const { return triclinic ? 18 : 3; }

@@ -958,7 +958,7 @@ the device, the precision, the step, and the ensemble, which a
 continuation shares, and a later run of the key reuses it rather than
 searching again (D401). A run too short to search on the groups that
 `AUTO` chose takes an outer skin of 4 Å instead, the rule of short runs
-(D[short-run-skins]): a search there cost 114 to 167 s, most of it
+(D467): a search there cost 114 to 167 s, most of it
 compilation, for 2.6 to 5.6 µs a step, and in a sweep of 3 to 6 Å on
 four systems 4 Å was faster than 3 Å in every pair of runs, by 0.2 to
 2.7% (`docs/neighbors.md`, Section 6.6).

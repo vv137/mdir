@@ -47,7 +47,7 @@ constexpr double searchParticleSteps = 5e12;
 
 /// The outer skin of a run that does not search, in Å beyond the cutoff,
 /// where `neighbor_structure = "AUTO"` took the groups and the cache has no
-/// entry (D[short-run-skins]): D261's 3 Å builds more often than the step
+/// entry (D467): D261's 3 Å builds more often than the step
 /// pays for. Measured on RTX 4090s, mixed, 2 fs, at the inner skin of D261
 /// (docs/neighbors.md, Section 6.6).
 constexpr double shortRunSkin = 4.0;
@@ -531,7 +531,7 @@ bool compiler::canSearchSkins(const Control &control, std::string &why) {
 }
 
 namespace {
-/// The rule of a run too short to search (D[short-run-skins]): the outer
+/// The rule of a run too short to search (D467): the outer
 /// reach at `shortRunSkin` beyond the cutoff instead of D261's 3 Å, where
 /// `pairlist_distance` is "AUTO", the run's structure is the groups that
 /// `neighbor_structure = "AUTO"` chose (whose default is D261's), and the

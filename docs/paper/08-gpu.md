@@ -529,7 +529,7 @@ when the bytes have changed. The captured kernels read their slots
 would have passed at that cell. The TOWERS allocation and launch extent
 are fixed at setup. With a barostat, the grid can adapt when the fine grid has at most one
 cell per particle and at least one axis has a bin to spare, on both
-rectangular (D456) and triclinic (D[towers-triclinic-npt-grid]) cells.
+rectangular (D456) and triclinic (D465) cells.
 The moving build uses the fine count on each axis while its current
 perpendicular bin width covers the cutoff stencil. On an axis that
 contracts below this width, the build uses one fewer bin where the

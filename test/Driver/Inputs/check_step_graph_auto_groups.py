@@ -1,5 +1,5 @@
 """AUTO on the groups: GRAPH is not eligible, so AUTO takes the default
-SPANS, records why, and the run records spans (D[auto-step-graph])."""
+SPANS, records why, and the run records spans (D466)."""
 import json
 from pathlib import Path
 import re

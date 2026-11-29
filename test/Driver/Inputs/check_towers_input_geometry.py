@@ -98,7 +98,7 @@ def y_height(state):
 
 
 # The last two cases are the adaptive grids of D456 and
-# D[towers-triclinic-npt-grid]: at a cutoff of 7.35 A the y face height starts
+# D465: at a cutoff of 7.35 A the y face height starts
 # above 4 * 7.35 A = 29.4 A with four active bins and the barostat contracts it
 # across 29.4 A, so the active count of y drops to three. That count is part of
 # the kept geometry.

@@ -44,7 +44,7 @@
 # RUN: cd %t && mdir check --json big.toml | %python -c "import json, sys; print(json.dumps(json.load(sys.stdin)['run']['neighbors'], sort_keys=True))" | FileCheck %s --check-prefix=JSON
 
 # A short run takes the outer reach of the rule of short runs, the cutoff
-# + 4 Å (D[short-run-skins]); the structure is chosen at D261's 3 Å.
+# + 4 Å (D467); the structure is chosen at D261's 3 Å.
 # BIG: neighbors: groups of 16, reach 13 Ang, pruned to 9.6 Ang (AUTO: 64000 particles, at least {{[0-9]+}}, on a GPU)
 # SMALL: neighbors: matrix, reach 10.5 Ang (AUTO: 8000 particles, fewer than {{[0-9]+}})
 # DENSE: neighbors: matrix, reach 29 Ang (AUTO: the reach of the groups, 29 Ang, exceeds 0.999 of the least edge of the cell, 28.97 Ang)

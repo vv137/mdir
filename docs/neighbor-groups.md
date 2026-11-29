@@ -855,7 +855,7 @@ matrix keeps cutoff + 1.5 Å. These are the defaults that `"AUTO"` begins
 at; a long run measures candidates around them
 ([neighbors.md](neighbors.md#6-the-choice-of-the-skins), D281), and a
 run too short to search takes cutoff + 4 Å for the outer reach
-(D[short-run-skins], neighbors.md Section 6.6). Why
+(D467, neighbors.md Section 6.6). Why
 23,000 particles and these reaches: Section 11.8.
 
 ## 7. Validity and precision

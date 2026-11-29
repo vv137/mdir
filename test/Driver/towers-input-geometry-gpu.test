@@ -3,7 +3,7 @@
 # cell, a run continued from a checkpoint, which starts without a geometry,
 # matches the uninterrupted run, in a rectangular and a triclinic cell, with
 # LAUNCH and GRAPH, and across a change of the active bins of the
-# adaptive rectangular (D456) and triclinic (D[towers-triclinic-npt-grid])
+# adaptive rectangular (D456) and triclinic (D465)
 # grids.
 # REQUIRES: cuda, towers-mma, hdf5, h5py
 # RUN: rm -rf %t && mkdir %t

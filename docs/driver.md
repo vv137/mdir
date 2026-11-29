@@ -417,7 +417,7 @@ not given: it resolves to `"SPANS"` (to `"LAUNCH"` on the CPU target,
 which refuses spans) with category `rule`, records the refusal of GRAPH in
 `graph_refusal`, and gives both in `reason`, e.g. `GRAPH requires TOWERS;
 AUTO keeps the default, SPANS` on the groups and the matrix
-(D[auto-step-graph]). A setup trial that finds the program outside GRAPH's
+(D466). A setup trial that finds the program outside GRAPH's
 scope resolves the same way.
 
 The `MDIR: step_graph` log line and the start event's
@@ -555,7 +555,7 @@ the force traversal does not fuse.
 The setup report gives `grid_bins` and `adaptive_grid`. The grid adapts
 under a barostat if the fine grid has at most one bin per particle and
 at least one axis can lose a bin while the stencil still fits, on both
-rectangular (D456) and triclinic (D[towers-triclinic-npt-grid]) cells.
+rectangular (D456) and triclinic (D465) cells.
 The moving build uses the fine counts where the current perpendicular
 bin widths cover the ownership stencil. When an axis crosses its lower
 width boundary, the build uses the reserved count on that axis and

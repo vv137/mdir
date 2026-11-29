@@ -917,7 +917,7 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     control->stepGraph = "LAUNCH";
     if (!launch.refusal.empty() || !graph.refusal.empty()) {
       // The trial found the program outside GRAPH's scope: as an absent
-      // key (D[auto-step-graph]).
+      // key (D466).
       resolveAutoWithoutGraph(graphChoice,
                               launch.refusal.empty() ? graph.refusal
                                                      : launch.refusal,

@@ -33,7 +33,7 @@ for text, reason in cases:
             choice = json.loads(proc.stdout)["run"]["step_graph"]
             # Outside GRAPH's scope AUTO is the key not given: SPANS on the
             # GPU, with the refusal of GRAPH in the record
-            # (D[auto-step-graph]); the deterministic mode takes SPANS too.
+            # (D466); the deterministic mode takes SPANS too.
             assert choice["value"] == "SPANS" and choice["category"] == "rule", choice
             assert reason in choice["reason"] and reason in choice["graph_refusal"], choice
             assert "AUTO keeps the default, SPANS" in choice["reason"], choice

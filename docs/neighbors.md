@@ -220,7 +220,7 @@ where $h_a$ is the perpendicular face height, $r_x=r_y=1$, and $r_z$ is
 least $2r_a+1$ bins on each axis, giving three bins laterally and three
 at FULL or five at HALF axially. A fixed pressure-coupled grid reserves one bin of contraction on
 each axis where the stencil fits after removing it. On a rectangular
-(D456) or triclinic (D[towers-triclinic-npt-grid]) pressure-coupled cell
+(D456) or triclinic (D465) pressure-coupled cell
 with at most one fine-grid cell per atom and at least one axis with a
 reserve, the moving build uses the fine count on each axis while its
 current perpendicular bin width covers $r_c/r_a$. An axis that becomes
@@ -906,7 +906,7 @@ chose other skins than on the RTX 4090 (Factor IX 13.5 / 8.7 Å, JAC
 
 ### 6.6 The rule of short runs
 
-D[short-run-skins], issue #1082. A run too short to search (Section 6.3) used
+D467, issue #1082. A run too short to search (Section 6.3) used
 to keep D261's 3 Å outer skin. Its candidates do not pay for themselves:
 
 - A search compiles a program per candidate. On a 34,779-atom protein–DNA system in a hexagonal cell (cutoff 12 Å) and on JAC, NPT and NVT, it took 114 to 167 s on an RTX 4090. Compilation was 82–89% of that.

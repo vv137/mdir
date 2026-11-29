@@ -733,7 +733,7 @@ void mdir::tool::resolveAutoWithoutGraph(Object &choice,
   // AUTO chooses between LAUNCH and GRAPH only where GRAPH can run. Where
   // it cannot, AUTO is the key not given: SPANS, the default, whose
   // results are bitwise those of LAUNCH (D448), or LAUNCH where SPANS is
-  // refused too (D[auto-step-graph]).
+  // refused too (D466).
   choice["graph_refusal"] = graphRefusal.str();
   if (spansRefusal.empty()) {
     choice["value"] = "SPANS";

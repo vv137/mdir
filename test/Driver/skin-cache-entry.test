@@ -5,7 +5,7 @@
 # field that a run reads or copies into its manifest, written in its
 # place, is refused with its reason (the note `skin_cache_refused`), and the
 # reaches are those of a run without an entry, here the rule of short runs
-# (D[short-run-skins]). `mdir check` measures nothing and needs no
+# (D467). `mdir check` measures nothing and needs no
 # device: the target of the control file is a GPU, so that the key applies,
 # and the key of a CPU target is null with its reason.
 #

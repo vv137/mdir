@@ -88,7 +88,7 @@ int main(int argc, char **argv) {
     std::printf("capacity %d %.2f %d\n", maximum, mean,
                 mdir::tool::towersCellCapacity(maximum, mean));
 
-  // Adaptive triclinic grid eligibility (D[towers-triclinic-npt-grid]).
+  // Adaptive triclinic grid eligibility (D465).
   mdir::driver::System hex;
   hex.box[0] = 7.722;
   hex.box[1] = 7.722 * std::sqrt(3.0) / 2.0;
