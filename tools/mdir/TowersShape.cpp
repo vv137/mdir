@@ -2,13 +2,13 @@
 #include "Commands.h"
 #include "TowersCell.h"
 #include "TowersHeight.h"
+#include "TowersRuntime.h"
 #include "TowersSpecialization.h"
 #include "TowersTrial.h"
 #include "TowersTrialRecord.h"
 #include "mdir/Compiler/CompileCache.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/StringExtras.h"
-#include "llvm/Support/DynamicLibrary.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/Format.h"
 #include "llvm/Support/MemoryBuffer.h"
@@ -23,9 +23,6 @@
 #include <numeric>
 #include <random>
 #include <set>
-#if MDIR_HAS_CUDA
-#include <cuda.h>
-#endif
 
 using namespace mdir::driver;
 using llvm::json::Object;
@@ -43,49 +40,33 @@ struct Limits {
 };
 llvm::Expected<std::optional<Limits>> deviceLimits(bool requireMma) {
 #if MDIR_HAS_CUDA
-  auto lib = llvm::sys::DynamicLibrary::getPermanentLibrary("libcuda.so.1");
-  if (lib.isValid()) {
-    auto init =
-        reinterpret_cast<decltype(&cuInit)>(lib.getAddressOfSymbol("cuInit"));
-    auto get = reinterpret_cast<decltype(&cuDeviceGet)>(
-        lib.getAddressOfSymbol("cuDeviceGet"));
-    auto attr = reinterpret_cast<decltype(&cuDeviceGetAttribute)>(
-        lib.getAddressOfSymbol("cuDeviceGetAttribute"));
-    CUdevice device;
+  const auto *api = mdir::tool::towersRuntime();
+  if (api) {
+    int32_t device;
     const char *ordinal = std::getenv("MDRT_DEVICE");
-    if (init && get && attr && init(0) == CUDA_SUCCESS &&
-        get(&device, ordinal ? std::atoi(ordinal) : 0) == CUDA_SUCCESS) {
+    if (api->Device(ordinal ? std::atoi(ordinal) : 0, &device) == 0) {
       int major, minor;
-      if (attr(&major, CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MAJOR, device) !=
-              CUDA_SUCCESS ||
-          attr(&minor, CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MINOR, device) !=
-              CUDA_SUCCESS)
+      if (api->Attribute(device, MDRT_TRIAL_COMPUTE_CAPABILITY_MAJOR, &major) ||
+          api->Attribute(device, MDRT_TRIAL_COMPUTE_CAPABILITY_MINOR, &minor))
         return refusal("could not query CUDA compute capability");
       Limits l{};
       l.supportsMma = major > 7 || (major == 7 && minor >= 5);
       if (requireMma && !l.supportsMma)
         return refusal("screen MMA requires mma.sync m16n8k8 f16 (sm_75 or newer)");
       for (auto [field, key] :
-           {std::pair{&l.blockBytes,
-                      CU_DEVICE_ATTRIBUTE_MAX_SHARED_MEMORY_PER_BLOCK_OPTIN},
-            {&l.smBytes,
-             CU_DEVICE_ATTRIBUTE_MAX_SHARED_MEMORY_PER_MULTIPROCESSOR},
-            {&l.reserved, CU_DEVICE_ATTRIBUTE_RESERVED_SHARED_MEMORY_PER_BLOCK},
-            {&l.threads, CU_DEVICE_ATTRIBUTE_MAX_THREADS_PER_BLOCK},
-            {&l.smThreads, CU_DEVICE_ATTRIBUTE_MAX_THREADS_PER_MULTIPROCESSOR},
-            {&l.blocks, CU_DEVICE_ATTRIBUTE_MAX_BLOCKS_PER_MULTIPROCESSOR}}) {
-        if (attr(field, key, device) != CUDA_SUCCESS)
+           {std::pair{&l.blockBytes, MDRT_TRIAL_MAX_SHARED_MEMORY_PER_BLOCK_OPTIN},
+            {&l.smBytes, MDRT_TRIAL_MAX_SHARED_MEMORY_PER_MULTIPROCESSOR},
+            {&l.reserved, MDRT_TRIAL_RESERVED_SHARED_MEMORY_PER_BLOCK},
+            {&l.threads, MDRT_TRIAL_MAX_THREADS_PER_BLOCK},
+            {&l.smThreads, MDRT_TRIAL_MAX_THREADS_PER_MULTIPROCESSOR},
+            {&l.blocks, MDRT_TRIAL_MAX_BLOCKS_PER_MULTIPROCESSOR}}) {
+        if (api->Attribute(device, key, field))
           return refusal("could not query CUDA launch limits");
       }
-      CUuuid uuid;
-      auto id = reinterpret_cast<decltype(&cuDeviceGetUuid)>(
-          lib.getAddressOfSymbol("cuDeviceGetUuid"));
-      auto version = reinterpret_cast<decltype(&cuDriverGetVersion)>(
-          lib.getAddressOfSymbol("cuDriverGetVersion"));
-      if (!id || !version || id(&uuid, device) != CUDA_SUCCESS ||
-          version(&l.driver) != CUDA_SUCCESS)
+      char uuid[16];
+      if (api->Identity(device, uuid, &l.driver))
         return refusal("could not query CUDA device identity");
-      l.uuid = llvm::toHex(llvm::StringRef(uuid.bytes, sizeof(uuid.bytes)));
+      l.uuid = llvm::toHex(llvm::StringRef(uuid, sizeof(uuid)));
       l.device = device;
       return l;
     }
@@ -105,45 +86,35 @@ llvm::Error occupancyRefusal(int registers, int blocks, int64_t resident) {
 llvm::Expected<Object> checkRegisters(int device, const TowersShape &shape,
                                       const std::string &image, bool pressure,
                                       bool require = true) {
-  auto lib = llvm::sys::DynamicLibrary::getPermanentLibrary("libcuda.so.1");
-#define LOAD(name, api, symbol)                                                \
-  auto name = reinterpret_cast<decltype(&api)>(lib.getAddressOfSymbol(symbol))
-  LOAD(retain, cuDevicePrimaryCtxRetain, "cuDevicePrimaryCtxRetain");
-  LOAD(release, cuDevicePrimaryCtxRelease, "cuDevicePrimaryCtxRelease_v2");
-  LOAD(push, cuCtxPushCurrent, "cuCtxPushCurrent_v2");
-  LOAD(pop, cuCtxPopCurrent, "cuCtxPopCurrent_v2");
-  LOAD(load, cuModuleLoadData, "cuModuleLoadData");
-  LOAD(unload, cuModuleUnload, "cuModuleUnload");
-  LOAD(function, cuModuleGetFunction, "cuModuleGetFunction");
-  LOAD(configure, cuFuncSetAttribute, "cuFuncSetAttribute");
-  LOAD(attribute, cuFuncGetAttribute, "cuFuncGetAttribute");
-  LOAD(occupancy, cuOccupancyMaxActiveBlocksPerMultiprocessor,
-       "cuOccupancyMaxActiveBlocksPerMultiprocessor");
-#undef LOAD
-  if (!retain || !release || !push || !pop || !load || !unload || !function ||
-      !attribute || !configure || !occupancy)
+  const auto *api = mdir::tool::towersRuntime();
+  if (!api)
     return refusal("missing CUDA function for compiled register check");
-  CUcontext ctx;
-  if (retain(&ctx, device) != CUDA_SUCCESS)
-    return refusal("could not retain device context for register check");
-  auto drop = llvm::scope_exit([&] { release(device); });
-  if (push(ctx) != CUDA_SUCCESS)
+  void *trial;
+  int32_t stage;
+  if (api->Open(device, 0, &trial, &stage)) {
+    if (stage == MDRT_TRIAL_RETAIN)
+      return refusal("could not retain device context for register check");
     return refusal("could not enter device context for register check");
-  auto restore = llvm::scope_exit([&] { pop(&ctx); });
-  CUmodule module;
-  if (load(&module, image.data()) != CUDA_SUCCESS)
+  }
+  auto drop = llvm::scope_exit([&] { api->Close(trial); });
+  void *module = nullptr;
+  auto cleanup = llvm::scope_exit([&] {
+    if (module)
+      api->Unload(trial, module);
+  });
+  if (api->Load(trial, image.data(), &module, &stage)) {
+    if (stage == MDRT_TRIAL_ENTER)
+      return refusal("could not enter device context for register check");
     return refusal("could not load compiled pair specialization");
-  auto cleanup = llvm::scope_exit([&] { unload(module); });
-  CUfunction pair;
+  }
+  void *pair;
   int registers, blocks;
-  if (function(&pair, module,
-               pressure ? "towers_force_virial" : "towers_force") !=
-          CUDA_SUCCESS ||
-      attribute(&registers, CU_FUNC_ATTRIBUTE_NUM_REGS, pair) != CUDA_SUCCESS ||
-      configure(pair, CU_FUNC_ATTRIBUTE_MAX_DYNAMIC_SHARED_SIZE_BYTES,
-                8 * shape.records) != CUDA_SUCCESS ||
-      occupancy(&blocks, pair, shape.threads, 8 * shape.records) !=
-          CUDA_SUCCESS)
+  if (api->Function(trial, module,
+                    pressure ? "towers_force_virial" : "towers_force", -1,
+                    &pair) ||
+      api->FunctionAttribute(trial, pair, MDRT_TRIAL_NUM_REGS, &registers) ||
+      api->SetDynamicShared(trial, pair, 8 * shape.records) ||
+      api->Occupancy(trial, pair, shape.threads, 8 * shape.records, &blocks))
     return refusal(
         "could not query compiled pair register count and occupancy");
   if (require && blocks < shape.blocksPerSM)

@@ -1,120 +1,51 @@
 // Device timing of a private, rebuilt and certified frame at a fixed grid.
 #include "TowersTrial.h"
 #include "TowersCell.h"
+#include "TowersRuntime.h"
 #include "TowersTrialBuffers.h"
 #include "mdir/Conversion/TowersForce.h"
 #include "mdir/Conversion/TowersLaunch.h"
 #include "mdir/Support/ForceWords.h"
 #if MDIR_HAS_CUDA
-#include "llvm/ADT/ScopeExit.h"
-#include "llvm/Support/DynamicLibrary.h"
+#include "llvm/ADT/STLExtras.h"
 #include <algorithm>
-#include <cuda.h>
 #include <string>
 #include <vector>
 
-namespace {
-#define STRINGIFY_(x) #x
-#define STRINGIFY(x) STRINGIFY_(x)
-struct Api {
-  llvm::sys::DynamicLibrary library =
-      llvm::sys::DynamicLibrary::getPermanentLibrary("libcuda.so.1");
-#define ENTRY(f)                                                               \
-  decltype(&::f) f = library.isValid()                                         \
-                         ? reinterpret_cast<decltype(&::f)>(                   \
-                               library.getAddressOfSymbol(STRINGIFY(f)))       \
-                         : nullptr;
-  ENTRY(cuCtxSynchronize)
-  ENTRY(cuCtxPopCurrent)
-  ENTRY(cuCtxPushCurrent)
-  ENTRY(cuDevicePrimaryCtxRelease)
-  ENTRY(cuDevicePrimaryCtxRetain)
-  ENTRY(cuEventCreate)
-  ENTRY(cuEventDestroy)
-  ENTRY(cuEventElapsedTime)
-  ENTRY(cuEventRecordWithFlags)
-  ENTRY(cuEventSynchronize)
-  ENTRY(cuFuncSetAttribute)
-  ENTRY(cuGetErrorName)
-  ENTRY(cuGraphDestroy)
-  ENTRY(cuGraphExecDestroy)
-  ENTRY(cuGraphInstantiateWithFlags)
-  ENTRY(cuGraphLaunch)
-  ENTRY(cuDeviceGetAttribute)
-  ENTRY(cuLaunchCooperativeKernel)
-  ENTRY(cuLaunchKernel)
-  ENTRY(cuMemAlloc)
-  ENTRY(cuMemFree)
-  ENTRY(cuMemcpy2DUnaligned)
-  ENTRY(cuMemcpyDtoH)
-  ENTRY(cuMemcpyHtoD)
-  ENTRY(cuMemsetD8)
-  ENTRY(cuMemsetD8Async)
-  ENTRY(cuModuleGetFunction)
-  ENTRY(cuModuleLoadData)
-  ENTRY(cuModuleUnload)
-  ENTRY(cuStreamBeginCapture)
-  ENTRY(cuStreamCreate)
-  ENTRY(cuStreamDestroy)
-  ENTRY(cuStreamEndCapture)
-  ENTRY(cuStreamSynchronize)
-#undef ENTRY
-  bool complete() const {
-    return cuDeviceGetAttribute && cuLaunchCooperativeKernel &&
-           cuCtxSynchronize && cuCtxPopCurrent && cuCtxPushCurrent &&
-           cuDevicePrimaryCtxRelease && cuDevicePrimaryCtxRetain &&
-           cuEventCreate && cuEventDestroy && cuEventElapsedTime &&
-           cuEventRecordWithFlags && cuEventSynchronize && cuFuncSetAttribute &&
-           cuGetErrorName && cuGraphDestroy && cuGraphExecDestroy &&
-           cuGraphInstantiateWithFlags && cuGraphLaunch && cuLaunchKernel &&
-           cuMemAlloc && cuMemFree && cuMemcpy2DUnaligned && cuMemcpyDtoH && cuMemcpyHtoD &&
-           cuMemsetD8 && cuMemsetD8Async && cuModuleGetFunction &&
-           cuModuleLoadData && cuModuleUnload && cuStreamBeginCapture &&
-           cuStreamCreate && cuStreamDestroy && cuStreamEndCapture &&
-           cuStreamSynchronize;
-  }
-};
-const Api &api() {
-  static const Api symbols;
-  return symbols;
-}
-
-} // namespace
 namespace mdir::tool {
 struct TowersTrial {
   int device, atoms, cells, exclusions;
   kernels::TowersLayout layout;
+  const TowersRuntime &api;
   int sms = 1;
   size_t fields = 0;
   bool cartesian = false;
-  CUcontext context{};
-  CUstream stream{};
+  void *handle{};
   static constexpr int iterations = 9;
-  CUevent boundaries[2 * iterations + 1]{};
-  CUdeviceptr positions{}, edgesBox{}, raw{}, box{}, charge{}, types{}, map{},
+  uint64_t positions{}, edgesBox{}, raw{}, box{}, charge{}, types{}, map{},
       counts{}, rebuildStatus{}, geometry{}, keys{}, local{}, packed{},
       packedTypes{}, ids{}, inverse{}, spans{}, state{}, failed{}, words{},
       low{}, high{}, bonds{}, index{}, arrivals{}, virial{}, output{},
       retries{};
-  std::vector<CUdeviceptr> allocations, parameters;
+  std::vector<uint64_t> parameters;
   std::string error;
 
-  bool check(CUresult result, const char *operation) {
-    if (result == CUDA_SUCCESS)
+  bool check(int32_t result, const char *operation) {
+    if (result == 0)
       return true;
-    const char *name = nullptr;
-    api().cuGetErrorName(result, &name);
+    const char *name = api.ErrorName(result);
     error = std::string(operation) + " failed (" + (name ? name : "CUDA") + ")";
     return false;
   }
-  bool allocate(CUdeviceptr &ptr, size_t bytes, const void *input = nullptr) {
-    if (!check(api().cuMemAlloc(&ptr, bytes), "cuMemAlloc"))
-      return false;
-    allocations.push_back(ptr);
-    return input ? check(api().cuMemcpyHtoD(ptr, input, bytes),
-                         "copy trial input")
-                 : check(api().cuMemsetD8(ptr, 0, bytes),
-                         "initialize trial buffer");
+  bool allocate(uint64_t &ptr, size_t bytes, const void *input = nullptr) {
+    int32_t stage;
+    int32_t result = api.Allocate(handle, bytes, input, &ptr, &stage);
+    if (stage == MDRT_TRIAL_ENTER)
+      return check(result, "enter trial context");
+    if (stage == MDRT_TRIAL_ALLOCATE)
+      return check(result, "cuMemAlloc");
+    return check(result, input ? "copy trial input"
+                               : "initialize trial buffer");
   }
   bool setup(const driver::System &system, const TowersBuffers &buffers) {
     TowersCell cell(system);
@@ -145,20 +76,14 @@ struct TowersTrial {
     }
     const TowersTrialBufferSizes bytes(layout, exclusions);
     fields = buffers.fields;
-    for (auto &event : boundaries)
-      if (!check(api().cuEventCreate(&event, 0), "create trial boundary"))
-        return false;
     int cooperative = 0;
-    if (!check(
-            api().cuDeviceGetAttribute(
-                &cooperative, CU_DEVICE_ATTRIBUTE_COOPERATIVE_LAUNCH, device),
-            "query cooperative launch support") ||
+    if (!check(api.Attribute(device, MDRT_TRIAL_COOPERATIVE_LAUNCH,
+                             &cooperative),
+               "query cooperative launch support") ||
         (cooperative &&
-         !check(api().cuDeviceGetAttribute(
-                    &sms, CU_DEVICE_ATTRIBUTE_MULTIPROCESSOR_COUNT, device),
+         !check(api.Attribute(device, MDRT_TRIAL_MULTIPROCESSOR_COUNT, &sms),
                 "query cooperative grid size")) ||
-        !check(api().cuStreamCreate(&stream, CU_STREAM_NON_BLOCKING),
-               "cuStreamCreate") ||
+        !check(api.Start(handle), "cuStreamCreate") ||
         !allocate(retries, bytes.retries) ||
         !allocate(positions, bytes.positions, system.positions.data()) ||
         !allocate(edgesBox, bytes.edgesBox, cellEdges.data()) ||
@@ -188,7 +113,7 @@ struct TowersTrial {
       if (!allocate(parameters[i], buffers.values[i].size(),
                     buffers.values[i].data()))
         return false;
-    return check(api().cuCtxSynchronize(), "initialize trial buffers");
+    return check(api.Synchronize(handle, 1), "initialize trial buffers");
   }
 };
 
@@ -196,9 +121,7 @@ struct TowersTrial {
 namespace {
 struct Sample {
   TowersTrial &f;
-  CUmodule module{};
-  CUgraph graph{};
-  CUgraphExec exec{};
+  void *module{}, *graph{}, *exec{};
   enum Kernel {
     Setup,
     Inputs,
@@ -209,24 +132,21 @@ struct Sample {
     CountRetries,
     Size
   };
-  CUfunction fn[Size]{};
+  void *fn[Size]{};
   int threads, shared, split;
   bool capturing = false, pressure = false;
   ~Sample() {
     if (capturing)
-      api().cuStreamEndCapture(f.stream, &graph);
-    if (exec)
-      api().cuGraphExecDestroy(exec);
-    if (graph)
-      api().cuGraphDestroy(graph);
+      f.api.CaptureEnd(f.handle, nullptr);
+    if (exec || graph)
+      f.api.DestroyGraph(f.handle, graph, exec);
     if (module)
-      api().cuModuleUnload(module);
+      f.api.Unload(f.handle, module);
   }
   bool launch(Kernel k, int64_t blocks, int block, std::vector<void *> args,
               int dynamic = 0) {
-    return f.check(api().cuLaunchKernel(fn[k], blocks, 1, 1, block, 1, 1,
-                                        dynamic, f.stream, args.data(),
-                                        nullptr),
+    return f.check(f.api.Launch(f.handle, fn[k], blocks, block, dynamic,
+                                args.data(), 0),
                    "launch trial kernel");
   }
   bool rebuild() {
@@ -271,9 +191,8 @@ struct Sample {
         kernels::towersForceBlocks(f.cells, split, f.exclusions, threads);
     if (pressure) {
       args.push_back(&f.virial);
-      if (!f.check(api().cuMemsetD8Async(f.virial, 0,
-                                         TowersTrialBufferSizes::virial,
-                                         f.stream),
+      if (!f.check(f.api.Clear(f.handle, f.virial,
+                               TowersTrialBufferSizes::virial),
                    "clear virial"))
         return false;
     }
@@ -293,9 +212,8 @@ struct Sample {
         std::min<int64_t>(f.sms, kernels::towersFinishBlocks(n, threads));
     if (grid == 1)
       return launch(Finish, 1, threads, args, shared);
-    return f.check(api().cuLaunchCooperativeKernel(fn[Finish], grid, 1, 1,
-                                                   threads, 1, 1, shared,
-                                                   f.stream, args.data()),
+    return f.check(f.api.Launch(f.handle, fn[Finish], grid, threads, shared,
+                                args.data(), 1),
                    "launch towers_finish");
   }
   bool prepare(const void *image, Kernel end) {
@@ -306,26 +224,27 @@ struct Sample {
                            pressure ? "towers_force_virial" : "towers_force",
                            "towers_finish",
                            "towers_count_stripe_retries"};
-    if (!f.check(api().cuModuleLoadData(&module, image),
-                 "load trial specialization"))
+    int32_t stage;
+    int32_t result = f.api.Load(f.handle, image, &module, &stage);
+    const char *operation = stage == MDRT_TRIAL_ENTER
+                                ? "enter trial context"
+                                : "load trial specialization";
+    if (!f.check(result, operation))
       return false;
     for (int k = 0; k < end; ++k)
-      if (!f.check(api().cuModuleGetFunction(&fn[k], module, names[k]),
+      if (!f.check(f.api.Function(f.handle, module, names[k], -1, &fn[k]),
                    names[k]))
         return false;
+    // Resolve every kernel before configuring the force launches.
     for (int k = Force; k < end; ++k)
-      if (!f.check(api().cuFuncSetAttribute(
-                       fn[k], CU_FUNC_ATTRIBUTE_MAX_DYNAMIC_SHARED_SIZE_BYTES,
-                       shared),
-                   names[k]))
+      if (!f.check(f.api.SetDynamicShared(f.handle, fn[k], shared), names[k]))
         return false;
     int overflow = 0;
     if (!launch(Setup, (f.cells + 127) / 128, 128,
                 {&f.map, &f.counts, &f.rebuildStatus, &f.box, &f.geometry}) ||
         !rebuild() ||
-        !f.check(api().cuStreamSynchronize(f.stream),
-                 "check initial rebuild") ||
-        !f.check(api().cuMemcpyDtoH(&overflow, f.rebuildStatus, 4),
+        !f.check(f.api.Synchronize(f.handle, 0), "check initial rebuild") ||
+        !f.check(f.api.Read(f.handle, &overflow, f.rebuildStatus, 4),
                  "read rebuild status"))
       return false;
     if (overflow) {
@@ -338,32 +257,28 @@ struct Sample {
   bool measure(const void *image, bool canRetry, TowersTiming &timing) {
     if (!prepare(image, canRetry ? Size : CountRetries))
       return false;
-    if (!f.check(api().cuStreamBeginCapture(
-                     f.stream, CU_STREAM_CAPTURE_MODE_THREAD_LOCAL),
-                 "begin trial graph"))
-      return false;
     capturing = true;
+    if (!f.check(f.api.CaptureBegin(f.handle), "begin trial graph"))
+      return false;
     auto mark = [&](int i) {
-      return f.check(api().cuEventRecordWithFlags(f.boundaries[i], f.stream,
-                                                  CU_EVENT_RECORD_EXTERNAL),
-                     "record trial boundary");
+      return f.check(f.api.Mark(f.handle, i), "record trial boundary");
     };
     if (!mark(0))
       return false;
     for (int i = 0; i < f.iterations; ++i)
       if (!rebuild() || !mark(2 * i + 1) || !pair() || !mark(2 * i + 2))
         return false;
+    if (!f.check(f.api.CaptureEnd(f.handle, &graph), "end trial graph"))
+      return false;
     capturing = false;
-    if (!f.check(api().cuStreamEndCapture(f.stream, &graph),
-                 "end trial graph") ||
-        !f.check(api().cuGraphInstantiateWithFlags(&exec, graph, 0),
+    if (!f.check(f.api.Instantiate(f.handle, graph, &exec),
                  "instantiate trial graph") ||
-        !f.check(api().cuGraphLaunch(exec, f.stream), "warm trial graph") ||
-        !f.check(api().cuGraphLaunch(exec, f.stream), "launch trial graph") ||
-        !f.check(api().cuStreamSynchronize(f.stream), "wait for trial"))
+        !f.check(f.api.Replay(f.handle, exec), "warm trial graph") ||
+        !f.check(f.api.Replay(f.handle, exec), "launch trial graph") ||
+        !f.check(f.api.Synchronize(f.handle, 0), "wait for trial"))
       return false;
     int fatal = 0;
-    if (!f.check(api().cuMemcpyDtoH(&fatal, f.state, 4),
+    if (!f.check(f.api.Read(f.handle, &fatal, f.state, 4),
                  "read trial certificate"))
       return false;
     if (fatal) {
@@ -373,8 +288,7 @@ struct Sample {
     }
     for (int i = 0; i < 2 * f.iterations; ++i) {
       float ms;
-      if (!f.check(api().cuEventElapsedTime(&ms, f.boundaries[i],
-                                            f.boundaries[i + 1]),
+      if (!f.check(f.api.Elapsed(f.handle, i, i + 1, &ms),
                    "read trial interval"))
         return false;
       (i % 2 ? timing.pairUs : timing.rebuildUs) +=
@@ -383,12 +297,11 @@ struct Sample {
     if (canRetry) {
       std::vector<int64_t> counts(size_t(f.cells) * split);
       size_t bytes = counts.size() * sizeof(int64_t);
-      if (!f.check(api().cuMemsetD8Async(f.retries, 0, bytes, f.stream),
+      if (!f.check(f.api.Clear(f.handle, f.retries, bytes),
                    "clear retry counts") ||
           !rebuild() || !pair(true) ||
-          !f.check(api().cuStreamSynchronize(f.stream),
-                   "wait for retry count") ||
-          !f.check(api().cuMemcpyDtoH(counts.data(), f.retries, bytes),
+          !f.check(f.api.Synchronize(f.handle, 0), "wait for retry count") ||
+          !f.check(f.api.Read(f.handle, counts.data(), f.retries, bytes),
                    "read stripe retries"))
         return false;
       for (auto count : counts)
@@ -402,48 +315,38 @@ struct Sample {
 llvm::Expected<TrialFrame>
 createTowersTrial(int device, const driver::System &system,
                   kernels::TowersLayout layout, const TowersBuffers &buffers) {
-  if (!api().complete())
+  auto *api = towersRuntime();
+  if (!api)
     return llvm::createStringError(
         "towers_shape: missing CUDA graph trial entry points");
   TrialFrame f(new TowersTrial{
       device, layout.atoms, layout.cells(),
-      system.topology ? int(system.topology->exclusions.size()) : 0, layout});
-  if (!f->check(api().cuDevicePrimaryCtxRetain(&f->context, device),
-                "retain trial context") ||
-      !f->check(api().cuCtxPushCurrent(f->context), "enter trial context"))
-    return llvm::createStringError("towers_shape: %s", f->error.c_str());
-  auto restore = llvm::scope_exit([] {
-    CUcontext old;
-    api().cuCtxPopCurrent(&old);
-  });
-  if (!f->setup(system, buffers))
+      system.topology ? int(system.topology->exclusions.size()) : 0, layout,
+      *api});
+  int32_t stage;
+  int32_t result = api->Open(device, 2 * f->iterations + 1, &f->handle, &stage);
+  const char *operation = "create trial boundary";
+  if (stage == MDRT_TRIAL_RETAIN)
+    operation = "retain trial context";
+  else if (stage == MDRT_TRIAL_ENTER)
+    operation = "enter trial context";
+  if (!f->check(result, operation) || !f->setup(system, buffers))
     return llvm::createStringError("towers_shape: %s", f->error.c_str());
   return f;
 }
 
 llvm::Expected<TowersPopulation> readTowersPopulation(TowersTrial &f,
                                                       const std::string &image) {
-  if (!f.check(api().cuCtxPushCurrent(f.context), "enter trial context"))
-    return llvm::createStringError("towers_shape: %s", f.error.c_str());
-  auto restore = llvm::scope_exit([] {
-    CUcontext old;
-    api().cuCtxPopCurrent(&old);
-  });
   Sample sample{f};
   if (!sample.prepare(image.data(), Sample::Force))
     return llvm::createStringError("towers_shape: %s", f.error.c_str());
   // Field zero is the owner's own cell. Packing clears the insertion counts
   // and publishes the full population in the second word of each span.
   std::vector<int> counts(f.cells);
-  CUDA_MEMCPY2D copy{};
-  copy.srcMemoryType = CU_MEMORYTYPE_DEVICE;
-  copy.srcDevice = f.spans + sizeof(int);
-  copy.srcPitch = 2 * sizeof(int) * f.layout.stencilFields();
-  copy.dstMemoryType = CU_MEMORYTYPE_HOST;
-  copy.dstHost = counts.data();
-  copy.dstPitch = copy.WidthInBytes = sizeof(int);
-  copy.Height = f.cells;
-  if (!f.check(api().cuMemcpy2DUnaligned(&copy), "read setup cell populations"))
+  if (!f.check(f.api.ReadStrided(f.handle, counts.data(), f.spans + sizeof(int),
+                                2 * sizeof(int) * f.layout.stencilFields(),
+                                sizeof(int), f.cells),
+               "read setup cell populations"))
     return llvm::createStringError("towers_shape: %s", f.error.c_str());
   int64_t total = 0;
   for (int count : counts)
@@ -457,12 +360,6 @@ llvm::Expected<TowersPopulation> readTowersPopulation(TowersTrial &f,
 llvm::Expected<TowersTiming>
 measureTowersTrial(TowersTrial &f, const std::string &image,
                    const driver::TowersShape &shape, bool pressure) {
-  if (!f.check(api().cuCtxPushCurrent(f.context), "enter trial context"))
-    return llvm::createStringError("towers_shape: %s", f.error.c_str());
-  auto restore = llvm::scope_exit([] {
-    CUcontext old;
-    api().cuCtxPopCurrent(&old);
-  });
   Sample sample{f};
   sample.pressure = pressure;
   sample.threads = shape.threads;
@@ -475,22 +372,8 @@ measureTowersTrial(TowersTrial &f, const std::string &image,
   return us;
 }
 void DropTowersTrial::operator()(TowersTrial *f) const {
-  if (f->context) {
-    if (api().cuCtxPushCurrent(f->context) == CUDA_SUCCESS) {
-      if (f->stream)
-        api().cuStreamSynchronize(f->stream);
-      for (auto ptr : f->allocations)
-        api().cuMemFree(ptr);
-      for (auto event : f->boundaries)
-        if (event)
-          api().cuEventDestroy(event);
-      if (f->stream)
-        api().cuStreamDestroy(f->stream);
-      CUcontext old;
-      api().cuCtxPopCurrent(&old);
-    }
-    api().cuDevicePrimaryCtxRelease(f->device);
-  }
+  if (f->handle)
+    f->api.Close(f->handle);
   delete f;
 }
 

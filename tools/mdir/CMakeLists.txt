@@ -11,6 +11,7 @@ set(LLVM_LINK_COMPONENTS
 add_llvm_executable(mdir
   mdir.cpp
   BugReport.cpp
+  TowersRuntime.cpp
   TowersSpecialization.cpp
   TowersTrial.cpp
   TowersTrialInputs.cpp
@@ -34,6 +35,7 @@ add_custom_target(mdir-build-info
 add_dependencies(mdir mdir-build-info)
 target_include_directories(mdir PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 if(MDIR_CUDA_FOUND)
+  add_dependencies(mdir mdrt_cuda)
   target_include_directories(mdir PRIVATE "${MDIR_CUDA_ROOT}/include")
 endif()
 llvm_update_compile_flags(mdir)
