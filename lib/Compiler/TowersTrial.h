@@ -16,14 +16,17 @@ struct TowersPopulation {
   int maximum;
   double mean;
 };
-llvm::Expected<TowersPopulation> readTowersPopulation(TowersTrial &frame,
-                                                      const std::string &image);
+llvm::Expected<TowersPopulation>
+readTowersPopulation(TowersTrial &frame, const std::string &rebuildImage);
+llvm::Error setTowersTrialRebuild(TowersTrial &frame,
+                                  const std::string &rebuildImage);
 struct TowersTiming {
   float pairUs = 0, rebuildUs = 0;
   int64_t stripeRetries = 0;
   double total() const { return double(pairUs) + rebuildUs; }
 };
 llvm::Expected<TowersTiming>
-measureTowersTrial(TowersTrial &frame, const std::string &image,
+measureTowersTrial(TowersTrial &frame, const std::string &forceImage,
+                   const std::string &retriesImage,
                    const driver::TowersShape &shape, bool pressure);
 } // namespace mdir::compiler

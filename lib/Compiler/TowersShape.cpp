@@ -339,28 +339,30 @@ std::string resolvePack(const TowersShape &given, mdir::compiler::TowersPopulati
 llvm::Expected<TowersShape>
 timeCandidates(const Control &control, const System &system,
                const Limits &limits, const mdir::kernels::TowersLayout &layout,
-               const mdir::compiler::TowersEmitter &emit, bool timedVirial,
+               const mdir::compiler::TowersSpecialization &spec,
+               bool timedVirial,
                std::vector<TowersShape> &candidates, Object &report,
-               bool useCache) {
+               bool useCache, std::string *winnerImage) {
   using namespace mdir;
   using namespace mdir::compiler;
   auto start = std::chrono::steady_clock::now();
   if (candidates.empty())
     return refusal("no launch satisfies the supplied pins and device limits");
-  const auto &first = candidates.front();
-  TowersBuffers parameters;
-  auto firstImage = emit(first, &parameters);
-  if (!firstImage)
-    return firstImage.takeError();
+  auto parameters = spec.bindInputs();
+  if (!parameters)
+    return parameters.takeError();
+  bool initialWide = control.towersShape.pack == "WIDE";
+  auto rebuildImage = spec.compileRebuild(initialWide);
+  if (!rebuildImage)
+    return rebuildImage.takeError();
   double cutoff = control.cutoffDistance * units::length;
-  auto frame = createTowersTrial(limits.device, system, layout, parameters);
+  auto frame = createTowersTrial(limits.device, system, layout, *parameters);
   if (!frame)
     return frame.takeError();
-  auto population = readTowersPopulation(**frame, *firstImage);
+  auto population = readTowersPopulation(**frame, *rebuildImage);
   if (!population)
     return population.takeError();
   auto pack = resolvePack(control.towersShape, *population, report);
-  bool recompile = (first.pack == "WIDE") != (pack == "WIDE");
   for (auto &candidate : candidates)
     candidate.pack = pack;
   if (candidates.size() == 1) {
@@ -373,19 +375,14 @@ timeCandidates(const Control &control, const System &system,
     report["trial_cost_ms"] = 0.0;
     return candidates.front();
   }
-  if (recompile) {
-    firstImage = emit(first, nullptr);
-    if (!firstImage)
-      return firstImage.takeError();
-  }
-  // Include the compiled pair body, the device identity, the box and the
-  // feasible proposals. Frames on the same grid can reuse the winning launch.
+  // Include the pair specialization fingerprint, the device identity, the box
+  // and the feasible proposals. Frames on the same grid can reuse the winning
+  // launch without compiling any force kernel first (D[towers-parallel-trial]).
   std::string key = compiler::getCacheSalt();
   llvm::raw_string_ostream os(key);
-  os << "\ntowers-moving-split-timing-v2 " << limits.uuid << " "
-     << limits.driver << " " << compiler::getCacheEntryName(*firstImage, "")
-     << " " << layout.cells() << " "
-     << llvm::format_hex(llvm::bit_cast<uint64_t>(cutoff), 18);
+  os << "\ntowers-moving-split-timing-v3 " << limits.uuid << " "
+     << limits.driver << " " << spec.fingerprint() << " " << layout.cells()
+     << " " << llvm::format_hex(llvm::bit_cast<uint64_t>(cutoff), 18);
   for (double length : system.box)
     os << " " << llvm::format_hex(llvm::bit_cast<uint64_t>(length), 18);
   for (double tilt : system.tilt)
@@ -422,28 +419,36 @@ timeCandidates(const Control &control, const System &system,
     }
   }
 
+  if ((pack == "WIDE") != initialWide) {
+    auto resolvedRebuild = spec.compileRebuild(pack == "WIDE");
+    if (!resolvedRebuild)
+      return resolvedRebuild.takeError();
+    if (auto err = setTowersTrialRebuild(**frame, *resolvedRebuild))
+      return std::move(err);
+  }
+  auto compiled = spec.compileForces(candidates, /*includeRetries=*/true);
+  if (!compiled)
+    return compiled.takeError();
+
   struct Candidate {
     unsigned index;
-    std::string image;
+    TowersCandidateImages images;
     TowersTiming initial;
     std::array<TowersTiming, 5> repeat{};
   };
   std::vector<Candidate> trials;
   std::string firstRefusal;
   auto measure = [&](const Candidate &c, TowersTiming &us) -> llvm::Error {
-    auto result = measureTowersTrial(**frame, c.image, candidates[c.index],
-                                     timedVirial);
+    auto result = measureTowersTrial(**frame, c.images.force, c.images.retries,
+                                     candidates[c.index], timedVirial);
     if (!result)
       return result.takeError();
     us = *result;
     return llvm::Error::success();
   };
   for (auto [idx, s] : llvm::enumerate(candidates)) {
-    auto image = idx == 0 ? std::move(firstImage) : emit(s, nullptr);
-    if (!image)
-      return image.takeError();
-    auto registers =
-        checkRegisters(limits.device, s, *image, timedVirial, false);
+    auto registers = checkRegisters(limits.device, s, (*compiled)[idx].force,
+                                    timedVirial, false);
     if (!registers)
       return registers.takeError();
     int blocks = registers->getInteger("resident_blocks").value();
@@ -454,7 +459,7 @@ timeCandidates(const Control &control, const System &system,
             s.blocksPerSM));
       continue;
     }
-    Candidate trial{unsigned(idx), std::move(*image), {}};
+    Candidate trial{unsigned(idx), std::move((*compiled)[idx]), {}};
     if (auto err = measure(trial, trial.initial))
       return std::move(err);
     trials.push_back(std::move(trial));
@@ -554,6 +559,14 @@ timeCandidates(const Control &control, const System &system,
   for (auto &kv : summary)
     report[kv.first] = std::move(kv.second);
   report["selection"] = "setup trial";
+  if (winnerImage) {
+    for (auto &c : trials) {
+      if (c.index == best) {
+        *winnerImage = std::move(c.images.force);
+        break;
+      }
+    }
+  }
   return candidates[best];
 }
 #endif
@@ -665,13 +678,13 @@ mdir::compiler::checkTowersShape(const Control &control, const System &system,
     layout.adaptiveCutoff = cutoff;
   std::string rebuildOnly;
   bool timedVirial = false;
-  auto emit = prepareTowersSpecialization(control, system, layout,
+  auto spec = prepareTowersSpecialization(control, system, layout,
                                           (*limits)->device,
                                           setup ? &rebuildOnly : nullptr,
                                           cache, &timedVirial);
-  if (!emit)
-    return emit.takeError();
-  if (!*emit) {
+  if (!spec)
+    return spec.takeError();
+  if (!*spec) {
     if (setup) {
       auto frame = createTowersTrial((*limits)->device, system, layout, {});
       if (!frame)
@@ -686,20 +699,25 @@ mdir::compiler::checkTowersShape(const Control &control, const System &system,
   } else {
     result["force_kernel"] =
         timedVirial ? "towers_force_virial" : "towers_force";
+    std::string winnerImage;
     if (setup) {
-      shape = timeCandidates(control, system, **limits, layout, *emit,
-                             timedVirial, candidates, result, cache);
+      shape = timeCandidates(control, system, **limits, layout, *spec,
+                             timedVirial, candidates, result, cache,
+                             &winnerImage);
       if (!shape)
         return shape.takeError();
     } else {
       result["selection"] =
           candidates.size() == 1 ? "single candidate" : "setup trial pending";
     }
-    auto image = (*emit)(*shape, nullptr);
-    if (!image)
-      return image.takeError();
+    if (winnerImage.empty()) {
+      auto images = spec->compileForces({*shape}, /*includeRetries=*/false);
+      if (!images)
+        return images.takeError();
+      winnerImage = std::move((*images)[0].force);
+    }
     auto compiled =
-        checkRegisters((*limits)->device, *shape, *image, timedVirial);
+        checkRegisters((*limits)->device, *shape, winnerImage, timedVirial);
     if (!compiled)
       return compiled.takeError();
     result["register_check"] = std::move(*compiled);

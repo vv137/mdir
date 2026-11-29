@@ -21,6 +21,9 @@ struct TowersTrial {
   size_t fields = 0;
   bool cartesian = false;
   void *handle{};
+  void *rebuildModule{};
+  enum RebuildKernel { Setup, Inputs, Insert, Pack, RebuildSize };
+  void *rebuildFn[RebuildSize]{};
   static constexpr int iterations = 9;
   uint64_t positions{}, edgesBox{}, raw{}, box{}, charge{}, types{}, map{},
       counts{}, rebuildStatus{}, geometry{}, keys{}, local{}, packed{},
@@ -46,6 +49,29 @@ struct TowersTrial {
       return check(result, "cuMemAlloc");
     return check(result, input ? "copy trial input"
                                : "initialize trial buffer");
+  }
+  bool loadRebuild(const std::string &image) {
+    if (rebuildModule) {
+      api.Unload(handle, rebuildModule);
+      rebuildModule = nullptr;
+      for (auto &fn : rebuildFn)
+        fn = nullptr;
+    }
+    const char *names[RebuildSize] = {"towers_setup", "towers_trial_inputs",
+                                      "towers_insert", "towers_pack"};
+    int32_t stage;
+    int32_t result = api.Load(handle, image.data(), &rebuildModule, &stage);
+    const char *operation = stage == MDRT_TRIAL_ENTER
+                                ? "enter trial context"
+                                : "load trial rebuild specialization";
+    if (!check(result, operation))
+      return false;
+    for (int k = 0; k < RebuildSize; ++k)
+      if (!check(api.Function(handle, rebuildModule, names[k], -1,
+                              &rebuildFn[k]),
+                 names[k]))
+        return false;
+    return true;
   }
   bool setup(const driver::System &system, const TowersBuffers &buffers) {
     TowersCell cell(system);
@@ -121,33 +147,25 @@ struct TowersTrial {
 namespace {
 struct Sample {
   TowersTrial &f;
-  void *module{}, *graph{}, *exec{};
-  enum Kernel {
-    Setup,
-    Inputs,
-    Insert,
-    Pack,
-    Force,
-    Finish,
-    CountRetries,
-    Size
-  };
-  void *fn[Size]{};
-  int threads, shared, split;
+  void *module{}, *retriesModule{}, *graph{}, *exec{};
+  void *forceFn{}, *finishFn{}, *retriesFn{};
+  int threads = 0, shared = 0, split = 1;
   bool capturing = false, pressure = false;
   ~Sample() {
     if (capturing)
       f.api.CaptureEnd(f.handle, nullptr);
     if (exec || graph)
       f.api.DestroyGraph(f.handle, graph, exec);
+    if (retriesModule)
+      f.api.Unload(f.handle, retriesModule);
     if (module)
       f.api.Unload(f.handle, module);
   }
-  bool launch(Kernel k, int64_t blocks, int block, std::vector<void *> args,
-              int dynamic = 0) {
-    return f.check(f.api.Launch(f.handle, fn[k], blocks, block, dynamic,
-                                args.data(), 0),
-                   "launch trial kernel");
+  bool launchFn(void *fn, int64_t blocks, int block, std::vector<void *> args,
+                int dynamic = 0) {
+    return f.check(
+        f.api.Launch(f.handle, fn, blocks, block, dynamic, args.data(), 0),
+        "launch trial kernel");
   }
   bool rebuild() {
     int forward = 0;
@@ -159,19 +177,37 @@ struct Sample {
       args.push_back(&f.parameters[i]);
     if (f.layout.adaptiveCutoff)
       args.push_back(&f.map);
-    if (!launch(Inputs, (f.atoms + 127) / 128, 128, args))
+    if (!launchFn(f.rebuildFn[TowersTrial::Inputs], (f.atoms + 127) / 128, 128,
+                  args))
       return false;
     if (f.cells > f.atoms &&
-        (!launch(Setup, (f.cells + 127) / 128, 128,
-                 {&f.map, &f.counts, &f.rebuildStatus, &f.box, &f.geometry}) ||
-         !launch(Insert, (f.atoms + 127) / 128, 128,
-                 {&f.raw, &f.charge, &f.geometry, &f.counts, &f.keys, &f.local,
-                  &forward})))
+        (!launchFn(f.rebuildFn[TowersTrial::Setup], (f.cells + 127) / 128, 128,
+                   {&f.map, &f.counts, &f.rebuildStatus, &f.box,
+                    &f.geometry}) ||
+         !launchFn(f.rebuildFn[TowersTrial::Insert], (f.atoms + 127) / 128, 128,
+                   {&f.raw, &f.charge, &f.geometry, &f.counts, &f.keys,
+                    &f.local, &forward})))
       return false;
-    return launch(Pack, (f.cells + 3) / 4, 128,
-                  {&f.counts, &f.keys, &f.local, &f.types, &f.map, &f.packed,
-                   &f.packedTypes, &f.ids, &f.inverse, &f.spans,
-                   &f.rebuildStatus});
+    return launchFn(f.rebuildFn[TowersTrial::Pack], (f.cells + 3) / 4, 128,
+                    {&f.counts, &f.keys, &f.local, &f.types, &f.map, &f.packed,
+                     &f.packedTypes, &f.ids, &f.inverse, &f.spans,
+                     &f.rebuildStatus});
+  }
+  bool checkInitialRebuild() {
+    int overflow = 0;
+    if (!launchFn(f.rebuildFn[TowersTrial::Setup], (f.cells + 127) / 128, 128,
+                  {&f.map, &f.counts, &f.rebuildStatus, &f.box, &f.geometry}) ||
+        !rebuild() ||
+        !f.check(f.api.Synchronize(f.handle, 0), "check initial rebuild") ||
+        !f.check(f.api.Read(f.handle, &overflow, f.rebuildStatus, 4),
+                 "read rebuild status"))
+      return false;
+    if (overflow) {
+      f.error =
+          "trial cell capacity must be at least " + std::to_string(overflow);
+      return false;
+    }
+    return true;
   }
   bool pair(bool count = false) {
     float scale = mdir::forceWordScale;
@@ -198,9 +234,9 @@ struct Sample {
     }
     if (count) {
       args.push_back(&f.retries);
-      return launch(CountRetries, blocks, threads, args, shared);
+      return launchFn(retriesFn, blocks, threads, args, shared);
     }
-    if (!launch(Force, blocks, threads, args, shared))
+    if (!launchFn(forceFn, blocks, threads, args, shared))
       return false;
     if (pressure)
       args.pop_back();
@@ -211,51 +247,51 @@ struct Sample {
     int grid =
         std::min<int64_t>(f.sms, kernels::towersFinishBlocks(n, threads));
     if (grid == 1)
-      return launch(Finish, 1, threads, args, shared);
-    return f.check(f.api.Launch(f.handle, fn[Finish], grid, threads, shared,
+      return launchFn(finishFn, 1, threads, args, shared);
+    return f.check(f.api.Launch(f.handle, finishFn, grid, threads, shared,
                                 args.data(), 1),
                    "launch towers_finish");
   }
-  bool prepare(const void *image, Kernel end) {
-    const char *names[] = {"towers_setup",
-                           "towers_trial_inputs",
-                           "towers_insert",
-                           "towers_pack",
-                           pressure ? "towers_force_virial" : "towers_force",
-                           "towers_finish",
-                           "towers_count_stripe_retries"};
+  bool loadForce(const std::string &forceImage,
+                 const std::string &retriesImage) {
+    const char *forceName =
+        pressure ? "towers_force_virial" : "towers_force";
     int32_t stage;
-    int32_t result = f.api.Load(f.handle, image, &module, &stage);
+    int32_t result = f.api.Load(f.handle, forceImage.data(), &module, &stage);
     const char *operation = stage == MDRT_TRIAL_ENTER
                                 ? "enter trial context"
                                 : "load trial specialization";
-    if (!f.check(result, operation))
+    if (!f.check(result, operation) ||
+        !f.check(f.api.Function(f.handle, module, forceName, -1, &forceFn),
+                 forceName) ||
+        !f.check(f.api.Function(f.handle, module, "towers_finish", -1,
+                                &finishFn),
+                 "towers_finish") ||
+        !f.check(f.api.SetDynamicShared(f.handle, forceFn, shared),
+                 forceName) ||
+        !f.check(f.api.SetDynamicShared(f.handle, finishFn, shared),
+                 "towers_finish"))
       return false;
-    for (int k = 0; k < end; ++k)
-      if (!f.check(f.api.Function(f.handle, module, names[k], -1, &fn[k]),
-                   names[k]))
+    if (!retriesImage.empty()) {
+      result =
+          f.api.Load(f.handle, retriesImage.data(), &retriesModule, &stage);
+      operation = stage == MDRT_TRIAL_ENTER
+                      ? "enter trial context"
+                      : "load trial retry specialization";
+      if (!f.check(result, operation) ||
+          !f.check(f.api.Function(f.handle, retriesModule,
+                                  "towers_count_stripe_retries", -1,
+                                  &retriesFn),
+                   "towers_count_stripe_retries") ||
+          !f.check(f.api.SetDynamicShared(f.handle, retriesFn, shared),
+                   "towers_count_stripe_retries"))
         return false;
-    // Resolve every kernel before configuring the force launches.
-    for (int k = Force; k < end; ++k)
-      if (!f.check(f.api.SetDynamicShared(f.handle, fn[k], shared), names[k]))
-        return false;
-    int overflow = 0;
-    if (!launch(Setup, (f.cells + 127) / 128, 128,
-                {&f.map, &f.counts, &f.rebuildStatus, &f.box, &f.geometry}) ||
-        !rebuild() ||
-        !f.check(f.api.Synchronize(f.handle, 0), "check initial rebuild") ||
-        !f.check(f.api.Read(f.handle, &overflow, f.rebuildStatus, 4),
-                 "read rebuild status"))
-      return false;
-    if (overflow) {
-      f.error =
-          "trial cell capacity must be at least " + std::to_string(overflow);
-      return false;
     }
-    return true;
+    return checkInitialRebuild();
   }
-  bool measure(const void *image, bool canRetry, TowersTiming &timing) {
-    if (!prepare(image, canRetry ? Size : CountRetries))
+  bool measure(const std::string &forceImage, const std::string &retriesImage,
+               TowersTiming &timing) {
+    if (!loadForce(forceImage, retriesImage))
       return false;
     capturing = true;
     if (!f.check(f.api.CaptureBegin(f.handle), "begin trial graph"))
@@ -294,7 +330,7 @@ struct Sample {
       (i % 2 ? timing.pairUs : timing.rebuildUs) +=
           ms * (1000.0f / f.iterations);
     }
-    if (canRetry) {
+    if (!retriesImage.empty()) {
       std::vector<int64_t> counts(size_t(f.cells) * split);
       size_t bytes = counts.size() * sizeof(int64_t);
       if (!f.check(f.api.Clear(f.handle, f.retries, bytes),
@@ -335,17 +371,19 @@ createTowersTrial(int device, const driver::System &system,
   return f;
 }
 
-llvm::Expected<TowersPopulation> readTowersPopulation(TowersTrial &f,
-                                                      const std::string &image) {
+llvm::Expected<TowersPopulation>
+readTowersPopulation(TowersTrial &f, const std::string &rebuildImage) {
+  if (!f.loadRebuild(rebuildImage))
+    return llvm::createStringError("towers_shape: %s", f.error.c_str());
   Sample sample{f};
-  if (!sample.prepare(image.data(), Sample::Force))
+  if (!sample.checkInitialRebuild())
     return llvm::createStringError("towers_shape: %s", f.error.c_str());
   // Field zero is the owner's own cell. Packing clears the insertion counts
   // and publishes the full population in the second word of each span.
   std::vector<int> counts(f.cells);
   if (!f.check(f.api.ReadStrided(f.handle, counts.data(), f.spans + sizeof(int),
-                                2 * sizeof(int) * f.layout.stencilFields(),
-                                sizeof(int), f.cells),
+                                 2 * sizeof(int) * f.layout.stencilFields(),
+                                 sizeof(int), f.cells),
                "read setup cell populations"))
     return llvm::createStringError("towers_shape: %s", f.error.c_str());
   int64_t total = 0;
@@ -357,8 +395,16 @@ llvm::Expected<TowersPopulation> readTowersPopulation(TowersTrial &f,
                           double(total) / f.cells};
 }
 
+llvm::Error setTowersTrialRebuild(TowersTrial &f,
+                                  const std::string &rebuildImage) {
+  if (!f.loadRebuild(rebuildImage))
+    return llvm::createStringError("towers_shape: %s", f.error.c_str());
+  return llvm::Error::success();
+}
+
 llvm::Expected<TowersTiming>
-measureTowersTrial(TowersTrial &f, const std::string &image,
+measureTowersTrial(TowersTrial &f, const std::string &forceImage,
+                   const std::string &retriesImage,
                    const driver::TowersShape &shape, bool pressure) {
   Sample sample{f};
   sample.pressure = pressure;
@@ -366,12 +412,14 @@ measureTowersTrial(TowersTrial &f, const std::string &image,
   sample.shared = 8 * shape.records;
   sample.split = shape.split;
   TowersTiming us;
-  if (!sample.measure(image.data(),
-                      shape.records < shape.stripe * (shape.panel / 32), us))
+  if (!sample.measure(forceImage, retriesImage, us))
     return llvm::createStringError("towers_shape: %s", f.error.c_str());
   return us;
 }
+
 void DropTowersTrial::operator()(TowersTrial *f) const {
+  if (f->rebuildModule && f->handle)
+    f->api.Unload(f->handle, f->rebuildModule);
   if (f->handle)
     f->api.Close(f->handle);
   delete f;

@@ -667,6 +667,12 @@ struct GpuLowerToNVVMOptions : public gpu::GPUToNVVMPipelineOptions {
       llvm::cl::desc("use the compile cache that the environment names; "
                      "false bypasses it (D217)"),
       llvm::cl::init(true)};
+  PassOptions::Option<bool> deviceOnly{
+      *this, "device-only",
+      llvm::cl::desc("lower a module of gpu.module ops alone, nesting the "
+                     "conversion passes per gpu.module so they run in parallel "
+                     "(D[towers-parallel-trial])"),
+      llvm::cl::init(false)};
 };
 
 struct ExpandSubgroupReductions
@@ -681,15 +687,6 @@ struct ExpandSubgroupReductions
 
 void buildGpuLowerToNVVM(OpPassManager &pm,
                          const GpuLowerToNVVMOptions &options) {
-  pm.addPass(mdir::createTowersStepGraph());
-  // The common part.
-  pm.addPass(createConvertNVGPUToNVVMPass());
-  pm.addPass(createGpuKernelOutliningPass());
-  pm.addPass(createConvertVectorToSCFPass());
-  pm.addPass(createSCFToControlFlowPass());
-  pm.addPass(createConvertNVVMToLLVMPass());
-  pm.addPass(createConvertFuncToLLVMPass());
-  pm.addPass(memref::createExpandStridedMetadataPass());
   GpuNVVMAttachTargetOptions target;
   target.triple = options.cubinTriple;
   target.chip = options.cubinChip;
@@ -699,28 +696,71 @@ void buildGpuLowerToNVVM(OpPassManager &pm,
     target.features = "+ptx65";
   target.optLevel = options.optLevel;
   target.cmdOptions = options.cmdOptions;
-  pm.addPass(createGpuNVVMAttachTarget(target));
-  pm.addPass(createLowerAffinePass());
-  pm.addPass(createArithToLLVMConversionPass());
   ConvertIndexToLLVMPassOptions index;
   index.indexBitwidth = options.indexBitWidth;
-  pm.addPass(createConvertIndexToLLVMPass(index));
-  pm.addPass(createCanonicalizerPass());
-  pm.addPass(createCSEPass());
-
-  // The GPU modules.
   ConvertGpuOpsToNVVMOpsOptions nvvm;
   StringRef chip(options.cubinChip.getValue());
   unsigned capability = 0;
   if (chip.consume_front("sm_"))
     (void)chip.consumeInteger(10, capability);
   nvvm.hasRedux = capability >= 80;
-  if (!nvvm.hasRedux)
-    pm.addNestedPass<gpu::GPUModuleOp>(
-        std::make_unique<ExpandSubgroupReductions>());
   nvvm.useBarePtrCallConv = options.kernelUseBarePtrCallConv;
   nvvm.indexBitwidth = options.indexBitWidth;
   nvvm.allowPatternRollback = options.allowPatternRollback;
+  mdir::GpuModuleToBinaryOptions binary;
+  binary.format = options.cubinFormat;
+  binary.binary = options.binary;
+  binary.cache = options.cache;
+
+  if (options.deviceOnly) {
+    // Device-only modules (such as TOWERS setup trials) contain only
+    // gpu.module ops: nest every lowering pass under gpu.module so MLIR runs
+    // the full lowering in parallel across MDIR_COMPILE_THREADS.
+    pm.addPass(createGpuNVVMAttachTarget(target));
+    auto &gpuPm = pm.nest<gpu::GPUModuleOp>();
+    gpuPm.addPass(createCanonicalizerPass());
+    gpuPm.addPass(createCSEPass());
+    gpuPm.addPass(createConvertNVGPUToNVVMPass());
+    gpuPm.addPass(createConvertVectorToSCFPass());
+    gpuPm.addPass(createSCFToControlFlowPass());
+    gpuPm.addPass(createConvertNVVMToLLVMPass());
+    gpuPm.addPass(memref::createExpandStridedMetadataPass());
+    gpuPm.addPass(createLowerAffinePass());
+    gpuPm.addPass(createArithToLLVMConversionPass());
+    gpuPm.addPass(createConvertIndexToLLVMPass(index));
+    gpuPm.addPass(createCanonicalizerPass());
+    gpuPm.addPass(createCSEPass());
+    if (!nvvm.hasRedux)
+      gpuPm.addPass(std::make_unique<ExpandSubgroupReductions>());
+    gpuPm.addPass(createConvertGpuOpsToNVVMOps(nvvm));
+    gpuPm.addPass(createConvertMathToLLVMPass());
+    gpuPm.addPass(createCanonicalizerPass());
+    gpuPm.addPass(createCSEPass());
+    gpuPm.addPass(createReconcileUnrealizedCastsPass());
+    pm.addPass(mdir::createGpuModuleToBinary(binary));
+    return;
+  }
+
+  pm.addPass(mdir::createTowersStepGraph());
+  // The common part.
+  pm.addPass(createConvertNVGPUToNVVMPass());
+  pm.addPass(createGpuKernelOutliningPass());
+  pm.addPass(createConvertVectorToSCFPass());
+  pm.addPass(createSCFToControlFlowPass());
+  pm.addPass(createConvertNVVMToLLVMPass());
+  pm.addPass(createConvertFuncToLLVMPass());
+  pm.addPass(memref::createExpandStridedMetadataPass());
+  pm.addPass(createGpuNVVMAttachTarget(target));
+  pm.addPass(createLowerAffinePass());
+  pm.addPass(createArithToLLVMConversionPass());
+  pm.addPass(createConvertIndexToLLVMPass(index));
+  pm.addPass(createCanonicalizerPass());
+  pm.addPass(createCSEPass());
+
+  // The GPU modules.
+  if (!nvvm.hasRedux)
+    pm.addNestedPass<gpu::GPUModuleOp>(
+        std::make_unique<ExpandSubgroupReductions>());
   pm.addNestedPass<gpu::GPUModuleOp>(createConvertGpuOpsToNVVMOps(nvvm));
   pm.addNestedPass<gpu::GPUModuleOp>(createCanonicalizerPass());
   pm.addNestedPass<gpu::GPUModuleOp>(createCSEPass());
@@ -731,10 +771,6 @@ void buildGpuLowerToNVVM(OpPassManager &pm,
   host.hostBarePtrCallConv = options.hostUseBarePtrCallConv;
   host.kernelBarePtrCallConv = options.kernelUseBarePtrCallConv;
   pm.addPass(createGpuToLLVMConversionPass(host));
-  mdir::GpuModuleToBinaryOptions binary;
-  binary.format = options.cubinFormat;
-  binary.binary = options.binary;
-  binary.cache = options.cache;
   pm.addPass(mdir::createGpuModuleToBinary(binary));
   pm.addPass(createConvertMathToLLVMPass());
   pm.addPass(createCanonicalizerPass());
