@@ -273,8 +273,11 @@ def one_case(coupling, work_key):
     assert reference.step == STEPS and middle.step == STEPS // 2
     program = model(coupling, work_key)
     plan = program.plan["barostat"]
-    assert plan == {"coupling": getattr(mdir.BarostatCoupling, COUPLINGS[coupling]),
-                    "work": getattr(mdir.BarostatWork, WORKS[work_key])}, plan
+    assert {key: plan[key] for key in ("coupling", "work", "work_requested")} == {
+        "coupling": getattr(mdir.BarostatCoupling, COUPLINGS[coupling]),
+        "work": getattr(mdir.BarostatWork, WORKS[work_key]),
+        "work_requested": getattr(mdir.BarostatWork, WORKS[work_key])}, plan
+    assert plan["work_reason"].startswith("as requested; G = ") and plan["gain"] >= 0.0, plan
     start = parts_of_model()[1].cell
 
     # Python in parts, with the checkpoint of `mdir run` at step 20.
@@ -365,7 +368,7 @@ def cases():
 def refusals():
     ensemble = mdir.Ensemble()
     assert ensemble.barostat_coupling == mdir.BarostatCoupling.Isotropic
-    assert ensemble.barostat_work == mdir.BarostatWork.Trotter
+    assert ensemble.barostat_work == mdir.BarostatWork.Auto
     for name, wrong in (("barostat_coupling", "SEMI_ISOTROPIC"), ("barostat_coupling", 1),
                         ("barostat_coupling", None),
                         ("barostat_coupling", mdir.BarostatWork.Exact), ("barostat_work", "EXACT"),
@@ -420,8 +423,26 @@ def refusals():
     program = model("ANISOTROPIC", "FIRST_ORDER", kind="NVT")
     assert program.plan["barostat"] is None
     # The plan, and the defaults.
-    assert model().plan["barostat"] == {"coupling": mdir.BarostatCoupling.Isotropic,
-                                        "work": mdir.BarostatWork.Trotter}
+    # `Auto` keeps the Trotter closing steps on the constrained dipeptide
+    # (D[barostat-work-auto]).
+    plan = model().plan["barostat"]
+    assert {key: plan[key] for key in ("coupling", "work", "work_requested")} == {
+        "coupling": mdir.BarostatCoupling.Isotropic, "work": mdir.BarostatWork.Trotter,
+        "work_requested": mdir.BarostatWork.Auto}, plan
+    assert "at most the limit" in plan["work_reason"] and 0.0 <= plan["gain"] < 0.1, plan
+    # A shorter tau_P raises G in proportion; above the limit 0.5 `Auto`
+    # takes the exact closing steps, on the same constrained system, and
+    # the model warns about a given Trotter count there.
+    tau = 5.0 * plan["gain"] / 0.6
+    plan = model(settings={"tau_p": tau}).plan["barostat"]
+    assert plan["work"] == mdir.BarostatWork.Exact and abs(plan["gain"] - 0.6) < 1e-9, plan
+    assert "above the limit 0.50" in plan["work_reason"], plan
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        plan = model(work_key="TROTTER", settings={"tau_p": tau}).plan["barostat"]
+    assert plan["work"] == mdir.BarostatWork.Trotter, plan
+    assert any("above the limit 0.50 of 'work = \"TROTTER\"'" in str(w.message)
+               for w in caught), [str(w.message) for w in caught]
     # The work of Trotter type at every step is refused by a simulation,
     # as before; the others scale at every step.
     for work_key in ("TROTTER", "TROTTER_FIRST_ORDER"):
