@@ -16,7 +16,6 @@
 #include <vector>
 namespace mdir::driver::builder {
 struct FrameThermostatIR {
-  int64_t seed;
   double freedom, target, decay;
 };
 struct SimpleFrameEntryIRConfig {
@@ -39,7 +38,6 @@ struct SimpleFrameEntryIRConfig {
   std::vector<std::string> terms;
   std::vector<DescentSiteIR> sites;
   std::vector<EntryConstraintIR> constraints;
-  llvm::SmallVector<int64_t> counts, periods;
 };
 struct FrameBatchRowIR {
   mlir::Value index, positions;

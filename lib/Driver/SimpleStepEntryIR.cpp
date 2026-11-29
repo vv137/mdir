@@ -84,7 +84,7 @@ llvm::Expected<func::FuncOp> mdir::driver::builder::buildSimpleStepEntry(
     return llvm::createStringError(llvm::inconvertibleErrorCode(),
         "native step entry thermostat results do not match its integrator");
   bool solvent = measured && llvm::any_of(config.constraints, [](const auto &group) { return group.water; });
-  bool needsCounter = config.timed || config.stepMemory || constrained;
+  bool needsCounter = config.timed || config.noise || constrained;
   unsigned measuredSlot = 5 + unsigned(!config.brownian) + unsigned(config.leapfrog);
   unsigned reported = measuredSlot + unsigned(measured) + unsigned(solvent);
   if (step.getFunctionType().getResults().size() != 3 ||
@@ -129,35 +129,40 @@ llvm::Expected<func::FuncOp> mdir::driver::builder::buildSimpleStepEntry(
     SmallVector<int64_t> counts;
     SmallVector<Value> extents, periods;
     if (!config.segments) {
-    if (config.checkpointIntervals) {
-      kinds.push_back(Kind::Segment);
-      counts.push_back(*config.checkpointIntervals);
-    }
-    if (config.frameIntervals) {
-      kinds.push_back(Kind::Frame);
-      counts.push_back(*config.frameIntervals);
-    }
-    if (config.energyIntervals) {
-      kinds.push_back(Kind::Energy);
-      counts.push_back(*config.energyIntervals);
-    }
-    if (config.couplingIntervals) {
-      kinds.push_back(Kind::Couple);
-      counts.push_back(*config.couplingIntervals);
-    }
-    kinds.push_back(Kind::Step);
-    counts.push_back(config.plainSteps);
-    periods.resize(kinds.size());
-    for (int64_t count : counts) extents.push_back(arith::ConstantIndexOp::create(at, loc, count));
-    int64_t taken = 1;
-    int64_t closingSteps = config.trotter && !config.everyStep ? 2 : 1;
-    for (size_t level = kinds.size(); level-- != 0;) {
-      periods[level] = arith::ConstantIndexOp::create(at, loc, taken);
-      taken *= counts[level];
-      if (level && kinds[level - 1] == Kind::Energy)
-        taken += config.couplingIntervals ? config.plainSteps + closingSteps : 1;
-      else if (level && kinds[level - 1] == Kind::Couple) taken += closingSteps;
-    }
+      if (config.checkpointIntervals) {
+        kinds.push_back(Kind::Segment);
+        counts.push_back(*config.checkpointIntervals);
+      }
+      if (config.frameIntervals) {
+        kinds.push_back(Kind::Frame);
+        counts.push_back(*config.frameIntervals);
+      }
+      if (config.energyIntervals) {
+        kinds.push_back(Kind::Energy);
+        counts.push_back(*config.energyIntervals);
+      }
+      if (config.couplingIntervals) {
+        kinds.push_back(Kind::Couple);
+        counts.push_back(*config.couplingIntervals);
+      }
+      kinds.push_back(Kind::Step);
+      counts.push_back(config.plainSteps);
+      extents.push_back(arith::IndexCastOp::create(at, loc, at.getIndexType(), arguments.runCount));
+      for (int64_t count : ArrayRef<int64_t>(counts).drop_front())
+        extents.push_back(arith::ConstantIndexOp::create(at, loc, count));
+
+      // A level's period depends on its inner counts and closing steps.
+      periods.resize(kinds.size());
+      int64_t taken = 1;
+      int64_t closingSteps = config.trotter && !config.everyStep ? 2 : 1;
+      for (size_t level = kinds.size() - 1; level > 0; --level) {
+        periods[level] = arith::ConstantIndexOp::create(at, loc, taken);
+        taken *= counts[level];
+        if (kinds[level - 1] == Kind::Energy)
+          taken += config.couplingIntervals ? config.plainSteps + closingSteps : 1;
+        else if (kinds[level - 1] == Kind::Couple) taken += closingSteps;
+      }
+      periods.front() = arith::ConstantIndexOp::create(at, loc, taken);
     }
     SmallVector<Value> edges{arguments.lengthX, arguments.lengthY, arguments.lengthZ};
     for (unsigned slot : tiltSlots) edges.push_back(arguments.startValues[slot]);
@@ -198,13 +203,12 @@ llvm::Expected<func::FuncOp> mdir::driver::builder::buildSimpleStepEntry(
     physical = buildEntryReorder(at, program, std::move(physical), cell, givenForces);
     auto fields = buildEntryPotentialFields(physical);
     CouplingMassIR coupling;
-    Value seed, freedom, target, decay;
+    Value freedom, target, decay;
     BarostatParameterValues barostat;
     if (config.couplingIntervals) {
       coupling = buildCouplingMass(at, inputMasses);
       if (config.bathParameters) {
         if (config.barostat) barostat = buildBarostatParameters(at, *config.barostatParameters);
-        seed = arith::ConstantIntOp::create(at, loc, config.seed, 64);
         freedom = arith::ConstantOp::create(at, loc, at.getF64FloatAttr(config.freedom));
         target = arith::ConstantOp::create(at, loc, at.getF64FloatAttr(config.targetKinetic));
         decay = arith::ConstantOp::create(at, loc, at.getF64FloatAttr(config.decay));
@@ -356,6 +360,7 @@ llvm::Expected<func::FuncOp> mdir::driver::builder::buildSimpleStepEntry(
       if (previousCell) inputs.push_back(previousCell);
       if (scale) inputs.push_back(scale);
       llvm::append_range(inputs, buildEntryPotentialFields(point));
+      if (config.noise) inputs.push_back(arguments.seed);
       if (needsCounter) {
         Value previous = memref::LoadOp::create(body, loc, stepMemory, zero);
         Value next = arith::AddIOp::create(body, loc, previous, stepOne);
@@ -495,7 +500,7 @@ llvm::Expected<func::FuncOp> mdir::driver::builder::buildSimpleStepEntry(
       auto strain = buildBarostatStrain(inside,
           {kinetic, groups, boxMemory, edgeIndices,
            arguments.startValues[*config.barostatConstant], barostat.third, barostat.bar,
-           barostat.unitVector, seed, completed, barostat.pressure, barostat.thermal,
+           barostat.unitVector, arguments.seed, completed, barostat.pressure, barostat.thermal,
            barostat.rate, beta, half, tension, config.binary32Cell}, config.strainCoupling);
       Value work = arith::AddFOp::create(inside, loc, groups, strain.constantDiagonal);
       Value xy = arith::MulFOp::create(inside, loc, strain.edges[0], strain.edges[1]);
@@ -531,7 +536,7 @@ llvm::Expected<func::FuncOp> mdir::driver::builder::buildSimpleStepEntry(
         if (!config.barostat) kinetic = buildKineticEnergy(inside, current.velocities, current.masses);
         auto thermal = buildThermostat(inside,
             {kinetic, config.removesMotion ? center.energy : Value{}, optimal, completed,
-             seed, target, freedom, decay}, config.noseHoover);
+             arguments.seed, target, freedom, decay}, config.noseHoover);
         bath = thermal.heat;
         factor = thermal.factor;
         squared = thermal.factorSquared;
@@ -578,7 +583,7 @@ llvm::Expected<func::FuncOp> mdir::driver::builder::buildSimpleStepEntry(
         auto strain = buildBarostatStrain(inside,
             {centers.half, groups, boxMemory, edgeIndices,
              arguments.startValues[*config.barostatConstant], barostat.third, barostat.bar,
-             barostat.unitVector, seed, completed, barostat.pressure, barostat.thermal,
+             barostat.unitVector, arguments.seed, completed, barostat.pressure, barostat.thermal,
              barostat.rate, beta, half, tension, config.binary32Cell}, config.strainCoupling);
         Value after = axes;
         if (config.rescales) after = buildScaleKinetic(inside, squared, axes);

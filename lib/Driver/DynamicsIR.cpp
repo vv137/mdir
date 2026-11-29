@@ -302,6 +302,9 @@ llvm::Expected<mdir::dyn::ProgramOp> mdir::driver::builder::buildNativeStep(
   if (referenceScale) inputs.push_back(VectorType::get({3}, f64));
   const unsigned parameterBase = inputs.size();
   llvm::append_range(inputs, parameters);
+  const unsigned seedSlot = inputs.size();
+  if (noise.active) inputs.push_back(builder.getI64Type());
+  const unsigned stepSlot = inputs.size();
   if (timed || noise.active || constraints) {
     inputs.push_back(builder.getI64Type());
     inputs.push_back(mdir::md::FieldType::get(ctx, atoms, 1, builder.getI32Type()));
@@ -346,11 +349,11 @@ llvm::Expected<mdir::dyn::ProgramOp> mdir::driver::builder::buildNativeStep(
   Value half = arith::ConstantOp::create(builder, loc, builder.getF64FloatAttr(0.5));
   half = arith::MulFOp::create(builder, loc, half, args[5]);
   if (constraints) func::CallOp::create(builder, loc, "mdrtDeferStops", TypeRange{}, ValueRange{});
-  Value time = timed ? buildSimulationTime(builder, args[parameterBase + parameters.size()], args[5]) : Value{};
+  Value time = timed ? buildSimulationTime(builder, args[stepSlot], args[5]) : Value{};
   auto applyNoise = [&](Value velocities) {
     return buildNoise(builder,
-        {velocities, args[3], args[parameterBase + parameters.size() + 1],
-         args[parameterBase + parameters.size()]}, noise.parameters);
+        {velocities, args[3], args[stepSlot + 1],
+         args[stepSlot], args[seedSlot]}, noise.parameters);
   };
   auto parameter = [&](unsigned slot) { return args[parameterBase + slot]; };
   auto groupParameters = [&](const DescentConstraintGroupIR &group) {
@@ -488,7 +491,7 @@ llvm::Expected<mdir::dyn::ProgramOp> mdir::driver::builder::buildNativeStep(
   SmallVector<int> failureGroups;
   for (const auto &group : groups) failureGroups.push_back(group.water ? 0 : int(group.arity) - 1);
   if (constraints)
-    buildConstraintStops(builder, args[parameterBase + parameters.size()], failures, failureGroups);
+    buildConstraintStops(builder, args[stepSlot], failures, failureGroups);
   if (noise.brownian) {
     SmallVector<Value> results{positions, kicked, evaluation.forces};
     if (energy) results.push_back(evaluation.energy);

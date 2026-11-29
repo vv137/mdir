@@ -29,14 +29,13 @@ struct SimpleStepEntryIRConfig {
   EntryOutputIRConfig output;
   bool needsPostEvaluation = false;
   unsigned storedTerms = 0;
-  bool stepMemory = false, leapfrog = false, brownian = false;
+  bool leapfrog = false, brownian = false, noise = false;
   std::vector<DescentSiteIR> sites;
   std::vector<EntryConstraintIR> constraints;
   bool restart = false, recomputeForces = false;
   bool needsHostedEvaluation = false;
   std::optional<int64_t> couplingIntervals;
   bool removesMotion = true, rescales = false, noseHoover = false, bathParameters = false;
-  int64_t seed = 0;
   double freedom = 0.0, targetKinetic = 0.0, decay = 0.0;
   mdir::dyn::ProgramOp couplingStep;
   bool segments = false;

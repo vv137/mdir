@@ -46,7 +46,9 @@ llvm::Expected<func::FuncOp> mdir::driver::builder::buildEntryFunction(
   }
   append(buffer({dynamic}, builder.getI32Type()));
   for (unsigned index = 0; index != 4; ++index) append(builder.getF64Type());
-  append(builder.getI64Type());
+  append(builder.getI64Type()); // Starting step.
+  append(builder.getI64Type()); // Outermost dynamics count.
+  append(builder.getI64Type()); // Random seed.
   if (config.segmentedMinimization) append(builder.getF64Type());
   if (config.branchesStart) append(builder.getI64Type());
   for (size_t slot = 0; slot != program.startValues.size(); ++slot) append(builder.getF64Type());
@@ -78,6 +80,8 @@ llvm::Expected<func::FuncOp> mdir::driver::builder::buildEntryFunction(
   point.lengthZ = arguments[index++];
   point.interval = arguments[index++];
   point.start = arguments[index++];
+  point.runCount = arguments[index++];
+  point.seed = arguments[index++];
   if (config.segmentedMinimization) point.firstSize = arguments[index++];
   if (config.branchesStart) point.firstCall = arguments[index++];
   for (size_t slot = 0; slot != program.startValues.size(); ++slot) point.startValues.push_back(arguments[index++]);

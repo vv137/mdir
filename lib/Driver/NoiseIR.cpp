@@ -6,6 +6,7 @@
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
 #include "mlir/IR/Builders.h"
 #include <array>
+#include <cstdint>
 
 using namespace mlir;
 using namespace mdir::driver::builder;
@@ -41,17 +42,18 @@ Value mdir::driver::builder::buildNoise(OpBuilder &builder,
     Value c1 = arith::TruncIOp::create(builder, loc, builder.getI32Type(), shifted);
     Value c3 = integer(2u << 24);
     Value ma = integer(0xD2511F53u), mb = integer(0xCD9E8D57u);
-    uint32_t k0 = static_cast<uint32_t>(config.seed);
-    uint32_t k1 = static_cast<uint32_t>(config.seed >> 32);
+    // Capture the runtime key alongside the step when the kernel is outlined.
+    Value highSeed = arith::ShRUIOp::create(builder, loc, in.seed, bits);
+    Value key0 = arith::TruncIOp::create(builder, loc, builder.getI32Type(), in.seed);
+    Value key1 = arith::TruncIOp::create(builder, loc, builder.getI32Type(), highSeed);
     Value c2 = args[2];
     for (int round = 0; round != 10; ++round) {
       if (round != 0) {
-        k0 += 0x9E3779B9u;
-        k1 += 0xBB67AE85u;
+        key0 = arith::AddIOp::create(builder, loc, key0, integer(0x9E3779B9u));
+        key1 = arith::AddIOp::create(builder, loc, key1, integer(0xBB67AE85u));
       }
       auto first = arith::MulUIExtendedOp::create(builder, loc, ma, c0);
       auto second = arith::MulUIExtendedOp::create(builder, loc, mb, c2);
-      Value key0 = integer(k0), key1 = integer(k1);
       Value a = arith::XOrIOp::create(builder, loc, second.getHigh(), c1);
       Value b = arith::XOrIOp::create(builder, loc, a, key0);
       Value c = arith::XOrIOp::create(builder, loc, first.getHigh(), c3);

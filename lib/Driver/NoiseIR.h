@@ -3,17 +3,15 @@
 #define MDIR_LIB_DRIVER_NOISEIR_H
 
 #include "mlir/IR/Value.h"
-#include <cstdint>
 
 namespace mlir {
 class OpBuilder;
 }
 namespace mdir::driver::builder {
 struct NoiseIRInputs {
-  mlir::Value velocities, masses, ids, step;
+  mlir::Value velocities, masses, ids, step, seed;
 };
 struct NoiseIRConfig {
-  uint64_t seed;
   double damping, spread;
 };
 mlir::Value buildNoise(mlir::OpBuilder &, const NoiseIRInputs &,
