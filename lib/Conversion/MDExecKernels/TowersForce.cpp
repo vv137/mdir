@@ -628,8 +628,11 @@ Values Force::closestImage(Value a, Value c) {
     v.push_back(subf(d, n));
     // Packed slab widths were rounded to float. Round the search bound
     // outward, including the multiplication back to a whole face height.
+    Value count = g.adaptiveCutoff
+                      ? load(geometry, {cx(k), cx(g.activeBinsColumn())})
+                      : cd(dims[k]);
     Value h = mulf(arith::ExtFOp::create(b, loc, f64, width(k)),
-                   cd(dims[k] * (1.0 - 0x1p-20)));
+                   mulf(count, cd(1.0 - 0x1p-20)));
     heights.push_back(h);
     minimum = k ? select(cmpf(CmpFPredicate::OLT, h, minimum), h, minimum) : h;
   }
@@ -713,11 +716,11 @@ void Force::exclusion(Value row) {
       return remui(divui(cell, ci(stride)), ci(bins));
     };
     Value gap = subi(coordinate(ca), coordinate(cc));
+    Value period = activeBins(axis, bins);
     if (g.triclinic) {
-      delta.push_back(subi(gap, muli(image[axis], ci(bins))));
+      delta.push_back(subi(gap, muli(image[axis], period)));
       continue;
     }
-    Value period = activeBins(axis, bins);
     Value mag = maxsi(gap, subi(ci(0), gap));
     Value backward = subi(ci(0), period);
     Value wrap = select(cmpi(CmpIPredicate::slt, gap, ci(0)), backward,
@@ -2208,7 +2211,7 @@ void Force::stageBlockGeometry() {
 Value Force::activeBins(int axis, int nominal) {
   if (!g.adaptiveCutoff)
     return ci(nominal);
-  return fptosi(i32, load(geometry, {cx(axis), cx(TowersLayout::activeBins)}));
+  return fptosi(i32, load(geometry, {cx(axis), cx(g.activeBinsColumn())}));
 }
 
 Value Force::validWidths(Value raw) {
