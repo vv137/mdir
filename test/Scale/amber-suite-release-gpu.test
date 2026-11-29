@@ -1,12 +1,13 @@
-# Short runs of the systems of the Amber benchmark suite, from 23,558 to
+# Short runs of every system of the Amber benchmark suite, from 23,558 to
 # 1,067,095 atoms, on a GPU in mixed precision: each ends, and every number
 # of its log is finite. Counts that differ between the particles and the
 # tuples, and rows longer than those of the small tests, reach code that
-# the unit tests do not (docs/principles.md, Section 5). The suite runs
-# where MDIR_BENCH_DIR holds its prepared inputs
-# (scripts/benchmarks/amber/README.md).
+# the unit tests do not (docs/principles.md, Section 5). The whole matrix
+# runs in the release tier (-Drelease=1); amber-suite-gpu.test runs a part
+# of it by default. The suite runs where MDIR_BENCH_DIR holds its prepared
+# inputs (scripts/benchmarks/amber/README.md). Nothing here is timed.
 #
-# REQUIRES: cuda, amber-suite
+# REQUIRES: cuda, amber-suite, release-tests
 #
 # RUN: %bench --work %amber_suite smoke --mdir mdir | FileCheck %s
 # RUN: %bench --work %amber_suite smoke --mdir mdir --analytic-bonds | FileCheck %s

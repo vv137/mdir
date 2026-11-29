@@ -643,7 +643,8 @@ racecheck reports without a barrier between. Initcheck found that the
 host copied back ten values of the total of the reciprocal sum, of which
 the kernels write seven, the energy and the six components of the virial;
 the copy now takes seven. Short runs of the nine systems of the Amber
-suite check that every number of the log is finite (`test/Scale`).
+suite check that every number of the log is finite (`test/Scale`; all nine
+in the release tier, a part of them by default).
 A run of 500 ps on the CPU with OpenMP crashed as it wrote its last
 checkpoint: the variables of the reductions of OpenMP were allocas inside
 the loop of the steps, and the stack grew by 22 bytes a step until a call

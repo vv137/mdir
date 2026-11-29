@@ -1,0 +1,9 @@
+# The run half of step-graph-size.test: ten steps of Cellulose on the
+# device record the rule's choice in the manifest and the log, and `mdir
+# pin` writes it back. It compiles and runs a system of 408,609 atoms, so
+# it is in the release tier (-Drelease=1).
+# REQUIRES: cuda, towers-mma, amber-suite, release-tests
+# RUN: rm -rf %t && mkdir -p %t
+# RUN: %python %S/../Driver/Inputs/check_step_graph_size.py %amber_suite %t mdir run | FileCheck %s
+# CHECK: check: LAUNCH by rule at 408609
+# CHECK: run: the manifest, the log, and the pin agree
