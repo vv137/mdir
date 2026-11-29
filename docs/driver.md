@@ -786,12 +786,24 @@ before),
 | `dyn.program @step` | `integrator`, with the constraints, the virtual sites, and the restraints. A second program, `@step_energy`, returns the energy and the virial as well, for the last step before an output. With the barostat of Trotter type, `@step_virial`, `@step_trotter`, and `@step_trotter_energy` take the last two steps of a period (dynamics.md, Section 2.4). |
 | `func.func @mdir_run` | The schedule: the loops, the calls that write, and the buffers of the state |
 
-The entry function takes the buffers of the positions, the velocities, the
-masses, the fields of the parameters, the tables of the parameters of
-pairs of types, the members of each tuple set, and the numbers of the
-particles, then the edge lengths of the cell, the time step, and the step
-to start from. The cell and the time step are values of the run, not of
-the program (P1).
+The entry argument order follows D[run-arguments].
+
+1. The positions, velocities, forces when supplied, and masses.
+2. The particle fields, the parameter tables, and, for each tuple set,
+   its members and then its fields.
+3. The particle identities.
+4. The three cell edges in nm and the time step in ps, each as `f64`.
+5. The step the run begins after, the outermost dynamics loop count, and
+   the random seed, each as `i64`.
+6. For a minimization in segments, its initial step size as `f64`.
+   For an entry that branches at the start, the first-call flag as `i64`.
+7. Any `Program::startValues`, each as `f64` in program order.
+
+The outer count repeats the schedule's outermost period. A program of
+segments receives its counts at the part boundary, a frame evaluator
+takes its frames from the host, and a minimization keeps its own schedule.
+They share the signature and ignore the outer count. Stochastic dynamics
+uses the entry seed for the coupling calls or particle noise.
 
 With leapfrog, the stored velocities are half a step behind the positions.
 The log has the kinetic energy of the time of a row all the same

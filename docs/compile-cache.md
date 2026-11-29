@@ -36,6 +36,21 @@ the scheduler in force, so that an entry is used only when nothing that
 changes the compiled result differs; see [Where the cache is](#where-the-cache-is)
 and [The key](#the-key).
 
+## Run length and random seed
+
+The dynamics entry takes the number of repetitions of its outermost
+enabled period and the random `seed` (D[run-arguments], #810). With the
+same initial-state layout, intervals, and code-generation choices,
+changing `steps` or `seed` can reuse the host object and every GPU module.
+Inner counts and the presence of each loop remain in the module, so
+changing a compiled interval or disabling it still changes the host key.
+If frames are more frequent than energy rows, the host selects which of
+the computed energies to report.
+
+Minimization keeps its own compiled schedule in `mdir run`. A Python
+program of segments already receives its counts from the host at each
+part boundary. Its activation now also receives the seed of its control.
+
 ## Use
 
 The cache is on by default, for `mdir run` and Python alike
