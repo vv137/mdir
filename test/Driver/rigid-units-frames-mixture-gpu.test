@@ -5,7 +5,8 @@
 # (mixed) against the general route in double precision within 1.5 times
 # the general mixed route's difference, or 1e-5 of the largest force and
 # 1e-6 of the potential; the forces projected onto the constraints of the
-# waters.
+# waters. The systems are in tests of their own, rigid-units-frames-*-gpu.test,
+# so that they run side by side (#1068).
 #
 # The physical fixture, against an independent f64 all-pairs oracle as
 # well: D405's mixture (three waters of TIP3P, two of four sites with a
@@ -38,26 +39,6 @@
 # SCATTERED-LOG: MDIR: rigid units: ON: the units (ON was given)
 # SCATTERED-LOG: MDIR: kind 3: not taken: 2 molecules not of consecutive particles; its particles run in the rest
 # SCATTERED-LOG: MDIR: warning: kind 3: 2 of 2 molecules are not of consecutive particles in the input
-#
-# The anchors of the rest, with PME: alanine dipeptide in OPC under NPT
-# (Amber's extra point, not linear in its frame, so compared from the first
-# step on, where the frame is constrained) and in TIP3P under NVT.
-# RUN: %mdir_python %S/Inputs/rigid_units_frames.py dipeptide-opc %S/Inputs/opc/opc.prmtop %S/Inputs/opc/opc.inpcrd 4 25 --after-input --pme --npt --cutoff=0.8 --pairlist=1.0 --pruned=0.86 | tee %t/dipeptide-opc.txt | FileCheck %s -DS=dipeptide-opc
-# RUN: %mdir_python %S/Inputs/rigid_units_frames.py dipeptide-tip3p %S/Inputs/dipeptide/dipeptide.prmtop %S/Inputs/dipeptide/dipeptide.inpcrd 4 25 --pme --cutoff=0.8 --pairlist=1.0 --pruned=0.86 | tee %t/dipeptide-tip3p.txt | FileCheck %s -DS=dipeptide-tip3p
-#
-# The triclinic cell: the rhombic dodecahedron of 403 TIP3P waters, whose
-# input lies beyond the constrained frame (its radius widened at the
-# input), a cutoff of 0.6 nm, from the input on: with plain cutoffs, against
-# the oracle as well, and with PME. Its input holds close contacts (a
-# Lennard-Jones energy of 12,380 kJ/mol there, 3,145 after 25 steps), where
-# the baseline of the other route does not bound the rounding of the
-# units' sums (with PME, 1.59 times it at the input): the PME case's bounds
-# take the floor of the error model of the sums in f32 as well (--floor;
-# Inputs/rigid_units_frames.py, D424, Section 8). The other
-# cases keep the baseline alone, which the floor would make looser.
-# RUN: sed -e '/^#ifdef/,/^#else/d' -e '/^#endif/d' %S/Inputs/triclinic/water.top > %t/water.top
-# RUN: %mdir_python %S/Inputs/rigid_units_frames.py dodecahedron-cutoff %t/water.top %S/Inputs/triclinic/dodecahedron.gro 3 25 --oracle --cutoff=0.6 --pairlist=0.7 --pruned=0.66 | tee %t/dodecahedron-cutoff.txt | FileCheck %s -DS=dodecahedron-cutoff --check-prefixes=CHECK,ORACLE
-# RUN: %mdir_python %S/Inputs/rigid_units_frames.py dodecahedron %t/water.top %S/Inputs/triclinic/dodecahedron.gro 3 25 --floor --pme --cutoff=0.6 --pairlist=0.7 --pruned=0.66 | tee %t/dodecahedron.txt | FileCheck %s -DS=dodecahedron
 #
 # CHECK: [[S]]: kinds taken
 # ORACLE: frame 0: general double against the oracle
