@@ -47,6 +47,10 @@ changing a compiled interval or disabling it still changes the host key.
 If frames are more frequent than energy rows, the host selects which of
 the computed energies to report.
 
+In two jobs on an RTX 4090, a second `mdir run` on the same cache for JAC
+(23,558 atoms, NPT, 627 GPU modules) with only `seed` or only `steps` changed
+took 7.4–7.9 s in `compile_seconds`, down from 13.9–14.9 s on main.
+
 Minimization keeps its own compiled schedule in `mdir run`. A Python
 program of segments already receives its counts from the host at each
 part boundary. Its activation now also receives the seed of its control.
