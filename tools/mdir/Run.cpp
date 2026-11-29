@@ -1546,6 +1546,9 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     arguments.push_back(&edge);
   arguments.push_back(&timestep);
   arguments.push_back(&firstStep);
+  arguments.push_back(&program->runCount);
+  int64_t seed = static_cast<int64_t>(control->seed);
+  arguments.push_back(&seed);
   // The values of the state at the start that the entry takes rather than
   // its text (D227).
   SmallVector<double> startValues;

@@ -35,15 +35,19 @@
 
 # The coupling ends a period of 10 steps. An interval between energies
 # holds 99 periods and a last one that its step of energy ends.
+# The outermost count is the number of energy intervals, passed as an
+# entry argument along with the seed (D[run-arguments]).
 #
 # MODULE:      func.func private @mdrtBussiFactor(i64, i64, f64, f64, f64, f64) -> f64
-# MODULE:      arith.constant 2 : index
+# MODULE:      func.func @mdir_run({{.*}}: f64, {{%arg[0-9]+}}: i64, [[COUNT:%arg[0-9]+]]: i64, [[SEED:%arg[0-9]+]]: i64
+# MODULE:      [[OUTER:%[0-9]+]] = arith.index_cast [[COUNT]] : i64 to index
 # MODULE-NEXT: arith.constant 99 : index
 # MODULE-NEXT: arith.constant 9 : index
 # MODULE:      [[FREEDOM:%[a-z0-9_]+]] = arith.constant 7.650000e+02 : f64
-# MODULE:      [[ALPHA1:%[0-9]+]] = func.call @mdrtBussiFactor(%c314159_i64, {{%[0-9]+}}, {{%[0-9]+}}, {{%[a-z0-9_]+}}, [[FREEDOM]], {{%[a-z0-9_]+}})
+# MODULE:      scf.for {{.*}} to [[OUTER]] step
+# MODULE:      [[ALPHA1:%[0-9]+]] = func.call @mdrtBussiFactor([[SEED]], {{%[0-9]+}}, {{%[0-9]+}}, {{%[a-z0-9_]+}}, [[FREEDOM]], {{%[a-z0-9_]+}})
 # MODULE:      md.map_particles gather({{%[0-9#]+}} : !md.field<@atoms, 3 x f64>) {
-# MODULE:      func.call @mdrtBussiFactor(%c314159_i64, {{%[0-9]+}}, {{%[0-9]+}}, {{%[a-z0-9_]+}}, [[FREEDOM]], {{%[a-z0-9_]+}})
+# MODULE:      func.call @mdrtBussiFactor([[SEED]], {{%[0-9]+}}, {{%[0-9]+}}, {{%[a-z0-9_]+}}, [[FREEDOM]], {{%[a-z0-9_]+}})
 
 #--- run.toml
 [input]

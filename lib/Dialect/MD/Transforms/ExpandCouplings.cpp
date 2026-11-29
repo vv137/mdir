@@ -282,7 +282,7 @@ void ExpandCouplings::expandVelocities(Operation *last) {
 void ExpandCouplings::expandNoise(dyn::NoiseOp op) {
   OpBuilder b(op);
   Value step = op.getStep();
-  auto seed = static_cast<uint64_t>(op.getSeed());
+  Value seed = op.getSeed();
   double c = op.getDecay().convertToDouble();
   double spread = op.getSpread().convertToDouble();
   Value result = buildLoop<md::MapParticlesOp>(
@@ -291,22 +291,24 @@ void ExpandCouplings::expandNoise(dyn::NoiseOp op) {
       [&](Emitter &e, ValueRange args) {
         Value v = args[0], m = args[1], id = args[2];
         Type i32 = e.b.getI32Type();
-        Value shift = arith::ShRUIOp::create(e.b, e.loc, step, e.i64(32));
+        Value bits = e.i64(32);
+        Value shift = arith::ShRUIOp::create(e.b, e.loc, step, bits);
         Value c0 = arith::TruncIOp::create(e.b, e.loc, i32, step);
         Value c1 = arith::TruncIOp::create(e.b, e.loc, i32, shift);
         Value c3 = e.i32(2u << 24);
         Value ma = e.i32(0xD2511F53u), mb = e.i32(0xCD9E8D57u);
+        // Match the runtime key setup and round order in lib/Driver/NoiseIR.cpp.
+        Value highSeed = arith::ShRUIOp::create(e.b, e.loc, seed, bits);
+        Value key0 = arith::TruncIOp::create(e.b, e.loc, i32, seed);
+        Value key1 = arith::TruncIOp::create(e.b, e.loc, i32, highSeed);
         Value c2 = id;
-        auto k0 = static_cast<uint32_t>(seed);
-        auto k1 = static_cast<uint32_t>(seed >> 32);
         for (int round = 0; round != 10; ++round) {
           if (round != 0) {
-            k0 += 0x9E3779B9u;
-            k1 += 0xBB67AE85u;
+            key0 = arith::AddIOp::create(e.b, e.loc, key0, e.i32(0x9E3779B9u));
+            key1 = arith::AddIOp::create(e.b, e.loc, key1, e.i32(0xBB67AE85u));
           }
           auto p0 = arith::MulUIExtendedOp::create(e.b, e.loc, ma, c0);
           auto p1 = arith::MulUIExtendedOp::create(e.b, e.loc, mb, c2);
-          Value key0 = e.i32(k0), key1 = e.i32(k1);
           Value x0 = e.xori(e.xori(p1.getHigh(), c1), key0);
           Value x2 = e.xori(e.xori(p0.getHigh(), c3), key1);
           c0 = x0;
@@ -387,7 +389,7 @@ ExpandCouplings::expandCellRescaling(dyn::CellRescalingOp op) {
   Type f64 = e.f64();
   Value volume = buildVolume(e, op.getL0(), op.getL1(), op.getL2());
   Value p = op.getPressures();
-  Value seed = e.i64(op.getSeed());
+  Value seed = op.getSeed();
   Value step = op.getStep();
   auto beta = [&](unsigned k) {
     return e.real(cast<FloatAttr>(op.getCompressibility()[k])
@@ -1012,7 +1014,7 @@ void ExpandCouplings::runOnOperation() {
       // The factor of [Bussi2007] from libmdrt, stream 0 of the key of A13.
       OpBuilder b(op);
       Emitter e{b, loc};
-      Value seed = e.i64(rescaling.getSeed());
+      Value seed = rescaling.getSeed();
       Value target = e.real(rescaling.getTargetKinetic().convertToDouble());
       Value freedom = e.real(rescaling.getFreedom().convertToDouble());
       Value decay = e.real(rescaling.getDecay().convertToDouble());

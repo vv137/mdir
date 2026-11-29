@@ -1,0 +1,9 @@
+# REQUIRES: cuda, hdf5
+# Reuse the host object and every GPU module, including the Langevin kernels.
+# RUN: rm -rf %t
+# RUN: %python %S/Inputs/compile_cache_run_arguments.py %S/Inputs/dipeptide %t mdir gpu mixed | FileCheck %s
+# CHECK: nvt: reused for steps and seed, different energy with different seed
+# CHECK-NEXT: npt: reused for steps and seed, different energy with different seed
+# CHECK-NEXT: langevin: reused for steps and seed, different energy with different seed
+# CHECK-NEXT: the states are identical
+# CHECK-NEXT: interval changes missed, zero steps hit, repeated seed reproduced state

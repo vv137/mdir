@@ -171,11 +171,11 @@ llvm::Error Builder::emitPrograms() {
       noise.friction = control.friction;
       double kT = units::boltzmann * control.temperature;
       if (brownian) {
-        noise.parameters = {control.seed, 1.0,
+        noise.parameters = {1.0,
             std::sqrt(2.0 * kT / (control.friction * control.timestep))};
       } else if (control.isLangevin()) {
         double damping = std::exp(-control.friction * control.timestep);
-        noise.parameters = {control.seed, damping, std::sqrt((1.0 - damping * damping) * kT)};
+        noise.parameters = {damping, std::sqrt((1.0 - damping * damping) * kT)};
       }
       auto nativeProgram = buildNativeStep(
           builder, {kind.name, withEnergy, withVirial, scales, measured, solvent,

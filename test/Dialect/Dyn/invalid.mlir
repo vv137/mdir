@@ -73,19 +73,19 @@ func.func @f(%v: !md.field<@atoms, f64>, %m: !md.field<@atoms, f64>)
 
 // -----
 
-func.func @f(%k: f64, %step: i64) -> f64 {
+func.func @f(%k: f64, %step: i64, %seed: i64) -> f64 {
   // expected-error@+1 {{expected 0 < 'decay' < 1, got 1}}
-  %a = dyn.velocity_rescaling %k, %step
-      {seed = 1 : i64, target_kinetic = 1.0, freedom = 3.0, decay = 1.0} : f64
+  %a = dyn.velocity_rescaling %k, %step, %seed
+      {target_kinetic = 1.0, freedom = 3.0, decay = 1.0} : f64
   return %a : f64
 }
 
 // -----
 
-func.func @f(%k: f64, %step: i64) -> f64 {
+func.func @f(%k: f64, %step: i64, %seed: i64) -> f64 {
   // expected-error@+1 {{expected 'freedom' > 0, got 0}}
-  %a = dyn.velocity_rescaling %k, %step
-      {seed = 1 : i64, target_kinetic = 1.0, freedom = 0.0, decay = 0.5} : f64
+  %a = dyn.velocity_rescaling %k, %step, %seed
+      {target_kinetic = 1.0, freedom = 0.0, decay = 0.5} : f64
   return %a : f64
 }
 
@@ -102,11 +102,11 @@ func.func @f(%k: f64, %step: i64) -> f64 {
 // -----
 
 func.func @f(%v: !md.field<@atoms, 3 x f64>, %m: !md.field<@atoms, f64>,
-             %step: i64, %ids: !md.field<@atoms, i64>)
+             %step: i64, %ids: !md.field<@atoms, i64>, %seed: i64)
     -> !md.field<@atoms, 3 x f64> {
   // expected-error@+1 {{expected the numbers of the particles as a field of i32 on @atoms, got '!md.field<@atoms, i64>'}}
-  %v1 = dyn.noise %v, %m, %step, %ids
-      {seed = 1 : i64, decay = 0.5, spread = 0.1}
+  %v1 = dyn.noise %v, %m, %step, %ids, %seed
+      {decay = 0.5, spread = 0.1}
       : !md.field<@atoms, 3 x f64>, !md.field<@atoms, i64>
   return %v1 : !md.field<@atoms, 3 x f64>
 }
@@ -116,11 +116,11 @@ func.func @f(%v: !md.field<@atoms, 3 x f64>, %m: !md.field<@atoms, f64>,
 // A program with the noise claims what the friction and the noise make it.
 // expected-error@+1 {{has a 'dyn.noise' and does not require 'temperature'}}
 dyn.program @p(%v: !md.field<@atoms, 3 x f64>, %m: !md.field<@atoms, f64>,
-               %step: i64, %ids: !md.field<@atoms, i32>)
+               %step: i64, %ids: !md.field<@atoms, i32>, %seed: i64)
     -> !md.field<@atoms, 3 x f64>
     attributes {provides = ["thermostatting"]} {
-  %v1 = dyn.noise %v, %m, %step, %ids
-      {seed = 1 : i64, decay = 0.5, spread = 0.1}
+  %v1 = dyn.noise %v, %m, %step, %ids, %seed
+      {decay = 0.5, spread = 0.1}
       : !md.field<@atoms, 3 x f64>, !md.field<@atoms, i32>
   dyn.return %v1 : !md.field<@atoms, 3 x f64>
 }
@@ -129,11 +129,11 @@ dyn.program @p(%v: !md.field<@atoms, 3 x f64>, %m: !md.field<@atoms, f64>,
 
 // expected-error@+1 {{has a 'dyn.noise' and does not provide 'thermostatting'}}
 dyn.program @p(%v: !md.field<@atoms, 3 x f64>, %m: !md.field<@atoms, f64>,
-               %step: i64, %ids: !md.field<@atoms, i32>)
+               %step: i64, %ids: !md.field<@atoms, i32>, %seed: i64)
     -> !md.field<@atoms, 3 x f64>
     attributes {requires = ["temperature"]} {
-  %v1 = dyn.noise %v, %m, %step, %ids
-      {seed = 1 : i64, decay = 0.5, spread = 0.1}
+  %v1 = dyn.noise %v, %m, %step, %ids, %seed
+      {decay = 0.5, spread = 0.1}
       : !md.field<@atoms, 3 x f64>, !md.field<@atoms, i32>
   dyn.return %v1 : !md.field<@atoms, 3 x f64>
 }
@@ -142,13 +142,13 @@ dyn.program @p(%v: !md.field<@atoms, 3 x f64>, %m: !md.field<@atoms, f64>,
 
 // expected-error@+1 {{provides 'symplectic', which the friction and the noise of 'dyn.noise' are not}}
 dyn.program @p(%v: !md.field<@atoms, 3 x f64>, %m: !md.field<@atoms, f64>,
-               %step: i64, %ids: !md.field<@atoms, i32>)
+               %step: i64, %ids: !md.field<@atoms, i32>, %seed: i64)
     -> !md.field<@atoms, 3 x f64>
     attributes {provides = ["symplectic", "thermostatting"],
                 requires = ["temperature"]} {
   // expected-note@+1 {{the noise}}
-  %v1 = dyn.noise %v, %m, %step, %ids
-      {seed = 1 : i64, decay = 0.5, spread = 0.1}
+  %v1 = dyn.noise %v, %m, %step, %ids, %seed
+      {decay = 0.5, spread = 0.1}
       : !md.field<@atoms, 3 x f64>, !md.field<@atoms, i32>
   dyn.return %v1 : !md.field<@atoms, 3 x f64>
 }
@@ -214,20 +214,20 @@ dyn.program @p(%dt: f64) -> f64 attributes {effects = {allocate = []}} {
 
 // -----
 
-func.func @f(%p: vector<3xf64>, %l: f64, %step: i64) -> vector<3xf64> {
+func.func @f(%p: vector<3xf64>, %l: f64, %step: i64, %seed: i64) -> vector<3xf64> {
   // expected-error@+1 {{expected 2 numbers in 'compressibility' for the coupling 'semi_isotropic', got 1}}
-  %de = dyn.cell_rescaling %p, %l, %l, %l, %step
-      {coupling = "semi_isotropic", seed = 1 : i64, target = 1.0,
+  %de = dyn.cell_rescaling %p, %l, %l, %l, %step, %seed
+      {coupling = "semi_isotropic", target = 1.0,
        compressibility = [4.5e-05], rate = 0.01, kT = 2.5} : vector<3xf64>
   return %de : vector<3xf64>
 }
 
 // -----
 
-func.func @f(%p: vector<3xf64>, %l: f64, %step: i64) -> vector<3xf64> {
+func.func @f(%p: vector<3xf64>, %l: f64, %step: i64, %seed: i64) -> vector<3xf64> {
   // expected-error@+1 {{'tension' needs the coupling 'semi_isotropic'}}
-  %de = dyn.cell_rescaling %p, %l, %l, %l, %step
-      {coupling = "isotropic", seed = 1 : i64, target = 1.0,
+  %de = dyn.cell_rescaling %p, %l, %l, %l, %step, %seed
+      {coupling = "isotropic", target = 1.0,
        compressibility = [4.5e-05], rate = 0.01, kT = 2.5, tension = 1.0}
       : vector<3xf64>
   return %de : vector<3xf64>
@@ -235,10 +235,10 @@ func.func @f(%p: vector<3xf64>, %l: f64, %step: i64) -> vector<3xf64> {
 
 // -----
 
-func.func @f(%p: vector<3xf64>, %l: f64, %step: i64) -> vector<3xf64> {
+func.func @f(%p: vector<3xf64>, %l: f64, %step: i64, %seed: i64) -> vector<3xf64> {
   // expected-error@+1 {{expected a 'compressibility' that is not 0}}
-  %de = dyn.cell_rescaling %p, %l, %l, %l, %step
-      {coupling = "anisotropic", seed = 1 : i64, target = 1.0,
+  %de = dyn.cell_rescaling %p, %l, %l, %l, %step, %seed
+      {coupling = "anisotropic", target = 1.0,
        compressibility = [0.0, 0.0, 0.0], rate = 0.01, kT = 2.5}
       : vector<3xf64>
   return %de : vector<3xf64>

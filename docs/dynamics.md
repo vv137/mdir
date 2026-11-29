@@ -183,14 +183,14 @@ before. `count` is how the work is counted, not the key `work`:
 the next scaling takes the virial after the scaling anyway
 (`countsAfterScaling`, D92).
 
-**Draws.** Each takes the seed as an `i64` attribute and the number of the
-step as an `i64` operand, and draws from its own stream (Section 2.2.6).
-They lower to calls into `libmdrt` on the host.
+**Draws.** Each takes the seed and step number as runtime `i64` operands
+and draws from its own stream (Section 2.2.6). They lower to calls into
+`libmdrt` on the host.
 
 | Op | Operands → results | Value | Effects |
 |---|---|---|---|
-| `dyn.velocity_rescaling` | `%k: f64, %step: i64`; attributes `seed`, `target_kinetic` $\bar K = \tfrac12N_fk_BT_0$, `freedom` $N_f$, `decay` $e^{-N_T\Delta t/\tau_T}$ → f64 | The factor $\alpha$ of [[Bussi2007]](references.md#bussi2007) (its appendix) for the kinetic energy $K$; 1 if $K \le 0$; `mdrtBussiFactor`, stream 0 | Pure: a function of its operands and attributes, since Philox is counter-based. The verifier requires $N_f > 0$, $\bar K > 0$, and $0 < $ `decay` $< 1$ |
-| `dyn.cell_rescaling` | `%p: vector<3xf64>` (bar), the edges `%L0, %L1, %L2`, `%step: i64`; attributes `coupling` (`isotropic`, `semi_isotropic`, `anisotropic`), `seed`, `target` $P_0$ (bar), `compressibility` (one number, two for x and y and for z, or three; 1/bar), `rate` $N_P\Delta t/\tau_P$, `kT` (kJ/mol), `tension` $\gamma$ (bar nm, semi-isotropic only) → `vector<3xf64>` | The change $\Delta\varepsilon_a$ of the strain of each axis over the period [[Bernetti2020]](references.md#bernetti2020): isotropic, a third of $\Delta\varepsilon$ of the step of $\lambda = \sqrt V$, eq. (S7), from the mean of the three pressures (`mdrtBarostatStrain`); semi-isotropic, half of $\Delta\varepsilon_{xy}$ to x and y and $\Delta\varepsilon_z$ to z, eqs. (9a, 9b) (`mdrtBarostatStrainArea`, `mdrtBarostatStrainHeight`, D119); anisotropic, $\Delta\varepsilon_a$ of each axis (`mdrtBarostatStrainAxis`, D163c); stream 1 | Isotropic: pure. Semi-isotropic and anisotropic: writes the statistics of the pressures of the axes that the log reports at the end (`semiPressures`, `axisPressures` of `runtime/mdrt.c`). The verifier requires the count of `compressibility` of the coupling, not every compressibility 0 when anisotropic, `tension` only when semi-isotropic, `rate > 0`, and `kT > 0` |
+| `dyn.velocity_rescaling` | `%k: f64, %step: i64, %seed: i64`; attributes `target_kinetic` $\bar K = \tfrac12N_fk_BT_0$, `freedom` $N_f$, `decay` $e^{-N_T\Delta t/\tau_T}$ → f64 | The factor $\alpha$ of [[Bussi2007]](references.md#bussi2007) (its appendix) for the kinetic energy $K$; 1 if $K \le 0$; `mdrtBussiFactor`, stream 0 | Pure: a function of its operands and attributes, since Philox is counter-based. The verifier requires $N_f > 0$, $\bar K > 0$, and $0 < $ `decay` $< 1$ |
+| `dyn.cell_rescaling` | `%p: vector<3xf64>` (bar), the edges `%L0, %L1, %L2`, `%step: i64, %seed: i64`; attributes `coupling` (`isotropic`, `semi_isotropic`, `anisotropic`), `target` $P_0$ (bar), `compressibility` (one number, two for x and y and for z, or three; 1/bar), `rate` $N_P\Delta t/\tau_P$, `kT` (kJ/mol), `tension` $\gamma$ (bar nm, semi-isotropic only) → `vector<3xf64>` | The change $\Delta\varepsilon_a$ of the strain of each axis over the period [[Bernetti2020]](references.md#bernetti2020): isotropic, a third of $\Delta\varepsilon$ of the step of $\lambda = \sqrt V$, eq. (S7), from the mean of the three pressures (`mdrtBarostatStrain`); semi-isotropic, half of $\Delta\varepsilon_{xy}$ to x and y and $\Delta\varepsilon_z$ to z, eqs. (9a, 9b) (`mdrtBarostatStrainArea`, `mdrtBarostatStrainHeight`, D119); anisotropic, $\Delta\varepsilon_a$ of each axis (`mdrtBarostatStrainAxis`, D163c); stream 1 | Isotropic: pure. Semi-isotropic and anisotropic: writes the statistics of the pressures of the axes that the log reports at the end (`semiPressures`, `axisPressures` of `runtime/mdrt.c`). The verifier requires the count of `compressibility` of the coupling, not every compressibility 0 when anisotropic, `tension` only when semi-isotropic, `rate > 0`, and `kT > 0` |
 
 **Thermostat with state.**
 
@@ -210,7 +210,7 @@ control file today; step 3 checks that the two agree.
 | `dyn.shift` | `%v: !vec, %u: vector<3xf64>` → `!vec` | $\mathbf v_i - \mathbf u$; with $\mathbf u = \mathbf P/M$ the removal of the motion of the center of mass |
 | `dyn.scale` | `%v: !vec, %s: f64` or `vector<3xf64>` → `!vec` | $s\,\mathbf v_i$, or $\mathbf s\odot\mathbf v_i$ |
 | `dyn.scale_positions` | `%x: !vec, %mu: vector<3xf64>, %m: !real, %cell`, `groups(%r: !md.relation, …)` → `!vec` | $\boldsymbol\mu\odot\mathbf x_i$ for a particle alone; each rigid group moves with its center of mass $\mathbf X_g$ to $\boldsymbol\mu\odot\mathbf X_g$ and keeps its shape (D72) |
-| `dyn.noise` | `%v: !vec, %m: !real, %step: i64, %ids: !ids` (a field of i32); attributes `seed`, `decay` $c$, `spread` $\sigma$ → `!vec` | $c\,\mathbf v_i + (\sigma/\sqrt{m_i})\,\mathbf R_i$, with $\mathbf R_i$ three normal numbers of stream 2 of particle $i$ and the step; a particle of mass 0 keeps $\mathbf v_i$. Philox as `arith` ops in the loop, as `emitNoise` writes it |
+| `dyn.noise` | `%v: !vec, %m: !real, %step: i64, %ids: !ids` (a field of i32), `%seed: i64`; attributes `decay` $c$, `spread` $\sigma$ → `!vec` | $c\,\mathbf v_i + (\sigma/\sqrt{m_i})\,\mathbf R_i$, with $\mathbf R_i$ three normal numbers of stream 2 of particle $i$ and the step; a particle of mass 0 keeps $\mathbf v_i$. Philox as `arith` ops in the loop, as `buildNoise` writes it |
 
 A chain of `dyn.shift` and `dyn.scale` on one field whose intermediate
 values have no other use lowers to one `md.map_particles` that applies
@@ -394,8 +394,8 @@ of mass, without constraints:
 %e    = dyn.half_step_excess %fk, %m, %dt : !vec -> vector<3xf64>
 // K_T = K + (2/3) E without the kinetic energy of the center of mass, as
 // emitOptimal writes it; K_t, the kinetic energy without it.
-%alpha = dyn.velocity_rescaling %kopt, %step
-    {seed = 314159 : i64, target_kinetic = 1.1e+04, freedom = 8.9e+03,
+%alpha = dyn.velocity_rescaling %kopt, %step, %seed
+    {target_kinetic = 1.1e+04, freedom = 8.9e+03,
      decay = 0.99} : f64
 %v1 = dyn.shift %vk, %vcm : !vec
 %v2 = dyn.scale %v1, %alpha : !vec, f64
@@ -407,7 +407,8 @@ dyn.to_bath %heat : f64
 #### 2.2.6 Random numbers
 
 The key is that of A13 and Section 2.3, unchanged: Philox 4×32-10
-[[Salmon2011]](references.md#salmon2011) under the seed, with the counter
+[[Salmon2011]](references.md#salmon2011) keyed by the runtime `i64` seed
+operand, with the counter
 $(\text{step}, \text{entity}, 2^{24}\,\text{stream} + \text{block})$, the
 block counting the calls of Philox of one entity in one stream and step
 (the draw index of A13). The op names the stream by its kind:

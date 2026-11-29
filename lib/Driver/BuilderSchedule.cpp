@@ -331,7 +331,7 @@ llvm::Error Builder::emitEntry() {
       double target = 0.5 * freedom * units::boltzmann * control.temperature;
       double decay = std::exp(-static_cast<double>(control.getCouplingPeriod()) *
           control.timestep / control.tauT);
-      config.thermostat = FrameThermostatIR{static_cast<int64_t>(control.seed), freedom, target, decay};
+      config.thermostat = FrameThermostatIR{freedom, target, decay};
       if (control.barostat) {
         double bar = 1.01325;
         config.barostatParameters = BarostatParameters{
@@ -354,18 +354,6 @@ llvm::Error Builder::emitEntry() {
       for (const auto &definition : getTermDefinitions())
         config.terms.push_back(definition.name);
     configureOutputs(config.output, true);
-    if (!control.segments) {
-      for (const auto &level : levels) config.counts.push_back(level.count);
-      int64_t steps = 1;
-      for (unsigned index = levels.size(); index-- != 0;) {
-        config.periods.push_back(steps);
-        steps *= levels[index].count;
-        if (index && levels[index - 1].name == "couple")
-          steps += usesTrotter() && !scalesEveryStep() ? 2 : 1;
-        else if (index && levels[index - 1].name == "energy")
-          steps += levels[index].name == "couple" ? control.getCouplingPeriod() : 1;
-      }
-    }
     auto entry = buildSimpleFrameEntry(ir, program, config,
         complete, coordinateOutput);
     if (!entry) return entry.takeError();
@@ -388,7 +376,6 @@ llvm::Error Builder::emitEntry() {
     config.rescales = rescalesVelocities();
     config.noseHoover = control.isNoseHoover();
     config.bathParameters = bool(control.thermostat);
-    config.seed = static_cast<int64_t>(control.seed);
     config.freedom = system.getDegreesOfFreedom();
     config.targetKinetic = 0.5 * config.freedom * units::boltzmann * control.temperature;
     config.decay = std::exp(-static_cast<double>(control.getCouplingPeriod()) * control.timestep / control.tauT);
@@ -453,9 +440,9 @@ llvm::Error Builder::emitEntry() {
     config.restart = isRestart();
     config.recomputeForces = recomputes();
     config.timed = control.usesTime;
-    config.stepMemory = needsStepNumber();
     config.leapfrog = isLeapfrog();
     config.brownian = control.isBrownian();
+    config.noise = control.isLangevin() || config.brownian;
     config.triclinic = isTriclinic();
     config.topology = bool(system.topology);
     if (config.topology)
@@ -534,4 +521,6 @@ void Builder::setSchedule() {
   } else {
     levels.push_back({"step", steps});
   }
+  if (!control.segments && !control.frames)
+    program.runCount = levels.front().count;
 }

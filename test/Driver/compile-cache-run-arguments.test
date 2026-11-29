@@ -1,0 +1,8 @@
+# REQUIRES: hdf5
+# [dynamics] steps and seed are run arguments for V-rescale and C-rescale.
+# RUN: rm -rf %t
+# RUN: %python %S/Inputs/compile_cache_run_arguments.py %S/Inputs/dipeptide %t mdir cpu double | FileCheck %s
+# CHECK: nvt: reused for steps and seed, different energy with different seed
+# CHECK-NEXT: npt: reused for steps and seed, different energy with different seed
+# CHECK-NEXT: the states are identical
+# CHECK-NEXT: interval changes missed, zero steps hit, repeated seed reproduced state

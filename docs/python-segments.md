@@ -624,6 +624,12 @@ without it, and `mdir.clear_compile_cache()` empties it
 (D217,
 [compile-cache.md](compile-cache.md#controls-from-python)).
 
+The activation takes the random seed from the simulation's control
+(D[run-arguments]). Counts still arrive with each part. Separate
+`mdir.compile` calls that differ only in seed can share the disk cache.
+The seed stays in the checkpoint fingerprint when explicitly set, and
+editing an input to a `Program` still makes that program stale.
+
 Within a process, the second and later simulations of one `Program` do
 not compile: the `Program` keeps the LLVM module and the host object of
 the program of segments that its first simulation compiled, and a later

@@ -36,11 +36,12 @@
 # CHECK:      MDIR: the conserved energy changed by {{[0-9.]+}}e-0{{[4-9]}} of its value
 # EXACT:      MDIR: the conserved energy changed by {{[0-9.]+}}e-0{{[5-9]}} of its value
 
-# One draw for each axis, with the seed and the index of the axis.
+# One draw for each axis, with the seed from the entry argument and the
+# constant index of the axis.
 # MODULE:     func.func private @mdrtBarostatStrainAxis(i64, i64, i64, f64, f64, f64, f64, f64, f64) -> f64
-# MODULE:     @mdrtBarostatStrainAxis(%c314159_i64, {{%[0-9]+}}, %c0_i64{{[_0-9]*}}, {{%[0-9]+}},
-# MODULE:     @mdrtBarostatStrainAxis(%c314159_i64, {{%[0-9]+}}, %c1_i64{{[_0-9]*}}, {{%[0-9]+}},
-# MODULE:     @mdrtBarostatStrainAxis(%c314159_i64, {{%[0-9]+}}, %c2_i64{{[_0-9]*}}, {{%[0-9]+}},
+# MODULE:     @mdrtBarostatStrainAxis([[SEED:%arg[0-9]+]], {{%[0-9]+}}, %c0_i64{{[_0-9]*}}, {{%[0-9]+}},
+# MODULE:     @mdrtBarostatStrainAxis([[SEED]], {{%[0-9]+}}, %c1_i64{{[_0-9]*}}, {{%[0-9]+}},
+# MODULE:     @mdrtBarostatStrainAxis([[SEED]], {{%[0-9]+}}, %c2_i64{{[_0-9]*}}, {{%[0-9]+}},
 
 # CHECK-TOOL: barostat: C-RESCALE, ANISOTROPIC
 
