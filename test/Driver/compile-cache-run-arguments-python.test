@@ -1,0 +1,5 @@
+# REQUIRES: python-api
+# A Python program of segments receives the seed at activation.
+# RUN: rm -rf %t
+# RUN: %mdir_python %S/Inputs/compile_cache_run_arguments_python.py %S/Inputs/dipeptide %t | FileCheck %s
+# CHECK: same IR, host object read, different seed changed state, repeated seed reproduced state
