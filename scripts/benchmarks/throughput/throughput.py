@@ -462,7 +462,7 @@ def main():
                         if not ok:
                             skipped.append((name, ensemble, label,
                                             "TOWERS refused by mdir check: "
-                                            + why.strip().splitlines()[-1]))
+                                            + " ".join(why.split())[-300:]))
                             continue
                     arms.append((label, mdir, config))
             for arm in arms:
