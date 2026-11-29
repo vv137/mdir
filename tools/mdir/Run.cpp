@@ -2172,6 +2172,7 @@ static int runControlImpl(StringRef controlFile, Emit emit,
   // Whether the choice was searched now or reused from the cache, and the
   // budget of the search (D401).
   bool skinsShown = control->skinSource == "cached" ||
+                    control->skinSource == "rule" ||
                     control->skinSource == "measured" ||
                     control->skinsRequested || !skinChoice.refused.empty();
   if (control->isSkinAuto() && skinsShown) {
