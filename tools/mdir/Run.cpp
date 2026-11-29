@@ -916,7 +916,13 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     graphChoice["graph_setup"] = graph.timings();
     control->stepGraph = "LAUNCH";
     if (!launch.refusal.empty() || !graph.refusal.empty()) {
-      graphChoice["reason"] = launch.refusal.empty() ? graph.refusal : launch.refusal;
+      // The trial found the program outside GRAPH's scope: as an absent
+      // key (D[auto-step-graph]).
+      resolveAutoWithoutGraph(graphChoice,
+                              launch.refusal.empty() ? graph.refusal
+                                                     : launch.refusal,
+                              control->spansRefusal());
+      control->stepGraph = graphChoice.getString("value")->str();
     } else {
       double gain = (launchSum - graphSum) / rounds;
       double squared = 0;
