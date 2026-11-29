@@ -763,6 +763,7 @@ specification follow those made with it.
 | [D465](decisions/D465.md) | Extend the adaptive pressure-coupled TOWERS grid of D456 to triclinic cells, selecting the active bin count on each axis from the perpendicular face heights of the current cell. | 2026-11-29 |
 | [D466](decisions/D466.md) | Where GRAPH is not eligible, `step_graph = "AUTO"` resolves to the value of the key not given, `"SPANS"` (`"LAUNCH"` on the CPU target), with category `rule`, the refusal of GRAPH in `graph_refusal`, and both in `reason`. | 2026-11-29 |
 | [D467](decisions/D467.md) | A run too short to search the skins (D281), whose reaches are `"AUTO"`, on the groups that `neighbor_structure = "AUTO"` chose, and without an entry of the cache for its key, takes the outer reach at the cutoff + 4 Å instead of D261's cutoff + 3 Å; the inner reach stays D261's, and the source is `rule`. | 2026-11-29 |
+| [D468](decisions/D468.md) | TOWERS launch shape selection, pack specialization, and the setup trial live in the shared compiler library. | 2026-11-29 |
 <!-- end decisions-table -->
 
 

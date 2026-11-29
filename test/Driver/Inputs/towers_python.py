@@ -159,7 +159,7 @@ def against_cli(box, ensemble):
 
     # Outside deterministic mode, TOWERS accumulates binary32 forces in an
     # order that varies between runs. Two CLI runs differ on the same scale
-    # as Python and CLI runs (D[towers-python]).
+    # as Python and CLI runs (D468).
     # Over 20 steps, each kick carries force roundoff into positions on a
     # dt**2 * F / m * eps32 scale. Force accumulation error scales with
     # k * eps32 * sum(abs(components)) for k additions. Energy bounds cover

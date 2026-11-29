@@ -30,7 +30,7 @@ measures competing eligible launches with the moving rebuild, force and
 finish entries, and caches the results (D432).
 The setup trial and compiled register check use isolated CUDA runtime entries (D463, #1071).
 The Python front end exposes TOWERS, its optional shape pins, and the setup
-report for segmented simulations (D[towers-python], #1071).
+report for segmented simulations (D468, #1071).
 Setup reads the initial cell populations and specializes one pack kernel for the run (D434); the primary cell capacity covers the mean starting population $\bar p$ plus $2\sqrt{\bar p}$, so that cells rarely take the serial overflow chain (D461, #1056).
 Graph replay of ordinary TOWERS steps (D439) runs under stochastic cell rescaling; the chunk kernels read the cell's launch arguments from a device mirror (D450, #1017). With device coupling, a V-rescale step without output reads nothing on the host, and C-rescale reads its pressures for the new cell (D452, #1026). Next: the new cell of a scaling on the device, which needs grids fixed under a barostat. Programs without an eligible direct region use the derived pair shape. Moving dispatch initializes its topology exclusion index at entry, before the evaluations that use it, and its input kernel recomputes the cell geometry only when the cell changes (D458, #1050).
 Moving pressure steps with a compatible virial yield accumulate direct force and virial in one traversal. In D455, with exclusions, their target records cached an exact exclusion window, and each tower block added each nonzero binary64 virial component once.
