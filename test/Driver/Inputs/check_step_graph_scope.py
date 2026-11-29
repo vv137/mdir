@@ -31,7 +31,13 @@ for text, reason in cases:
         else:
             assert proc.returncode == 0, (reason, proc.stdout, proc.stderr)
             choice = json.loads(proc.stdout)["run"]["step_graph"]
-            assert choice["value"] == "LAUNCH" and reason in choice["reason"], choice
+            # Outside GRAPH's scope AUTO is the key not given: SPANS on the
+            # GPU, with the refusal of GRAPH in the record
+            # (D[auto-step-graph]); the deterministic mode takes SPANS too.
+            assert choice["value"] == "SPANS" and choice["category"] == "rule", choice
+            assert reason in choice["reason"] and reason in choice["graph_refusal"], choice
+            assert "AUTO keeps the default, SPANS" in choice["reason"], choice
+            assert choice["spans"] is True, choice
 
 # A barostat is in scope (D450): GRAPH is kept and AUTO is
 # left to its trial, in every coupling of the cell.

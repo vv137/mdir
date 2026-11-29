@@ -45,6 +45,13 @@ namespace {
 /// costs at most about 1% of the run and gains 1 to 4% (D281).
 constexpr double searchParticleSteps = 5e12;
 
+/// The outer skin of a run that does not search, in Å beyond the cutoff,
+/// where `neighbor_structure = "AUTO"` took the groups and the cache has no
+/// entry (D[short-run-skins]): D261's 3 Å builds more often than the step
+/// pays for. Measured on RTX 4090s, mixed, 2 fs, at the inner skin of D261
+/// (docs/neighbors.md, Section 6.6).
+constexpr double shortRunSkin = 4.0;
+
 /// The constants of the cost model of a step, fitted to the grid of #406 on
 /// an RTX 4090 (480 runs of the Amber suite in mixed precision, outer skins
 /// of 1.5 to 6 Å and inner ones of 0.45 to 1.0 Å at 2 fs, the cutoff 8 Å;
@@ -523,6 +530,34 @@ bool compiler::canSearchSkins(const Control &control, std::string &why) {
   return true;
 }
 
+namespace {
+/// The rule of a run too short to search (D[short-run-skins]): the outer
+/// reach at `shortRunSkin` beyond the cutoff instead of D261's 3 Å, where
+/// `pairlist_distance` is "AUTO", the run's structure is the groups that
+/// `neighbor_structure = "AUTO"` chose (whose default is D261's), and the
+/// reach fits the cell. The inner reach keeps D261's default.
+void applyShortRunRule(Control &control, const System &system) {
+  if (!control.pairlistDistanceAuto ||
+      control.neighborStructureRequested != NeighborStructure::Auto)
+    return;
+  double outer = control.cutoffDistance + shortRunSkin;
+  if (control.periodic) {
+    double least = std::min({system.box[0], system.box[1], system.box[2]}) /
+                   units::length;
+    if (outer > 0.999 * least) {
+      control.skinReason += llvm::formatv(
+          "; the rule of short runs, {0} Ang, exceeds 0.999 of the least "
+          "edge of the cell", format(outer));
+      return;
+    }
+  }
+  control.pairlistDistance = outer;
+  control.skinSource = "rule";
+  control.skinReason += llvm::formatv(
+      "; the rule of short runs: the cutoff + {0} Ang", format(shortRunSkin));
+}
+} // namespace
+
 std::string compiler::getSkinCacheKey(const Control &control,
                                       const System &system) {
   // The composition: the types, masses, and charges of the particles.
@@ -706,6 +741,7 @@ compiler::SkinChoice compiler::chooseSkins(Control &control,
                                        system.getNumParticles(),
                                        control.numSteps, searchParticleSteps)
                              .str();
+    applyShortRunRule(control, system);
     return choice;
   }
 

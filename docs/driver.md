@@ -412,8 +412,13 @@ not a multiple of an interval (#1014). On eligible inputs with at least 408,609 
 selects LAUNCH before timing. The log and manifest record category `rule`
 and both the particle count and inclusive threshold in `inputs`. On smaller
 eligible inputs AUTO times both paths on disposable states at setup.
-A request for GRAPH outside its scope gives a reason. AUTO uses LAUNCH there
-and includes the reason in the setup log.
+A request for GRAPH outside its scope gives a reason. AUTO there is the key
+not given: it resolves to `"SPANS"` (to `"LAUNCH"` on the CPU target,
+which refuses spans) with category `rule`, records the refusal of GRAPH in
+`graph_refusal`, and gives both in `reason`, e.g. `GRAPH requires TOWERS;
+AUTO keeps the default, SPANS` on the groups and the matrix
+(D[auto-step-graph]). A setup trial that finds the program outside GRAPH's
+scope resolves the same way.
 
 The `MDIR: step_graph` log line and the start event's
 `resolved_choices.step_graph` object record `requested` and `value`. Four

@@ -518,8 +518,9 @@ struct Control {
   /// Whether a key of a reach was given as "AUTO" (not only left out).
   bool skinsRequested = false;
   /// Where the reaches of the run came from, for the log, the manifest,
-  /// and `mdir check`: "given", "default", "cached", or "measured", and
-  /// why (D281).
+  /// and `mdir check`: "given", "default", "rule" (the outer reach of a
+  /// short run, D[short-run-skins]), "cached", or "measured", and why
+  /// (D281).
   std::string skinSource = "given";
   std::string skinReason;
   bool isSkinAuto() const {
@@ -529,6 +530,9 @@ struct Control {
   /// `pruned_distance` came from: `skinSource` if it is "AUTO", else
   /// "given" or "default".
   std::string getSkinSource(bool outer) const {
+    // The rule of short runs sets the outer reach alone.
+    if (!outer && prunedDistanceAuto && skinSource == "rule")
+      return "default";
     if (outer ? pairlistDistanceAuto : prunedDistanceAuto)
       return skinSource;
     return (outer ? pairlistDistanceGiven : prunedDistanceGiven) ? "given"
