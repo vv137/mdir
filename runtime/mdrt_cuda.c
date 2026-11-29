@@ -4730,7 +4730,7 @@ int64_t mdrtDeviceConstant(int64_t host, int64_t bytes) {
 }
 
 /*===----------------------------------------------------------------------===
-  Timing trials (D[towers-mdrt-trial])
+  Timing trials (D463)
   ===----------------------------------------------------------------------===*/
 
 #define TRIAL_DEVICE_ATTRIBUTE(name)                                          \

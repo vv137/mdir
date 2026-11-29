@@ -1,4 +1,4 @@
-/* Isolated CUDA timing trials (D[towers-mdrt-trial]). No CUDA header needed. */
+/* Isolated CUDA timing trials (D463). No CUDA header needed. */
 #ifndef MDIR_RUNTIME_TRIAL_ABI_H
 #define MDIR_RUNTIME_TRIAL_ABI_H
 

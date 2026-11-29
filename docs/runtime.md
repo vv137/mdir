@@ -361,7 +361,7 @@ them, and the run ends with the runtime's report of the failure, once
 
 The trial ABI in `include/mdir/Runtime/TrialABI.h` lets setup measure
 candidate kernels and check compiled occupancy with the CUDA runtime
-(D[towers-mdrt-trial]). Its entries return CUDA status codes to the
+(D463). Its entries return CUDA status codes to the
 caller. The caller can obtain a status name from `mdrtTrialErrorName`.
 Trial operations restore the caller's current context and keep their
 stream, events, and allocations outside the run's pool, memory accounts,

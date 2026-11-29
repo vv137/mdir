@@ -1621,7 +1621,7 @@ brackets the crossover between 0.073 and 0.433. A count-only crossover
 at 724 towers also selected each rectangular winner, but missed HALF
 on a 311,971-atom truncated octahedron with 2,744 FULL towers. Within the resolved grid the trial varies the division of
 work among blocks and the storage for compact records. The CUDA runtime
-executes the trial on a private frame and stream (D[towers-mdrt-trial]).
+executes the trial on a private frame and stream (D463).
 Each timing covers nine rebuilt certified force evaluations. Five shuffled rounds among up
 to five fastest candidates, plus the fastest of an unrepresented feasible
 split if needed, determine the lowest median of rebuild and pair time
