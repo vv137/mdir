@@ -339,7 +339,7 @@ std::string resolvePack(const TowersShape &given, mdir::compiler::TowersPopulati
 llvm::Expected<TowersShape>
 timeCandidates(const Control &control, const System &system,
                const Limits &limits, const mdir::kernels::TowersLayout &layout,
-               const mdir::compiler::TowersEmitter &emit,
+               const mdir::compiler::TowersEmitter &emit, bool timedVirial,
                std::vector<TowersShape> &candidates, Object &report,
                bool useCache) {
   using namespace mdir;
@@ -432,7 +432,7 @@ timeCandidates(const Control &control, const System &system,
   std::string firstRefusal;
   auto measure = [&](const Candidate &c, TowersTiming &us) -> llvm::Error {
     auto result = measureTowersTrial(**frame, c.image, candidates[c.index],
-                                     control.barostat);
+                                     timedVirial);
     if (!result)
       return result.takeError();
     us = *result;
@@ -443,7 +443,7 @@ timeCandidates(const Control &control, const System &system,
     if (!image)
       return image.takeError();
     auto registers =
-        checkRegisters(limits.device, s, *image, control.barostat, false);
+        checkRegisters(limits.device, s, *image, timedVirial, false);
     if (!registers)
       return registers.takeError();
     int blocks = registers->getInteger("resident_blocks").value();
@@ -664,10 +664,11 @@ mdir::compiler::checkTowersShape(const Control &control, const System &system,
   if (adaptiveGrid)
     layout.adaptiveCutoff = cutoff;
   std::string rebuildOnly;
+  bool timedVirial = false;
   auto emit = prepareTowersSpecialization(control, system, layout,
                                           (*limits)->device,
                                           setup ? &rebuildOnly : nullptr,
-                                          cache);
+                                          cache, &timedVirial);
   if (!emit)
     return emit.takeError();
   if (!*emit) {
@@ -684,10 +685,10 @@ mdir::compiler::checkTowersShape(const Control &control, const System &system,
     result["register_check"] = "no force-only region";
   } else {
     result["force_kernel"] =
-        control.barostat ? "towers_force_virial" : "towers_force";
+        timedVirial ? "towers_force_virial" : "towers_force";
     if (setup) {
       shape = timeCandidates(control, system, **limits, layout, *emit,
-                             candidates, result, cache);
+                             timedVirial, candidates, result, cache);
       if (!shape)
         return shape.takeError();
     } else {
@@ -698,7 +699,7 @@ mdir::compiler::checkTowersShape(const Control &control, const System &system,
     if (!image)
       return image.takeError();
     auto compiled =
-        checkRegisters((*limits)->device, *shape, *image, control.barostat);
+        checkRegisters((*limits)->device, *shape, *image, timedVirial);
     if (!compiled)
       return compiled.takeError();
     result["register_check"] = std::move(*compiled);

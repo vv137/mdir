@@ -2423,10 +2423,10 @@ void Force::device(LLVM::GlobalOp recordsGlobal, TypeRange entryTypes,
                                    b.getFunctionType(entryTypes, {}));
   fn.setKernel(true);
   fn.setKnownBlockSizeAttr(b.getDenseI32ArrayAttr({workers, 1, 1}));
-  if (residency > 1)
+  if (residency > 1 && !fused())
     fn->setAttr(NVVM::NVVMDialect::getMinctasmAttrName(),
                 b.getI32IntegerAttr(
-                    !observer() && !recovering && !fused() && workers == 256 &&
+                    !observer() && !recovering && workers == 256 &&
                             fixedBytes + recordCap * 8 <= 32 * 1024
                         ? std::max(3, residency)
                         : residency));
