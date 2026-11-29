@@ -1,7 +1,6 @@
-# `work = "AUTO"` is a rule of the input files and the control file
-# (D[barostat-work-auto]): a run stopped at its checkpoint and continued
-# with `--continue` resolves it again to the same closing steps, with the
-# same gain, and the checkpoint's fingerprint does not differ.
+# The fingerprint of a checkpoint holds the closing steps of the barostat
+# as resolved (D[barostat-work-auto]): `work = "AUTO"`, or no key, is
+# recorded by what it took.
 #
 # REQUIRES: hdf5
 #
@@ -9,6 +8,9 @@
 # RUN: cp %S/Inputs/triclinic/water.top %S/Inputs/triclinic/dodecahedron.gro %t
 # RUN: sed -n '/^#--- flex.toml/,/^#--- end/p' %S/barostat-work-auto.test | sed '1d;$d' > %t/flex.toml
 # RUN: sed -e '/^manifest/d' -e '/^\[output\]/a checkpoint = "part.h5"\ncheckpoint_interval = 50' %t/flex.toml > %t/part.toml
+
+# A run stopped at its checkpoint and continued resolves AUTO again to the
+# same closing steps, with the same gain, and continues.
 # RUN: cd %t && %python %S/Inputs/exit_status.py mdir run --continue --max-walltime 0.000001 part.toml 2>&1 | FileCheck %s --check-prefix=FIRST
 # RUN: cd %t && mdir run --continue part.toml 2>&1 | FileCheck %s --check-prefix=SECOND
 # FIRST: MDIR: barostat_work {"category":"rule","gain":1.239{{[0-9]*}},{{.*}}"requested":"AUTO","value":"EXACT"}
@@ -16,4 +18,36 @@
 # FIRST: exit status 75
 # SECOND: MDIR: continues the run after step 50, from '{{.*}}part.h5', to step 100 (part 2)
 # SECOND: MDIR: barostat_work {"category":"rule","gain":1.239{{[0-9]*}},{{.*}}"requested":"AUTO","value":"EXACT"}
-# SECOND-NOT: written by a run of other physics or coupling
+# RUN: mdir checkpoint --print=fingerprint %t/part.h5 | FileCheck %s --check-prefix=STORED
+# STORED: coupling [barostat] work = "EXACT"
+
+# A flexible run written with `work = "TROTTER"` and continued under AUTO,
+# which takes EXACT there, is another run: --continue refuses it and names
+# the difference.
+# RUN: sed -e 's/part\.h5/given.h5/' -e '/^time_constant = 1.0/a work = "TROTTER"' %t/part.toml > %t/given.toml
+# RUN: cd %t && %python %S/Inputs/exit_status.py mdir run --continue --max-walltime 0.000001 given.toml 2>&1 | FileCheck %s --check-prefix=GIVEN
+# GIVEN: exit status 75
+# RUN: sed -e '/^work = "TROTTER"/d' %t/given.toml > %t/auto.toml
+# RUN: cd %t && not mdir run --continue auto.toml 2>&1 | FileCheck %s --check-prefix=OTHER
+# OTHER: was written by a run of other physics or coupling
+# OTHER: [barostat] work: "TROTTER" -> "EXACT"
+
+# Rigid waters (G = 0) under AUTO take TROTTER: a checkpoint written with
+# `work = "TROTTER"` continues under AUTO with no difference.
+# RUN: sed -e '/^defines/d' -e 's/^rigid_water *= false/rigid_water = true/' -e 's/given\.h5/rigid.h5/' %t/given.toml > %t/rigid-given.toml
+# RUN: cd %t && %python %S/Inputs/exit_status.py mdir run --continue --max-walltime 0.000001 rigid-given.toml 2>&1 | FileCheck %s --check-prefix=GIVEN
+# RUN: sed -e '/^work = "TROTTER"/d' %t/rigid-given.toml > %t/rigid-auto.toml
+# RUN: cd %t && mdir run --continue rigid-auto.toml 2>&1 | FileCheck %s --check-prefix=RIGID
+# RIGID-NOT: other physics or coupling
+# RIGID: MDIR: continues the run after step 50, from '{{.*}}rigid.h5', to step 100 (part 2)
+# RIGID: "requested":"AUTO","value":"TROTTER"
+
+# A checkpoint written before D[barostat-work-auto] by a file without the
+# key holds no entry of the work: its run took the default of then,
+# TROTTER, and is read so. The rigid waters show no difference; the
+# flexible ones, which AUTO takes to EXACT, show it.
+# RUN: mdir-model-test %t/rigid-auto.toml --old-work | FileCheck %s --check-prefix=OLD-RIGID
+# OLD-RIGID: old checkpoint: 0 differences
+# RUN: mdir-model-test %t/auto.toml --old-work | FileCheck %s --check-prefix=OLD-FLEX
+# OLD-FLEX: old checkpoint: 1 differences
+# OLD-FLEX-NEXT: [barostat] work: "TROTTER" -> "EXACT"

@@ -82,7 +82,19 @@ The differences are within 0.2%.
 - In Python, `BarostatWork.Auto` is the default. `Program.plan["barostat"]` adds `work_requested`, `work_reason`, and `gain`, and the model warns as `mdir check` does.
 - The warnings `barostat_gain_trotter` and `barostat_gain` never refuse a run.
 
-## 6. Left out
+## 6. The fingerprint holds the resolved work
+
+The maintainer's ruling on #1093 (2026-11-30): with a barostat, the fingerprint of a checkpoint holds `[barostat] work` as resolved, `"TROTTER"` or `"EXACT"`, whether the file gives the key or not. The file's spelling stays its written form. The Python model records it the same way.
+
+A continuation under AUTO that would take other closing steps than its checkpoint is therefore another run:
+- `--continue` refuses it, unless `--force` is given;
+- a run from `checkpoint` of `[input]` notes it and evaluates the forces and the barostat's state at its first step.
+
+`barostat-work-auto-continue.test` checks a flexible checkpoint written with `work = "TROTTER"` and continued under AUTO, which is refused with `[barostat] work: "TROTTER" -> "EXACT"`. It also checks that a constrained one continues.
+
+A checkpoint written before this decision holds no entry of the work when its file gave none. Its run took the default of then, the Trotter closing steps, and the comparison reads a missing entry beside `[barostat] method` as `"TROTTER"`. This reads what the old file meant; it is not a shim. A constrained run that AUTO keeps on `TROTTER` continues such a checkpoint, and a flexible one that AUTO takes to `EXACT` shows the difference (`mdir-model-test --old-work`).
+
+## 7. Left out
 
 - Angles: an isotropic strain does not change them.
 - Custom tuple terms, and the affine response of the intermolecular forces.
