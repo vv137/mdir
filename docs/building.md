@@ -130,6 +130,15 @@ installation. Some tests run generated code and compare its results with
 reference values. A build with `MDIR_ENABLE_PYTHON=ON` adds the tests of
 the Python interface.
 
+`check-mdir` is for correctness only. It shares one device among many
+tests at once, so no test in it times anything or compares a rate: a
+measurement of performance runs in a job that has the GPU to itself,
+`scripts/benchmarks/throughput/job.sh`
+([throughput/README.md](../scripts/benchmarks/throughput/README.md)),
+which times a fixed set of systems and writes a table with the conditions
+and the commit of every row. Slow checks of large systems are in the
+release tier (`-Drelease=1`, [workflow.md](workflow.md#releases)).
+
 The suite runs its tests in parallel, but at most sixteen of the tests that
 need a GPU (`REQUIRES: cuda`) run at once, on the device that
 `CUDA_VISIBLE_DEVICES` selects; an empty value hides the GPU and skips
