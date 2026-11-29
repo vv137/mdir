@@ -30,3 +30,22 @@ Recorded at its merge.
 
 - [derived] The pairs within the cutoff are the same at every step (D281, neighbors.md Section 6.1); the order of the sums follows the reach. A short run on the AUTO groups therefore gives results that differ from before by rounding. In mixed precision the order already depended on the reach.
 - The documented default of D261 changes for these runs. The maintainer decides (`needs-decision` on the pull request).
+
+## 4. Measurements against main
+
+**Setup.**
+- RTX 4090, mixed, 2 fs, the keys of the controls not given.
+- Two jobs, two passes each in alternating order, reversed in the second job.
+- µs a step: the 10%-trimmed mean of the row intervals of the second half.
+- The outer reach was the cutoff + 4 Å on the branch and + 3 Å on main.
+
+| System | main | branch | branch / main |
+|---|---|---|---|
+| Protein–DNA, 34,779 atoms, NPT (AUTO step graph) | 238.2 / 240.1 | 233.4 / 235.9 | 0.980 / 0.983 |
+| Protein–DNA, NVT (AUTO step graph) | 230.0 / 232.3 | 225.4 / 228.7 | 0.980 / 0.984 |
+| JAC NPT (AUTO step graph) | 128.5 / 125.4 | 126.5 / 124.1 | 0.984 / 0.990 |
+| JAC NVT (AUTO step graph) | 117.8 / 116.0 | 116.3 / 114.6 | 0.988 / 0.988 |
+| Factor IX NPT | 281.9 / 278.8 | 280.8 / 277.4 | 0.996 / 0.995 |
+| Cellulose NPT | 1088.1 / 1081.6 | 1081.7 / 1075.6 | 0.994 / 0.995 |
+
+[measured] No system was slower. The branch's rows of the protein–DNA system and JAC ran with `step_graph = "AUTO"`, which there resolves to SPANS, the value of main without the key (D[auto-step-graph]). The Amber suite's controls give `pairlist_distance`, so the rule does not reach them.

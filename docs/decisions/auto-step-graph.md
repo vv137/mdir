@@ -26,3 +26,26 @@ Recorded at its merge.
 - `test/Driver/step-graph-auto-groups-gpu.test`: the groups with AUTO resolve to SPANS, category `rule`, `graph_refusal` `GRAPH requires TOWERS`; the record passes the schema; the log ends with the counts of the spans; `mdir pin` prints `step_graph = "SPANS"`.
 - `check_step_graph_scope.py`: every refusal of GRAPH (the matrix, the groups, the deterministic mode, PROLATE, a cutoff, leapfrog, Nose-Hoover, no ordinary steps) gives SPANS under AUTO, with the refusal in the record.
 - `step-graph.test`: the CPU target gives LAUNCH, with both refusals in the reason.
+
+## 4. Measurements
+
+**Setup.**
+- RTX 4090, mixed precision, 2 fs, the keys of the controls otherwise not given.
+- Three arms on one main: main with `step_graph = "AUTO"`, the branch with AUTO, and main without the key.
+- Two jobs, each with two passes in alternating order, the second job reversed.
+- µs a step: the 10%-trimmed mean of the row intervals of the second half of each run, then the mean of the passes of a job.
+- The branch also carries D[short-run-skins], so its groups rows include the outer skin of short runs. TIP3P 10k takes the matrix, so its rows show the step graph alone.
+
+| System | main, AUTO | branch, AUTO | main, no key | branch AUTO / main AUTO | branch AUTO / main, no key |
+|---|---|---|---|---|---|
+| Protein–DNA, 34,779 atoms, NPT | 245.0 / 245.7 | 233.4 / 235.9 | 238.2 / 240.1 | 0.953 / 0.960 | 0.980 / 0.983 |
+| Protein–DNA, NVT | 238.5 / 242.6 | 225.4 / 228.7 | 230.0 / 232.3 | 0.946 / 0.943 | 0.980 / 0.984 |
+| JAC NPT | 137.4 / 135.3 | 126.5 / 124.1 | 128.5 / 125.4 | 0.920 / 0.917 | 0.984 / 0.990 |
+| JAC NVT | 128.1 / 126.0 | 116.3 / 114.6 | 117.8 / 116.0 | 0.908 / 0.910 | 0.988 / 0.988 |
+| TIP3P 10k (matrix), NPT | 103.2 / 101.1 | 93.7 / 92.1 | 93.7 / 92.1 | 0.907 / 0.912 | 1.000 / 1.001 |
+| TIP3P 10k (matrix), NVT | 95.4 / 94.1 | 85.2 / 84.5 | 85.2 / 84.6 | 0.894 / 0.898 | 1.001 / 1.000 |
+
+1. [measured] On main, AUTO resolved to LAUNCH with the spans off on all six inputs. It was 2.3 to 10.7% slower than the key not given.
+2. [measured] On the branch, AUTO resolved to SPANS with the spans on.
+   - On TIP3P 10k it equals main without the key within 0.1%.
+   - On the groups it is 1.0 to 2.0% faster than main without the key, from the outer skin of D[short-run-skins].
