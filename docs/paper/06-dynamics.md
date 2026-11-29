@@ -1004,10 +1004,9 @@ by $-234$ kcal/mol/ns, at every period, and from the evaluations it
 drifts by $+12.7 \pm 13$ (D116). The virial of the groups is also exact
 for a group of SHAKE with two or three hydrogens, whose angles bend.
 The virials before and after are those of the
-steps around the scaling, half a step from it, so the count is exact to
-second order in the strain but not in that offset, and the conserved
-energy drifts slowly, more with longer periods, as the effective energy
-of [[Bernetti2020]](references.md#bernetti2020) does (its Fig. 2c). Eqs. (S13a) and (S15) of that
+evaluations around the scaling, half a step from it, so the trapezoid is
+an approximation of the work, and the conserved energy carries its error
+(below). Eqs. (S13a) and (S15) of that
 paper, which write the step as one formula, leave out the scaling of the
 positions and have $\Delta t$ for $\Delta t/2$; MDIR follows eqs.
 (S12a–d) (D92). Three other counts are available:
@@ -1038,6 +1037,36 @@ proportional to its variance and so to $f$: a drift that neither the step
 nor the period reduces, only $\tau_P$ (tri-alanine in 1218 OPC waters:
 2.13 kcal/mol/ps at $\tau_P$ = 2 ps, 0.52 at 8 ps, and 0.011 counted
 exactly, D77).
+
+The error of the Trotter count needs a strain, grows as $1/\tau_P$ and
+at least as $\Delta t^2$, and hardly depends on $N_P$ on the system where
+it was resolved (#1076). On a 34,779-atom protein–DNA system in a
+hexagonal cell (semi-isotropic coupling, leapfrog, $\Delta t$ = 2 fs,
+$\tau_P$ = 1 ps, $N_P = 50$, mixed precision on an RTX 4090, 200 ps each,
+the $\pm$ the standard error of five block slopes), each scaling adds
+about 0.19 kcal/mol ($0.31\,k_BT$), and the conserved energy drifts by
+$+1.87\pm0.16$ kcal/mol/ps, against $-0.017\pm0.022$ counted exactly
+and $+0.004\pm0.026$ at a compressibility of $10^{-12}$ /atm, where the
+cell does not move. It is $+1.59\pm0.06$ at $N_P = 10$, $+0.41\pm0.09$
+at $\tau_P$ = 4 ps, $+0.35\pm0.06$ at 1 fs, $+0.51\pm0.08$ under
+velocity Verlet, and $+1.81\pm0.24$ in double precision. On a box of
+1618 TIP3P waters (4,854 atoms, a hexagonal cell) with the same
+settings over 100 ps, no drift was resolved: $+0.001\pm0.053$
+kcal/mol/ps, and none in any variant tried (isotropic,
+anisotropic, velocity Verlet, $N_P = 1$, 1 fs, double precision). Why
+the error is so much larger on the first system, and larger under
+leapfrog, is open. It is an error of the count, not of the sampling:
+with constraints, over 2 ns each, $\langle V\rangle$ under the Trotter
+count differs from that counted exactly by
+$(1.3\pm1.4)\times10^{-4}$ of it, the standard deviation of $V$ is 0.99
+of it, and the isothermal compressibility from that deviation, the
+variance of $V$ over $k_BT\langle V\rangle$, is
+$(6.99\pm0.24)\times10^{-5}$ against $(7.12\pm0.21)\times10^{-5}$ /bar.
+`TROTTER` stays the default for its rate. `EXACT` costs one evaluation
+per period, 2.6% of the rate at $N_P = 50$ (697.1 against 715.8 ns/day
+with `TROTTER`) and 7.0% at $N_P = 10$ (593.7 against 638.6) on that
+system, one run each, and is the
+count to take when the conserved energy is the diagnostic.
 
 **Schedule.** A period is $N_P - 2$ plain steps, a step that computes the
 virial (whose pressure gives $\mu$), and the Trotter step, followed by
