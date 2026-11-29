@@ -28,6 +28,7 @@
 #include <dlfcn.h>
 #include <mutex>
 #include <unistd.h>
+#include <vector>
 using namespace mdir;
 using namespace mdir::driver;
 using llvm::StringRef;
@@ -42,6 +43,60 @@ std::string mdir::compiler::getModuleDirectory() {
     return "";
   return std::string(llvm::sys::path::parent_path(path));
 }
+
+/// The directory of the runtime libraries: `MDIR_RUNTIME_DIR`; `lib` beside
+/// the module that holds this code, as a wheel places them (site-packages/
+/// mdir/lib, D228); `lib` next to a directory above it, as a
+/// build tree and an installed prefix place them; or that of the build.
+std::string mdir::compiler::getRuntimeDirectory() {
+  std::vector<std::string> candidates;
+  if (const char *named = std::getenv("MDIR_RUNTIME_DIR"); named && *named)
+    candidates.push_back(named);
+  std::string module = getModuleDirectory();
+  if (!module.empty()) {
+    llvm::SmallString<256> beside(module);
+    llvm::sys::path::append(beside, "lib");
+    candidates.push_back(std::string(beside));
+    // build/python/mdir/_core*.so takes build/lib; <prefix>/lib/pythonX.Y/
+    // site-packages/mdir/_core*.so takes <prefix>/lib.
+    llvm::SmallString<256> here(module);
+    for (int up = 0; up != 3 && !here.empty(); ++up) {
+      llvm::SmallString<256> parent(llvm::sys::path::parent_path(here));
+      llvm::SmallString<256> lib(parent);
+      llvm::sys::path::append(lib, "lib");
+      candidates.push_back(std::string(lib));
+      if (llvm::sys::path::filename(parent) == "lib")
+        candidates.push_back(std::string(parent));
+      here = parent;
+    }
+  }
+  candidates.push_back(MDIR_BUILD_LIBRARY_DIR);
+  for (const std::string &directory : candidates) {
+    llvm::SmallString<256> path(directory);
+    llvm::sys::path::append(path, "libmdrt.so");
+    if (llvm::sys::fs::exists(path))
+      return directory;
+  }
+  return "";
+}
+
+std::string mdir::compiler::getCudaToolkitRoot() {
+  for (const char *name : {"CUDA_ROOT", "CUDA_HOME", "CUDA_PATH"})
+    if (const char *root = std::getenv(name); root && *root)
+      return root;
+  static int anchor;
+  std::string executable =
+      llvm::sys::fs::getMainExecutable("mdir", (void *)&anchor);
+  llvm::SmallString<256> bundled(llvm::sys::path::parent_path(
+      llvm::sys::path::parent_path(executable)));
+  llvm::sys::path::append(bundled, "share", "mdir", "cuda");
+  llvm::SmallString<256> libdevice(bundled);
+  llvm::sys::path::append(libdevice, "nvvm", "libdevice", "libdevice.10.bc");
+  if (llvm::sys::fs::exists(libdevice))
+    return std::string(bundled);
+  return MDIR_CUDA_ROOT;
+}
+
 void mdir::compiler::useCudaToolkit() {
   for (const char *name : {"CUDA_ROOT", "CUDA_HOME", "CUDA_PATH"})
     if (const char *root = std::getenv(name); root && *root) {

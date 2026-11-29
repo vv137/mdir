@@ -24,7 +24,7 @@ int main(int argc, char **argv) {
     mdir::driver::Program program;
     program.tables = {{"lj", 9, {}}, {"prolate", 128, {}, 4}};
     auto result = module->walk([&](mlir::gpu::AllocOp alloc) {
-      auto type = mdir::tool::getTowersTableType(program, alloc.getMemref());
+      auto type = mdir::compiler::getTowersTableType(program, alloc.getMemref());
       if (!type)
         return mlir::WalkResult::interrupt();
       llvm::outs() << type << "\n";
@@ -36,7 +36,7 @@ int main(int argc, char **argv) {
   module->walk(
       [&](mlir::gpu::MemcpyOp copy) { captures.push_back(copy.getDst()); });
   llvm::ExitOnError take;
-  auto buffers = take(mdir::tool::bindTowersTrialInputs({}, {}, captures));
+  auto buffers = take(mdir::compiler::bindTowersTrialInputs({}, {}, captures));
   for (const auto &buffer : buffers.values) {
     uint32_t bits;
     if (buffer.size() != sizeof(bits))

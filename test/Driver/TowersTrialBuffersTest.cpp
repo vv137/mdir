@@ -49,7 +49,7 @@ bool matches(gpu::GPUModuleOp module, StringRef name,
 }
 
 bool check(kernels::TowersLayout g, md_exec::PairForOp term,
-           const tool::TowersBuffers &parameters) {
+           const compiler::TowersBuffers &parameters) {
   constexpr int exclusions = 3;
   kernels::TowersForceShape launch{32, 32, 32, 8, 2, false, true, exclusions, 2};
   launch.scalarScreen = true;
@@ -63,11 +63,11 @@ bool check(kernels::TowersLayout g, md_exec::PairForOp term,
   OwningOpRef<ModuleOp> image(ModuleOp::create(term.getLoc()));
   if (failed(kernels::emitTowersBuild(*image, g)))
     return false;
-  tool::emitTowersTrialInputs(*image, g, term);
+  compiler::emitTowersTrialInputs(*image, g, term);
   if (failed(kernels::emitTowersForce(*image, g, term, launch, false, {})))
     return false;
   auto device = image->lookupSymbol<gpu::GPUModuleOp>("towers");
-  const tool::TowersTrialBufferSizes s(g, exclusions);
+  const compiler::TowersTrialBufferSizes s(g, exclusions);
   size_t field = parameters.values[0].size(), table = parameters.values[1].size();
   Sizes inputs{s.positions, s.edgesBox, s.raw, s.box, s.geometry,
                s.rebuildStatus, s.charge, s.types, s.counts, s.keys,
@@ -116,7 +116,7 @@ int main(int argc, char **argv) {
   program.fields.push_back({"charge", std::vector<double>(layout.atoms, 1.0)});
   llvm::ExitOnError take;
   auto parameters = take(
-      tool::bindTowersTrialInputs(program, term.getIns(), {table.getResult()}));
+      compiler::bindTowersTrialInputs(program, term.getIns(), {table.getResult()}));
   if (parameters.fields != 1 || parameters.values.size() != 2)
     return 1;
   // The parsed field has a dynamic particle dimension. Use its static buffer
@@ -127,7 +127,7 @@ int main(int argc, char **argv) {
   term.getInsMutable().assign(fieldView.getSource());
   if (!check(layout, term, parameters))
     return 1;
-  if (tool::TowersTrialBufferSizes(layout, 0).geometry != 432) {
+  if (compiler::TowersTrialBufferSizes(layout, 0).geometry != 432) {
     llvm::errs() << "triclinic geometry must hold 432 bytes\n";
     return 1;
   }

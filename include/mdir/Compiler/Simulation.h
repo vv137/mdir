@@ -2,7 +2,7 @@
 // embedding front end (D196, docs/python-segments.md).
 #ifndef MDIR_COMPILER_SIMULATION_H
 #define MDIR_COMPILER_SIMULATION_H
-#include "mdir/Compiler/CompileCache.h"
+#include "mdir/Compiler/Compile.h"
 #include "mdir/Driver/Checkpoint.h"
 #include "mdir/Driver/Model.h"
 #include "mdir/Driver/Profile.h"
@@ -19,9 +19,6 @@
 #include <vector>
 namespace mdir { namespace driver { struct Output; } }
 namespace mdir { namespace compiler {
-/// The directory of MDIR's runtime libraries, where the plugin of learned
-/// potentials is looked for beside them (D270).
-std::string getRuntimeDirectory();
 /// The activation of the entry that runs the parts of a simulation
 /// (D215).
 struct Activation;

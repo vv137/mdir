@@ -2,8 +2,8 @@
 // without compiling anything.
 
 #include "Commands.h"
-#include "TowersShape.h"
 #include "mdir/Compiler/Skins.h"
+#include "mdir/Compiler/TowersShape.h"
 #include "Manifest.h"
 
 #include "mdir/Driver/Cell.h"
@@ -895,14 +895,14 @@ int mdir::tool::checkControl(llvm::StringRef controlFile, bool json) {
                                         control->spansRefusal().str().c_str()),
                 json);
   using llvm::StringRef;
-  auto graphChoice = initialStepGraphChoice(control->stepGraph, refusal,
+  auto graphChoice = compiler::initialStepGraphChoice(control->stepGraph, refusal,
                                             system->getNumParticles(),
                                             control->stepGraphGiven,
                                             control->spansRefusal());
-  addSpansChoice(graphChoice, control->target == Target::GPU, false);
+  compiler::addSpansChoice(graphChoice, control->target == Target::GPU, false);
   std::optional<llvm::json::Object> towers;
   if (control->towersShapeGiven || control->neighborStructure == NeighborStructure::Towers) {
-    auto shape = checkTowersShape(*control, *system, /*setup=*/false);
+    auto shape = compiler::checkTowersShape(*control, *system, /*setup=*/false);
     if (!shape)
       return fail(shape.takeError(), json);
     towers = std::move(*shape);

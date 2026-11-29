@@ -26,7 +26,7 @@ struct PairModule {
   OwningOpRef<ModuleOp> module;
   Program program;
 };
-bool lower(ModuleOp module, StringRef pipeline) {
+bool runPipelineOn(ModuleOp module, StringRef pipeline) {
   PassManager pm(module.getContext(), ModuleOp::getOperationName(),
                  PassManager::Nesting::Implicit);
   return succeeded(parsePassPipeline(pipeline, pm)) &&
@@ -35,7 +35,7 @@ bool lower(ModuleOp module, StringRef pipeline) {
 } // namespace
 
 // The production schedule fuses these operations into its particle loop.
-void mdir::tool::emitTowersTrialInputs(ModuleOp module, kernels::TowersLayout g,
+void mdir::compiler::emitTowersTrialInputs(ModuleOp module, kernels::TowersLayout g,
                                      md_exec::PairForOp term) {
   auto device = module.lookupSymbol<gpu::GPUModuleOp>("towers");
   OpBuilder b = OpBuilder::atBlockEnd(device.getBody());
@@ -88,8 +88,9 @@ namespace {
 llvm::Expected<std::string> compileTrialImage(ModuleOp image,
                                               const std::string &options,
                                               const std::string &diagnostic) {
-  if (!lower(image, "canonicalize,cse,mdir-gpu-lower-to-nvvm{" + options +
-                        " kernel-bare-ptr-calling-convention=true}"))
+  if (!runPipelineOn(
+          image, "canonicalize,cse,mdir-gpu-lower-to-nvvm{" + options +
+                     " kernel-bare-ptr-calling-convention=true}"))
     return llvm::createStringError("towers_shape: could not compile trial: %s",
                                    diagnostic.c_str());
   auto binary = image.lookupSymbol<gpu::BinaryOp>("towers");
@@ -99,8 +100,8 @@ llvm::Expected<std::string> compileTrialImage(ModuleOp image,
 }
 } // namespace
 
-llvm::Expected<mdir::tool::TowersEmitter>
-mdir::tool::prepareTowersSpecialization(const Control &control,
+llvm::Expected<mdir::compiler::TowersEmitter>
+mdir::compiler::prepareTowersSpecialization(const Control &control,
                                        const System &system,
                                        kernels::TowersLayout layout,
                                        int device, std::string *rebuildOnly) {
@@ -130,7 +131,7 @@ mdir::tool::prepareTowersSpecialization(const Control &control,
   };
   auto module = parseSourceString<ModuleOp>(program->module, &context);
   if (!module ||
-      !lower(
+      !runPipelineOn(
           *module,
           compiler::getPairRegionPipeline(source, *program) +
               "md-exec-assign-storage{memory=device tables=f32},canonicalize"))

@@ -7,12 +7,12 @@
 #include "Commands.h"
 #include "DistributionLog.h"
 #include "Manifest.h"
-#include "TowersShape.h"
 
 #include "mdir/Compiler/Compile.h"
 #include "mdir/Compiler/JITEngine.h"
 #include "mdir/Compiler/ProfileMap.h"
 #include "mdir/Compiler/Skins.h"
+#include "mdir/Compiler/TowersShape.h"
 #include "mdir/Conversion/AxisFFTEmitter.h"
 #include "mdir/Conversion/GPUToBinary.h"
 #include "mdir/Conversion/MDAlgLowering.h"
@@ -864,7 +864,7 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     towersCellHeight = trial->setup.launch.cellHeight;
   } else if (control->towersShapeGiven || usesTowers) {
     auto shape =
-        checkTowersShape(*control, *system, /*setup=*/true,
+        compiler::checkTowersShape(*control, *system, /*setup=*/true,
                          usesTowers ? previousTowersHeight : StringRef(),
                          usesTowers ? &control->towersSetup : nullptr);
     if (!shape)
@@ -875,7 +875,7 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     if (usesTowers) resolvedChoices["towers_shape"] = llvm::json::Object(*shape->getObject("effective"));
     towersShapeReport = std::move(*shape);
   }
-  auto graphChoice = initialStepGraphChoice(control->stepGraph, graphRefusal,
+  auto graphChoice = compiler::initialStepGraphChoice(control->stepGraph, graphRefusal,
                                             system->getNumParticles(),
                                             control->stepGraphGiven,
                                             control->spansRefusal());
@@ -943,7 +943,7 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     }
   }
   graphChoice["value"] = control->stepGraph;
-  addSpansChoice(graphChoice, control->target == Target::GPU, trial != nullptr);
+  compiler::addSpansChoice(graphChoice, control->target == Target::GPU, trial != nullptr);
   bool spansOn = *graphChoice.getBoolean("spans");
   std::string graphReport = llvm::formatv("{0}", llvm::json::Value(llvm::json::Object(graphChoice))).str();
   // The stored forces use the writer's strict pair predicate. Rebuild
@@ -1078,7 +1078,7 @@ static int runControlImpl(StringRef controlFile, Emit emit,
   // of the toolkit the environment names, else the copy installed with
   // mdir, else that of the toolkit of the build.
   if (control->target == Target::GPU) {
-    std::string toolkit = getCudaToolkitRoot();
+    std::string toolkit = compiler::getCudaToolkitRoot();
     if (!toolkit.empty())
       setenv("CUDA_ROOT", toolkit.c_str(), /*overwrite=*/0);
   }

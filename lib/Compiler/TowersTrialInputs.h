@@ -5,7 +5,7 @@
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/ValueRange.h"
 
-namespace mdir::tool {
+namespace mdir::compiler {
 /// Resolve the dimensions used by storage assignment for a pair table.
 mlir::MemRefType getTowersTableType(const driver::Program &program,
                                     mlir::Value table);
@@ -17,4 +17,4 @@ struct TowersBuffers {
 llvm::Expected<TowersBuffers>
 bindTowersTrialInputs(const driver::Program &program, mlir::ValueRange fields,
                       llvm::ArrayRef<mlir::Value> captures);
-} // namespace mdir::tool
+} // namespace mdir::compiler

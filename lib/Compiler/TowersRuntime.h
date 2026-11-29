@@ -3,7 +3,7 @@
 
 #include "mdir/Runtime/TrialABI.h"
 
-namespace mdir::tool {
+namespace mdir::compiler {
 struct TowersRuntime {
 #define ENTRY(result, name, args) MdrtTrial##name##Fn name = nullptr;
   MDRT_TRIAL_ENTRIES(ENTRY)
@@ -12,4 +12,4 @@ struct TowersRuntime {
 
 // Null if the CUDA runtime or any trial entry is unavailable.
 const TowersRuntime *towersRuntime();
-} // namespace mdir::tool
+} // namespace mdir::compiler

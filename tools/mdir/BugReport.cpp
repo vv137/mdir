@@ -6,6 +6,7 @@
 
 #include "BuildInfo.h"
 
+#include "mdir/Compiler/Compile.h"
 #include "mdir/Driver/Checkpoint.h"
 #include "mdir/Driver/Control.h"
 
@@ -20,7 +21,6 @@
 #include "llvm/Support/Program.h"
 #include "llvm/Support/raw_ostream.h"
 
-#include <cstdlib>
 #include <memory>
 #include <optional>
 
@@ -73,23 +73,6 @@ static std::optional<std::string> getRuntimeVersion(StringRef root) {
   return std::nullopt;
 }
 
-std::string mdir::tool::getCudaToolkitRoot() {
-  for (const char *name : {"CUDA_ROOT", "CUDA_HOME", "CUDA_PATH"})
-    if (const char *root = std::getenv(name); root && *root)
-      return root;
-  static int anchor;
-  std::string executable =
-      llvm::sys::fs::getMainExecutable("mdir", (void *)&anchor);
-  llvm::SmallString<256> bundled(llvm::sys::path::parent_path(
-      llvm::sys::path::parent_path(executable)));
-  llvm::sys::path::append(bundled, "share", "mdir", "cuda");
-  llvm::SmallString<256> libdevice(bundled);
-  llvm::sys::path::append(libdevice, "nvvm", "libdevice", "libdevice.10.bc");
-  if (llvm::sys::fs::exists(libdevice))
-    return std::string(bundled);
-  return MDIR_CUDA_ROOT;
-}
-
 /// The version of CUDA that the driver supports, as major * 1000 + minor *
 /// 10, or none without a driver. The driver is opened, not initialized.
 static std::optional<int> getDriverVersion() {
@@ -112,7 +95,7 @@ void mdir::tool::printVersion(llvm::raw_ostream &os) {
   os << "LLVM " << LLVM_VERSION_STRING << "\n";
   os << "targets: cpu";
   if (MDIR_HAS_CUDA) {
-    std::string toolkit = getCudaToolkitRoot();
+    std::string toolkit = compiler::getCudaToolkitRoot();
     if (auto version = getRuntimeVersion(toolkit))
       os << ", gpu (CUDA " << *version << " at " << toolkit;
     else

@@ -8,7 +8,7 @@
 #include "mdir/Driver/System.h"
 #include <functional>
 
-namespace mdir::tool {
+namespace mdir::compiler {
 void emitTowersTrialInputs(mlir::ModuleOp module, kernels::TowersLayout layout,
                           md_exec::PairForOp term);
 
@@ -18,4 +18,4 @@ llvm::Expected<TowersEmitter>
 prepareTowersSpecialization(const driver::Control &, const driver::System &,
                             kernels::TowersLayout layout, int device,
                             std::string *rebuildOnly);
-} // namespace mdir::tool
+} // namespace mdir::compiler

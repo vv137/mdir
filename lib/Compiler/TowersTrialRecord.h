@@ -6,7 +6,7 @@
 #include <numeric>
 #include <vector>
 
-namespace mdir::tool {
+namespace mdir::compiler {
 inline llvm::json::Object
 towersTrialRecord(llvm::json::Array cells,
                   std::vector<std::array<double, 5>> times) {
@@ -36,4 +36,4 @@ towersTrialRecord(llvm::json::Array cells,
   record["cells"] = std::move(cells);
   return record;
 }
-} // namespace mdir::tool
+} // namespace mdir::compiler

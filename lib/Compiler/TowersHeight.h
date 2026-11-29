@@ -7,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-namespace mdir::tool {
+namespace mdir::compiler {
 struct TowersCellChoice {
   int reach, split;
 };
@@ -65,4 +65,4 @@ inline int towersCellCapacity(int startMaximum, double meanPopulation) {
   int slots = std::max({32, startMaximum, int(std::ceil(cover))});
   return (slots + 7) / 8 * 8;
 }
-} // namespace mdir::tool
+} // namespace mdir::compiler

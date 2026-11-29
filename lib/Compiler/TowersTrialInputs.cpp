@@ -107,7 +107,7 @@ struct TableCell {
 };
 } // namespace
 
-MemRefType mdir::tool::getTowersTableType(const Program &program, Value table) {
+MemRefType mdir::compiler::getTowersTableType(const Program &program, Value table) {
   auto type = dyn_cast<MemRefType>(table.getType());
   if (!type || type.getRank() != 2)
     return {};
@@ -145,8 +145,8 @@ MemRefType mdir::tool::getTowersTableType(const Program &program, Value table) {
                          type.getMemorySpace());
 }
 
-llvm::Expected<mdir::tool::TowersBuffers>
-mdir::tool::bindTowersTrialInputs(const Program &program, ValueRange fields,
+llvm::Expected<mdir::compiler::TowersBuffers>
+mdir::compiler::bindTowersTrialInputs(const Program &program, ValueRange fields,
                                   llvm::ArrayRef<Value> captures) {
   TowersBuffers buffers;
   auto fail = [](const char *what) {

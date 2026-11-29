@@ -24,7 +24,7 @@ int main(int argc, char **argv) {
   if (argc == 3)
     return writeCheckpointVariants(argv[1], argv[2]);
 
-  using namespace mdir::tool;
+  using namespace mdir::compiler;
   const double cube[] = {4, 4, 4}, flat[] = {4, 4, 2.75};
   for (const auto &height : {"", "FULL", "HALF"})
     for (int pin : {0, 1, 2}) {
@@ -74,7 +74,7 @@ int main(int argc, char **argv) {
   };
   for (const auto &f : frames)
     std::printf("%s %s\n", f.name,
-                mdir::tool::selectTowersReach(f.heights, f.cutoff, f.atoms) == 1
+                mdir::compiler::selectTowersReach(f.heights, f.cutoff, f.atoms) == 1
                     ? "FULL"
                     : "HALF");
   // Starting maxima and mean populations of the occupied cells of the two
@@ -85,5 +85,5 @@ int main(int argc, char **argv) {
                                            {10, 5},            {100, 99}};
   for (auto [maximum, mean] : starts)
     std::printf("capacity %d %.2f %d\n", maximum, mean,
-                mdir::tool::towersCellCapacity(maximum, mean));
+                mdir::compiler::towersCellCapacity(maximum, mean));
 }

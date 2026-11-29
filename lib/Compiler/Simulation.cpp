@@ -183,45 +183,7 @@ template <typename Function> Function *findRuntime(const char *name) {
   return reinterpret_cast<Function *>(
       llvm::sys::DynamicLibrary::SearchForAddressOfSymbol(name));
 }
-
-/// The directory of the runtime libraries: `MDIR_RUNTIME_DIR`; `lib` beside
-/// the module that holds this code, as a wheel places them (site-packages/
-/// mdir/lib, D228); `lib` next to a directory above it, as a
-/// build tree and an installed prefix place them; or that of the build.
-std::string findRuntimeDirectory() {
-  std::vector<std::string> candidates;
-  if (const char *named = std::getenv("MDIR_RUNTIME_DIR"); named && *named)
-    candidates.push_back(named);
-  std::string module = compiler::getModuleDirectory();
-  if (!module.empty()) {
-    llvm::SmallString<256> beside(module);
-    llvm::sys::path::append(beside, "lib");
-    candidates.push_back(std::string(beside));
-    // build/python/mdir/_core*.so takes build/lib; <prefix>/lib/pythonX.Y/
-    // site-packages/mdir/_core*.so takes <prefix>/lib.
-    llvm::SmallString<256> here(module);
-    for (int up = 0; up != 3 && !here.empty(); ++up) {
-      llvm::SmallString<256> parent(llvm::sys::path::parent_path(here));
-      llvm::SmallString<256> lib(parent);
-      llvm::sys::path::append(lib, "lib");
-      candidates.push_back(std::string(lib));
-      if (llvm::sys::path::filename(parent) == "lib")
-        candidates.push_back(std::string(parent));
-      here = parent;
-    }
-  }
-  candidates.push_back(MDIR_BUILD_LIBRARY_DIR);
-  for (const std::string &directory : candidates) {
-    llvm::SmallString<256> path(directory);
-    llvm::sys::path::append(path, "libmdrt.so");
-    if (llvm::sys::fs::exists(path))
-      return directory;
-  }
-  return "";
-}
 } // namespace
-
-std::string compiler::getRuntimeDirectory() { return findRuntimeDirectory(); }
 
 bool compiler::Simulation::readModelTerms(double &energy,
                                           std::array<double, 9> &virial) const {
@@ -638,7 +600,7 @@ compileEngine(const Control &control, const System &system,
   engine->control = control;
   // The program of a model term asks the plugin for its cutoff
   // (D277).
-  driver::setPluginDirectory(findRuntimeDirectory());
+  driver::setPluginDirectory(compiler::getRuntimeDirectory());
   auto program = buildProgram(control, system);
   if (!program)
     return program.takeError();
@@ -699,7 +661,7 @@ compileEngine(const Control &control, const System &system,
     engine->module = std::move(*module);
     engine->stats.pipelineSeconds = seconds();
   }
-  std::string directory = findRuntimeDirectory();
+  std::string directory = compiler::getRuntimeDirectory();
   if (directory.empty())
     return unsupported("cannot find the MDIR runtime (libmdrt.so); set "
                        "MDIR_RUNTIME_DIR to the directory that holds it");
@@ -977,7 +939,7 @@ Simulation::create(const model::PreparedModel &prepared, bool cache,
   // and checked its version against the plugin's before.
   if (!control.models.empty()) {
     auto models = driver::ModelTerms::load(control, system,
-                                           findRuntimeDirectory());
+                                           compiler::getRuntimeDirectory());
     if (!models) {
       lock.unlock();
       return llvm::make_error<compiler::CompileError>(
