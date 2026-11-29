@@ -220,12 +220,13 @@ where $h_a$ is the perpendicular face height, $r_x=r_y=1$, and $r_z$ is
 least $2r_a+1$ bins on each axis, giving three bins laterally and three
 at FULL or five at HALF axially. A fixed pressure-coupled grid reserves one bin of contraction on
 each axis where the stencil fits after removing it. On a rectangular
-pressure-coupled box with at most one fine-grid cell per atom and at
-least one axis with a reserve, the moving build uses the fine count on
-each axis while its current bin width covers $r_c/r_a$. An axis that
-becomes too short uses its reserve count where available. The allocation
-and launch dimensions retain the fine-grid size, and the device checks
-that the current widths cover the stencil (D456).
+(D456) or triclinic (D[towers-triclinic-npt-grid]) pressure-coupled cell
+with at most one fine-grid cell per atom and at least one axis with a
+reserve, the moving build uses the fine count on each axis while its
+current perpendicular bin width covers $r_c/r_a$. An axis that becomes
+too short uses its reserve count where available. The allocation and
+launch dimensions retain the fine-grid size, and the device checks that
+the current widths cover the stencil.
 
 In a moving force-only evaluation, the input kernel prepares geometry,
 clears the provisional force and inserts particles when the grid has at

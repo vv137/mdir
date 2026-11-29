@@ -527,14 +527,16 @@ arguments from the current cell and writes them on the graph's stream
 when the bytes have changed. The captured kernels read their slots
 (D450). Each kernel thus receives the bytes that its launch
 would have passed at that cell. The TOWERS allocation and launch extent
-are fixed at setup. With a barostat, the grid can adapt when the cell is
-rectangular, the fine grid has at most one cell per particle, and at
-least one axis has a bin to spare. The moving build uses the fine count
-on each axis while its bin width covers the cutoff stencil. On an axis
-that contracts below this width, the build uses one fewer bin where the
-periodic stencil still fits (D456). Membership, wrapped ownership and
-exclusion displacements use these same active counts. The force entry
-checks the active widths before publication.
+are fixed at setup. With a barostat, the grid can adapt when the fine grid has at most one
+cell per particle and at least one axis has a bin to spare, on both
+rectangular (D456) and triclinic (D[towers-triclinic-npt-grid]) cells.
+The moving build uses the fine count on each axis while its current
+perpendicular bin width covers the cutoff stencil. On an axis that
+contracts below this width, the build uses one fewer bin where the
+periodic stencil still fits. Membership, triclinic bin steps and lateral
+filter supports, wrapped ownership and exclusion displacements use these
+same active counts. The force entry checks the active widths before
+publication.
 Setup selects the pack network before capture (D434). The ordinary force
 region includes the bonded work-unit grid when enabled (D436–D438).
 On an axis FFT mesh, each replay executes the five D435 passes. For the
