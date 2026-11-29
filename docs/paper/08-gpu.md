@@ -502,6 +502,11 @@ Boundary copies must establish completion and host visibility on the actual
 producer queue before storage is released. It does not infer overlap
 from tokens or change the existing reciprocal implementation.
 
+The CUDA runtime's setup trial for TOWERS captures the rebuild and
+certified force evaluation on a private stream. It records external
+events at the boundaries and obtains the intervals from a timed replay
+after a warm replay (D[towers-mdrt-trial]).
+
 **Ordinary TOWERS steps (D439).** For constrained mixed-precision velocity
 Verlet with Gaussian PME and V-rescale, the ordinary steps between
 schedule boundaries can share one graph launch. The runtime unrolls up
