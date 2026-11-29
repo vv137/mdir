@@ -772,7 +772,7 @@ then runs the code generator at the default level
 D197), with the fast list scheduler, whose time does not grow
 exponentially with the calls of a block as the default's can (D150), and
 stores the relocatable host object when caching is enabled. The JIT links
-the host object with the runtime on every run (D[cli-owned-jit]). Each
+the host object with the runtime on every run (D462). Each
 kernel is a GPU module of its own.
 The modules are serialized in parallel on the threads of the process
 (D214). Their architecture is that of the device that

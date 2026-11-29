@@ -1,4 +1,4 @@
-"""Exercise the on-disk host-object cache through mdir run (D[cli-owned-jit])."""
+"""Exercise the on-disk host-object cache through mdir run (D462)."""
 
 import json
 import os

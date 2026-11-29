@@ -16,7 +16,7 @@ using namespace llvm::orc;
 using namespace mdir::compiler;
 namespace {
 /// The shared host compiler for Python simulations and `mdir run`
-/// (D[cli-owned-jit]). The cache keys the bitcode before LLVM's module
+/// (D462). The cache keys the bitcode before LLVM's module
 /// pipeline, so a hit skips optimization (D269) and code generation.
 /// The machine description includes the optimization level.
 class OptimizingCompiler : public IRCompileLayer::IRCompiler {

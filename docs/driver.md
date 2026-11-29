@@ -1103,7 +1103,7 @@ host object, it records `host_compiled`, `host_read`, `host_stored`,
 The `MDIR: compile cache:` log line prints the production host counts and
 seconds saved after the GPU counts, when present, and before the skin
 search counts, when present. A run with the cache off still reports one
-host object compiled and zero read (D397, D[cli-owned-jit],
+host object compiled and zero read (D397, D462,
 [compile-cache.md](compile-cache.md#where-the-cache-is)).
 `compile_seconds` and `elapsed_seconds` use monotonic clocks, with elapsed
 time measured from the start record through completion or a checkpoint

@@ -33,7 +33,7 @@ analytic pair force and the existing segment regressions.
 
 Python simulations and `mdir run` use `compiler::JITEngine` for library
 loading, symbol registration, initialization, and the final host object
-checks (D[cli-owned-jit]). Both use `compiler::createHostMachine()` (D197)
+checks (D462). Both use `compiler::createHostMachine()` (D197)
 and the on-disk host-object cache (D212, D397). The CLI owns its engine
 for the duration of a run. Python can retain several live engines and
 serializes runtime operations through the process runtime mutex.

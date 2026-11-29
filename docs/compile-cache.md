@@ -12,7 +12,7 @@ the code of its simulations in memory, so that only the first of them
 compiles at all
 ([Reuse within a process](#reuse-within-a-process)). `mdir run` and its skin
 search candidates use the same owned JIT and on-disk host-object cache as
-Python simulations (D[cli-owned-jit]). The cache salt includes the build
+Python simulations (D462). The cache salt includes the build
 ID of the image that holds the compiler. A CLI executable and a Python
 extension with distinct build IDs use separate entries.
 
@@ -969,7 +969,7 @@ an ELF file; any other entry is rejected and generated again. Identical
 modules within one program, or in the program that `Program.lowered_ir`
 lowers and the simulation's, share one entry. `mdir run` uses GPU entries
 during lowering and host entries when the JIT compiles the lowered module
-(D[cli-owned-jit]).
+(D462).
 
 `Simulation.compile_stats` gains these keys:
 
