@@ -20,15 +20,18 @@ environment = {**os.environ, "MDIR_COMPILE_CACHE_DIR": str(work / "cache"),
 pins = "threads=128, blocks_per_sm=1, panel=32, stripe=32, split=1"
 
 
-def run(height=None, text=template, pack=None):
+def run(height=None, text=template, pack=None, threads=None, cache_name="cache"):
     control = work / "run.toml"
     settings = pins + f', cell_height="{height}"' if height else pins.replace(", split=1", "")
     if pack:
         settings += f', pack="{pack}"'
     control.write_text(text.replace("[output]", '[output]\nmanifest = "run.jsonl"') +
                        f'\ntowers_shape = {{{settings}}}\n')
+    env = {**environment, "MDIR_COMPILE_CACHE_DIR": str(work / cache_name)}
+    if threads is not None:
+        env["MDIR_COMPILE_THREADS"] = str(threads)
     output = subprocess.check_output(
-        [mdir, "run", str(control)], cwd=work, env=environment,
+        [mdir, "run", str(control)], cwd=work, env=env,
         stderr=subprocess.STDOUT, text=True,
     )
     prefix = "MDIR: TOWERS launch shape "
@@ -101,3 +104,15 @@ pressure_every = pressure.replace(
 pressure_every_record = run("FULL", pressure_every, pack="WIDE")
 assert pressure_every_record["force_kernel"] == "towers_force_virial"
 assert pressure_every_record["cells"][0]["median_us"] > 0
+
+# Parallel candidate compilation preserves candidates, register check, and
+# stripe-retry counts across MDIR_COMPILE_THREADS (D[towers-parallel-trial]).
+single_thread = run("FULL", threads=1, cache_name="cache-t1")
+multi_thread = run("FULL", threads=4, cache_name="cache-t4")
+assert single_thread["launch_candidates"] == multi_thread["launch_candidates"]
+assert single_thread["register_check"] == multi_thread["register_check"]
+retries_t1 = {c["shape"]["records"]: c["stripe_retries"]
+              for cell in single_thread["cells"] for c in cell["candidates"]}
+retries_t4 = {c["shape"]["records"]: c["stripe_retries"]
+              for cell in multi_thread["cells"] for c in cell["candidates"]}
+assert retries_t1 == retries_t4, (retries_t1, retries_t4)
