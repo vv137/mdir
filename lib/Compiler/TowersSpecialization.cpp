@@ -105,7 +105,7 @@ mdir::compiler::prepareTowersSpecialization(const Control &control,
                                        const System &system,
                                        kernels::TowersLayout layout,
                                        int device, std::string *rebuildOnly,
-                                       bool cache) {
+                                       bool cache, bool *timedVirial) {
   // Construct the direct term through the normal force-field front end.
   // Its traversal is replaced after precision specialization.
   Control source = control;
@@ -137,27 +137,37 @@ mdir::compiler::prepareTowersSpecialization(const Control &control,
           compiler::getPairRegionPipeline(source, *program) +
               "md-exec-assign-storage{memory=device tables=f32},canonicalize"))
     return fail("could not specialize direct pair region");
-  md_exec::PairForOp term;
+  // Prefer a plain force-only pair region even under a barostat, since it
+  // dominates the run (I - 2 of every I steps). Fall back to the fused virial
+  // region only when every step evaluates the virial (D[towers-npt-plain-trial]).
+  md_exec::PairForOp term, virialTerm;
   int virialYield = -1;
   module->walk([&](md_exec::PairForOp op) {
     if (op.getOuts().size() != 1 ||
         op.getExchange(0) != md::Exchange::Antisymmetric)
       return WalkResult::advance();
-    if (control.barostat) {
-      for (auto [j, t] : llvm::enumerate(op.getResultTypes())) {
-        auto v = dyn_cast<VectorType>(t);
-        if (v && (v.getNumElements() == 3 || v.getNumElements() == 9)) {
-          term = op;
-          virialYield = j + 1;
-          return WalkResult::interrupt();
-        }
-      }
-    } else if (op.getReduce().empty()) {
+    if (op.getReduce().empty()) {
       term = op;
       return WalkResult::interrupt();
     }
+    if (control.barostat && !virialTerm) {
+      for (auto [j, t] : llvm::enumerate(op.getResultTypes())) {
+        auto v = dyn_cast<VectorType>(t);
+        if (v && (v.getNumElements() == 3 || v.getNumElements() == 9)) {
+          virialTerm = op;
+          virialYield = j + 1;
+          break;
+        }
+      }
+    }
     return WalkResult::advance();
   });
+  if (!term && virialTerm)
+    term = virialTerm;
+  else
+    virialYield = -1;
+  if (timedVirial)
+    *timedVirial = virialYield > 0;
   if (!term && !rebuildOnly)
     return TowersEmitter{};
   compiler::useCudaToolkit();

@@ -17,5 +17,6 @@ using TowersEmitter = std::function<llvm::Expected<std::string>(
 llvm::Expected<TowersEmitter>
 prepareTowersSpecialization(const driver::Control &, const driver::System &,
                             kernels::TowersLayout layout, int device,
-                            std::string *rebuildOnly, bool cache);
+                            std::string *rebuildOnly, bool cache,
+                            bool *timedVirial = nullptr);
 } // namespace mdir::compiler

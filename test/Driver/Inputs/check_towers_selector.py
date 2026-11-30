@@ -92,5 +92,12 @@ time_constant = 2.0
 [execution]
 """)
 pressure_record = run("FULL", pressure, pack="WIDE")
-assert pressure_record["force_kernel"] == "towers_force_virial"
+assert pressure_record["force_kernel"] == "towers_force"
 assert pressure_record["cells"][0]["median_us"] > 0
+
+pressure_every = pressure.replace(
+    "time_constant = 1.0", "time_constant = 1.0\ninterval = 2"
+).replace("time_constant = 2.0", "time_constant = 2.0\ninterval = 2")
+pressure_every_record = run("FULL", pressure_every, pack="WIDE")
+assert pressure_every_record["force_kernel"] == "towers_force_virial"
+assert pressure_every_record["cells"][0]["median_us"] > 0

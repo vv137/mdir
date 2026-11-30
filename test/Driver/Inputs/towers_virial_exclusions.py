@@ -84,7 +84,7 @@ spatial_order = false
 
 output = subprocess.check_output([mdir, "run", "run.toml"], cwd=work, text=True)
 (work / "run.log").write_text(output)
-assert '"force_kernel":"towers_force_virial"' in output, output
+assert '"force_kernel":"towers_force"' in output, output
 line = re.search(r"the diagonal of the virial.*\nMDIR: +([^\n]+)", output)
 observed = [float(part) for part in line[1].split()]
 ratio6 = (0.34 / 0.4)**6

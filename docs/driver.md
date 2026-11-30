@@ -554,7 +554,10 @@ The `MDIR: TOWERS launch shape` log line and the manifest's
 describe the request and its provenance, and `effective` gives the selected
 shape. `candidate_cells` and `launch_candidates` give the grid choices and
 launch proposals. An eligible compiled pair reports `force_kernel` and its
-occupancy check in `register_check`. The manifest also records the selected
+occupancy check in `register_check`: the trial prefers the plain force-only
+kernel (`towers_force`) even under a barostat, falling back to
+`towers_force_virial` only when no plain force-only region exists
+(D[towers-npt-plain-trial]). The manifest also records the selected
 shape in `resolved_choices.towers_shape` for explicit TOWERS runs. A timed
 report includes `winner`, `winner_cell`, `winner_index`, `timed_candidates`,
 `margin_us`, `below_noise`, and `trial_cost_ms`. The margin compares the
