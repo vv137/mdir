@@ -44,6 +44,7 @@ public:
         indexedExclusions(shape.indexedExclusions),
         cartesianPositions(shape.cartesianPositions),
         typeCount(shape.typeCount), emitRetryCounter(shape.emitRetryCounter),
+        retryCounterOnly(shape.retryCounterOnly),
         v3(VectorType::get({3}, f32)), v4(VectorType::get({4}, f32)) {}
   LogicalResult emit();
 
@@ -128,7 +129,7 @@ private:
       keepForceWords, indexedExclusions;
   Type cartesianPositions;
   int64_t typeCount;
-  bool emitRetryCounter, counting = false;
+  bool emitRetryCounter, retryCounterOnly, counting = false;
   Value retryCounts;
   bool recovering = false;
   Value failedConversions, highWords, localVotes;
@@ -2795,12 +2796,14 @@ LogicalResult Force::emit() {
       flushObservation();
     func::ReturnOp::create(b, loc);
   } else {
-    if (packedChargeType && !observer())
+    if (!retryCounterOnly && packedChargeType && !observer())
       prepareGeometry();
-    auto dyn = b.getInsertionBlock()
-                   ->getParentOp()
-                   ->getRegion(0)
-                   .getOps<LLVM::GlobalOp>();
+    auto deviceModule =
+        cast<gpu::GPUModuleOp>(b.getInsertionBlock()->getParentOp());
+    if (!deviceModule.lookupSymbol("__nv_fmod"))
+      LLVM::LLVMFuncOp::create(b, loc, "__nv_fmod",
+                               LLVM::LLVMFunctionType::get(f64, {f64, f64}));
+    auto dyn = deviceModule.getRegion().getOps<LLVM::GlobalOp>();
     LLVM::GlobalOp recordsGlobal;
     for (auto var : dyn)
       if (var.getSymName() == "towers_records")
@@ -2809,18 +2812,20 @@ LogicalResult Force::emit() {
       recordsGlobal = LLVM::GlobalOp::create(
           b, loc, LLVM::LLVMArrayType::get(i32, 0), false,
           LLVM::Linkage::External, "towers_records", Attribute(), 8, 3);
-    if (fused()) {
-      if (!movingDispatch) {
-        int saved = virialYield;
-        virialYield = -1;
+    if (!retryCounterOnly) {
+      if (fused()) {
+        if (!movingDispatch) {
+          int saved = virialYield;
+          virialYield = -1;
+          device(recordsGlobal, types);
+          virialYield = saved;
+        }
+        auto fusedTypes = types;
+        fusedTypes.push_back(mem({towersVirialLimbs * virialComponents()}, i64));
+        device(recordsGlobal, fusedTypes);
+      } else
         device(recordsGlobal, types);
-        virialYield = saved;
-      }
-      auto fusedTypes = types;
-      fusedTypes.push_back(mem({towersVirialLimbs * virialComponents()}, i64));
-      device(recordsGlobal, fusedTypes);
-    } else
-      device(recordsGlobal, types);
+    }
     if (emitRetryCounter && recordCap < groups * stripe) {
       auto diagnosticTypes = types;
       if (fused())
@@ -2830,32 +2835,34 @@ LogicalResult Force::emit() {
       device(recordsGlobal, diagnosticTypes);
       counting = false;
     }
-    if (energy()) {
-      recovering = true;
-      auto replay = types;
-      if (probe)
-        replay.pop_back();
-      device(recordsGlobal, replay);
-      device(recordsGlobal, replay, true);
-    } else if (!observer() && certified) {
-      SmallVector<Type> replay(types);
-      if (probe)
-        replay.pop_back();
-      replay.push_back(types[4]);
-      recovering = true;
-      if (!movingDispatch)
+    if (!retryCounterOnly) {
+      if (energy()) {
+        recovering = true;
+        auto replay = types;
+        if (probe)
+          replay.pop_back();
         device(recordsGlobal, replay);
-      if (movingDispatch) {
+        device(recordsGlobal, replay, true);
+      } else if (!observer() && certified) {
+        SmallVector<Type> replay(types);
+        if (probe)
+          replay.pop_back();
         replay.push_back(types[4]);
-        replay.push_back(mem({1}, i32));
-        replay.push_back(term.getNumResults() == 0 && !keepForceWords
-                             ? term.getOuts().front().getType()
-                             : types[4]);
-        if (slotVirial())
-          replay.push_back(mem({towersVirialLimbs * virialComponents()}, i64));
+        recovering = true;
+        if (!movingDispatch)
+          device(recordsGlobal, replay);
+        if (movingDispatch) {
+          replay.push_back(types[4]);
+          replay.push_back(mem({1}, i32));
+          replay.push_back(term.getNumResults() == 0 && !keepForceWords
+                               ? term.getOuts().front().getType()
+                               : types[4]);
+          if (slotVirial())
+            replay.push_back(mem({towersVirialLimbs * virialComponents()}, i64));
+        }
+        device(recordsGlobal, replay, true);
+        recovering = false;
       }
-      device(recordsGlobal, replay, true);
-      recovering = false;
     }
   }
   return success();

@@ -1,5 +1,7 @@
 #include "TowersSpecialization.h"
 #include "mdir/Compiler/Compile.h"
+#include "mdir/Compiler/CompileCache.h"
+#include "mdir/Conversion/GPUToBinary.h"
 #include "mdir/Conversion/MDExecKernels.h"
 #include "mdir/Conversion/TowersForce.h"
 #include "mdir/Dialect/MD/MDOps.h"
@@ -13,30 +15,115 @@
 #include "mlir/Pass/PassManager.h"
 #include "mlir/Pass/PassRegistry.h"
 #include "mlir/Transforms/RegionUtils.h"
+#include "llvm/ADT/bit.h"
+#include "llvm/ADT/StringSet.h"
+#include "llvm/ADT/Twine.h"
+#include "llvm/Support/Format.h"
 #include <algorithm>
 
 using namespace mlir;
 using namespace mdir;
 using namespace mdir::driver;
 
-namespace {
-struct PairModule {
+struct mdir::compiler::TowersSpecialization::Impl {
   MLIRContext context{compiler::getRegistry(),
                       MLIRContext::Threading::DISABLED};
   OwningOpRef<ModuleOp> module;
   Program program;
+  md_exec::PairForOp term, correction;
+  SmallVector<Value> fields;
+  int virialYield = -1;
+  kernels::TowersLayout layout{};
+  int exclusions = 0;
+  int64_t typeCount = 0;
+  std::string options;
+  std::string fingerprint;
 };
+
+namespace {
 bool runPipelineOn(ModuleOp module, StringRef pipeline) {
   PassManager pm(module.getContext(), ModuleOp::getOperationName(),
                  PassManager::Nesting::Implicit);
   return succeeded(parsePassPipeline(pipeline, pm)) &&
          succeeded(pm.run(module));
 }
+
+llvm::Expected<std::string> extractBinary(ModuleOp image, StringRef name) {
+  auto binary = image.lookupSymbol<gpu::BinaryOp>(name);
+  if (!binary || binary.getObjects().empty())
+    return llvm::createStringError("towers_shape: missing compiled tower entry");
+  return cast<gpu::ObjectAttr>(binary.getObjects()[0]).getObject().str();
+}
+
+llvm::Error lowerTrialModules(ModuleOp image, const std::string &options,
+                              const std::string &diagnostic) {
+  MLIRContext &context = *image.getContext();
+  (void)mdir::takeGpuModuleStats(context);
+  bool ok = runPipelineOn(
+      image, "mdir-gpu-lower-to-nvvm{" + options +
+                 " kernel-bare-ptr-calling-convention=true device-only=true}");
+  (void)mdir::takeGpuModuleStats(context);
+  if (!ok)
+    return llvm::createStringError("towers_shape: could not compile trial: %s",
+                                   diagnostic.c_str());
+  return llvm::Error::success();
+}
+
+std::string shapeModuleStem(const TowersShape &shape) {
+  return (llvm::Twine("t") + llvm::Twine(shape.threads) + "_b" +
+          llvm::Twine(std::min<int64_t>(2, shape.blocksPerSM)) + "_s" +
+          llvm::Twine(shape.split) + "_p" + llvm::Twine(shape.panel) + "_st" +
+          llvm::Twine(shape.stripe) + "_r" + llvm::Twine(shape.records) + "_" +
+          (shape.screen == "SCALAR" ? "scalar" : "mma"))
+      .str();
+}
+
+std::string computeFingerprint(ModuleOp module, md_exec::PairForOp term,
+                               md_exec::PairForOp correction,
+                               const kernels::TowersLayout &layout,
+                               int exclusions, int64_t typeCount,
+                               int virialYield, StringRef options) {
+  std::string text;
+  llvm::raw_string_ostream os(text);
+  os << "towers-spec-v1 " << options << " " << virialYield << " " << exclusions
+     << " " << typeCount << " " << layout.atoms << " " << layout.nx << " "
+     << layout.ny << " " << layout.nz << " " << layout.reach << " "
+     << layout.capacity << " " << int(layout.triclinic) << " "
+     << int(layout.growCells) << " "
+     << llvm::format_hex(llvm::bit_cast<uint64_t>(layout.adaptiveCutoff), 18)
+     << "\n";
+  OpPrintingFlags flags;
+  flags.printGenericOpForm();
+  llvm::SetVector<Value> captures;
+  getUsedValuesDefinedAbove(term->getRegion(0), term->getRegion(0), captures);
+  if (correction)
+    getUsedValuesDefinedAbove(correction->getRegion(0),
+                              correction->getRegion(0), captures);
+  llvm::StringSet<> seenGlobals;
+  for (Value v : captures) {
+    if (auto gg = v.getDefiningOp<memref::GetGlobalOp>()) {
+      if (seenGlobals.insert(gg.getName()).second) {
+        if (auto global = module.lookupSymbol<memref::GlobalOp>(gg.getName())) {
+          global.print(os, flags);
+          os << "\n";
+        }
+      }
+    }
+  }
+  term.print(os, flags);
+  os << "\n";
+  if (correction) {
+    correction.print(os, flags);
+    os << "\n";
+  }
+  return compiler::getCacheEntryName(text, "");
+}
 } // namespace
 
 // The production schedule fuses these operations into its particle loop.
-void mdir::compiler::emitTowersTrialInputs(ModuleOp module, kernels::TowersLayout g,
-                                     md_exec::PairForOp term) {
+void mdir::compiler::emitTowersTrialInputs(ModuleOp module,
+                                           kernels::TowersLayout g,
+                                           md_exec::PairForOp term) {
   auto device = module.lookupSymbol<gpu::GPUModuleOp>("towers");
   OpBuilder b = OpBuilder::atBlockEnd(device.getBody());
   auto loc = term ? term.getLoc() : module.getLoc();
@@ -84,28 +171,135 @@ void mdir::compiler::emitTowersTrialInputs(ModuleOp module, kernels::TowersLayou
       });
 }
 
-namespace {
-llvm::Expected<std::string> compileTrialImage(ModuleOp image,
-                                              const std::string &options,
-                                              const std::string &diagnostic) {
-  if (!runPipelineOn(
-          image, "canonicalize,cse,mdir-gpu-lower-to-nvvm{" + options +
-                     " kernel-bare-ptr-calling-convention=true}"))
-    return llvm::createStringError("towers_shape: could not compile trial: %s",
-                                   diagnostic.c_str());
-  auto binary = image.lookupSymbol<gpu::BinaryOp>("towers");
-  if (!binary || binary.getObjects().empty())
-    return llvm::createStringError("towers_shape: missing compiled tower entry");
-  return cast<gpu::ObjectAttr>(binary.getObjects()[0]).getObject().str();
+std::string mdir::compiler::TowersSpecialization::fingerprint() const {
+  return impl->fingerprint;
 }
-} // namespace
 
-llvm::Expected<mdir::compiler::TowersEmitter>
+llvm::Expected<mdir::compiler::TowersBuffers>
+mdir::compiler::TowersSpecialization::bindInputs() const {
+  llvm::SetVector<Value> captures;
+  getUsedValuesDefinedAbove(impl->term->getRegion(0), impl->term->getRegion(0),
+                            captures);
+  if (impl->correction)
+    getUsedValuesDefinedAbove(impl->correction->getRegion(0),
+                              impl->correction->getRegion(0), captures);
+  return bindTowersTrialInputs(impl->program, impl->fields,
+                               captures.getArrayRef());
+}
+
+llvm::Expected<std::string>
+mdir::compiler::TowersSpecialization::compileRebuild(bool widePack) const {
+  std::string diagnostic;
+  ScopedDiagnosticHandler handler(&impl->context, [&](Diagnostic &d) {
+    diagnostic += d.str() + "\n";
+  });
+  OwningOpRef<ModuleOp> image(ModuleOp::create(impl->term.getLoc()));
+  kernels::TowersLayout g = impl->layout;
+  g.widePack = widePack;
+  if (failed(kernels::emitTowersBuild(*image, g)))
+    return llvm::createStringError("towers_shape: could not compile rebuild: %s",
+                                   diagnostic.c_str());
+  emitTowersTrialInputs(*image, g, impl->term);
+  StringRef name = widePack ? "towers_rebuild_wide" : "towers_rebuild";
+  image->lookupSymbol<gpu::GPUModuleOp>("towers").setSymName(name);
+  if (auto err = lowerTrialModules(*image, impl->options, diagnostic))
+    return std::move(err);
+  return extractBinary(*image, name);
+}
+
+llvm::Expected<std::vector<mdir::compiler::TowersCandidateImages>>
+mdir::compiler::TowersSpecialization::compileForces(
+    llvm::ArrayRef<TowersShape> shapes, bool includeRetries) const {
+  std::string diagnostic;
+  ScopedDiagnosticHandler handler(&impl->context, [&](Diagnostic &d) {
+    diagnostic += d.str() + "\n";
+  });
+  OwningOpRef<ModuleOp> image(ModuleOp::create(impl->term.getLoc()));
+  OpBuilder builder = OpBuilder::atBlockEnd(image->getBody());
+  llvm::StringSet<> emitted;
+  std::vector<std::pair<std::string, std::string>> names;
+  names.reserve(shapes.size());
+  for (const TowersShape &shape : shapes) {
+    std::string stem = shapeModuleStem(shape);
+    std::string forceName = "towers_force_" + stem;
+    bool needsRetries =
+        includeRetries && shape.records < shape.stripe * (shape.panel / 32);
+    std::string retriesName = needsRetries ? "towers_retries_" + stem : "";
+    names.emplace_back(forceName, retriesName);
+
+    // The 4n force specialization uses a two-block compiler launch bound.
+    // A higher control pin asks whether that compiled entry can reside there.
+    kernels::TowersForceShape launch{
+        int(shape.panel),
+        int(shape.stripe),
+        int(shape.threads),
+        int(shape.records),
+        int(std::min<int64_t>(2, shape.blocksPerSM)),
+        false,
+        true,
+        impl->exclusions,
+        int(shape.split)};
+    launch.scalarScreen = shape.screen == "SCALAR";
+    launch.movingDispatch = true;
+    launch.indexedExclusions = impl->exclusions != 0;
+    launch.typeCount = impl->typeCount;
+    launch.virialYield = impl->virialYield;
+    if (!impl->layout.triclinic && impl->layout.cells() <= impl->layout.atoms)
+      launch.cartesianPositions = MemRefType::get(
+          {impl->layout.atoms, 3}, Float64Type::get(&impl->context));
+
+    if (emitted.insert(forceName).second) {
+      launch.emitRetryCounter = false;
+      launch.retryCounterOnly = false;
+      auto device =
+          gpu::GPUModuleOp::create(builder, impl->term.getLoc(), "towers");
+      if (failed(kernels::emitTowersForce(*image, impl->layout, impl->term,
+                                          launch, false, impl->correction)))
+        return llvm::createStringError(
+            "towers_shape: could not compile direct pair specialization: %s",
+            diagnostic.c_str());
+      device.setSymName(forceName);
+    }
+    if (needsRetries && emitted.insert(retriesName).second) {
+      launch.emitRetryCounter = true;
+      launch.retryCounterOnly = true;
+      auto device =
+          gpu::GPUModuleOp::create(builder, impl->term.getLoc(), "towers");
+      if (failed(kernels::emitTowersForce(*image, impl->layout, impl->term,
+                                          launch, false, impl->correction)))
+        return llvm::createStringError(
+            "towers_shape: could not compile stripe retry counter: %s",
+            diagnostic.c_str());
+      device.setSymName(retriesName);
+    }
+  }
+  if (auto err = lowerTrialModules(*image, impl->options, diagnostic))
+    return std::move(err);
+  std::vector<TowersCandidateImages> results;
+  results.reserve(shapes.size());
+  for (const auto &[forceName, retriesName] : names) {
+    auto force = extractBinary(*image, forceName);
+    if (!force)
+      return force.takeError();
+    std::string retries;
+    if (!retriesName.empty()) {
+      auto bin = extractBinary(*image, retriesName);
+      if (!bin)
+        return bin.takeError();
+      retries = std::move(*bin);
+    }
+    results.push_back({std::move(*force), std::move(retries)});
+  }
+  return results;
+}
+
+llvm::Expected<mdir::compiler::TowersSpecialization>
 mdir::compiler::prepareTowersSpecialization(const Control &control,
-                                       const System &system,
-                                       kernels::TowersLayout layout,
-                                       int device, std::string *rebuildOnly,
-                                       bool cache, bool *timedVirial) {
+                                            const System &system,
+                                            kernels::TowersLayout layout,
+                                            int device,
+                                            std::string *rebuildOnly,
+                                            bool cache, bool *timedVirial) {
   // Construct the direct term through the normal force-field front end.
   // Its traversal is replaced after precision specialization.
   Control source = control;
@@ -118,7 +312,7 @@ mdir::compiler::prepareTowersSpecialization(const Control &control,
   auto program = buildProgram(source, system);
   if (!program)
     return program.takeError();
-  auto state = std::make_shared<PairModule>();
+  auto state = std::make_shared<TowersSpecialization::Impl>();
   auto &context = state->context;
   compiler::shareThreadPool(context);
   context.loadAllAvailableDialects();
@@ -169,7 +363,7 @@ mdir::compiler::prepareTowersSpecialization(const Control &control,
   if (timedVirial)
     *timedVirial = virialYield > 0;
   if (!term && !rebuildOnly)
-    return TowersEmitter{};
+    return TowersSpecialization{};
   compiler::useCudaToolkit();
   auto options = compiler::getGpuOptions(source, device, cache);
   if (!options)
@@ -179,11 +373,14 @@ mdir::compiler::prepareTowersSpecialization(const Control &control,
     if (failed(kernels::emitTowersBuild(*image, layout)))
       return fail("could not emit setup rebuild");
     emitTowersTrialInputs(*image, layout, {});
-    auto binary = compileTrialImage(*image, *options, diagnostic);
+    image->lookupSymbol<gpu::GPUModuleOp>("towers").setSymName("towers_rebuild");
+    if (auto err = lowerTrialModules(*image, *options, diagnostic))
+      return std::move(err);
+    auto binary = extractBinary(*image, "towers_rebuild");
     if (!binary)
       return binary.takeError();
     *rebuildOnly = std::move(*binary);
-    return TowersEmitter{};
+    return TowersSpecialization{};
   }
   OpBuilder builder(term);
   int exclusions = system.topology ? system.topology->exclusions.size() : 0;
@@ -283,68 +480,22 @@ mdir::compiler::prepareTowersSpecialization(const Control &control,
     kernels::lowerLookups(region);
     // Immutable radial tables are inputs shared by every lane.
     region.walk([&](memref::GetGlobalOp global) {
-      global->moveBefore(builder.getInsertionBlock(), builder.getInsertionPoint());
+      global->moveBefore(builder.getInsertionBlock(),
+                         builder.getInsertionPoint());
     });
   }
   state->module = std::move(module);
   state->program = std::move(*program);
-  return TowersEmitter(
-      [state, term, correction, fields, virialYield, layout, exclusions,
-       typeCount = system.topology ? system.topology->getNumTypes() : 0,
-       options = std::move(*options)](
-          const TowersShape &shape,
-          TowersBuffers *trial) mutable -> llvm::Expected<std::string> {
-        std::string diagnostic;
-        ScopedDiagnosticHandler handler(&state->context, [&](Diagnostic &d) {
-          diagnostic += d.str() + "\n";
-        });
-        if (trial) {
-          llvm::SetVector<Value> captures;
-          getUsedValuesDefinedAbove(term->getRegion(0), term->getRegion(0),
-                                    captures);
-          if (correction)
-            getUsedValuesDefinedAbove(correction->getRegion(0),
-                                      correction->getRegion(0), captures);
-          auto buffers = bindTowersTrialInputs(state->program, fields,
-                                               captures.getArrayRef());
-          if (!buffers)
-            return buffers.takeError();
-          *trial = std::move(*buffers);
-        }
-        OwningOpRef<ModuleOp> image(ModuleOp::create(term.getLoc()));
-        // The 4n force specialization uses a two-block compiler launch bound.
-        // A higher control pin asks whether that compiled entry can reside
-        // there.
-        kernels::TowersForceShape launch{
-            int(shape.panel),
-            int(shape.stripe),
-            int(shape.threads),
-            int(shape.records),
-            int(std::min<int64_t>(2, shape.blocksPerSM)),
-            false,
-            true,
-            exclusions,
-            int(shape.split)};
-        launch.scalarScreen = shape.screen == "SCALAR";
-        launch.movingDispatch = true;
-        launch.emitRetryCounter = true;
-        launch.indexedExclusions = exclusions != 0;
-        launch.typeCount = typeCount;
-        launch.virialYield = virialYield;
-        if (!layout.triclinic && layout.cells() <= layout.atoms)
-          launch.cartesianPositions = MemRefType::get(
-              {layout.atoms, 3}, Float64Type::get(&state->context));
-        layout.widePack = shape.pack == "WIDE";
-        if (failed(kernels::emitTowersBuild(*image, layout)))
-          return llvm::createStringError(
-              "towers_shape: could not compile rebuild: %s",
-              diagnostic.c_str());
-        emitTowersTrialInputs(*image, layout, term);
-        if (failed(kernels::emitTowersForce(*image, layout, term, launch, false,
-                                            correction)))
-          return llvm::createStringError(
-              "towers_shape: could not compile direct pair specialization: %s",
-              diagnostic.c_str());
-        return compileTrialImage(*image, options, diagnostic);
-      });
+  state->term = term;
+  state->correction = correction;
+  state->fields = std::move(fields);
+  state->virialYield = virialYield;
+  state->layout = layout;
+  state->exclusions = exclusions;
+  state->typeCount = system.topology ? system.topology->getNumTypes() : 0;
+  state->options = std::move(*options);
+  state->fingerprint = computeFingerprint(
+      *state->module, state->term, state->correction, state->layout,
+      state->exclusions, state->typeCount, state->virialYield, state->options);
+  return TowersSpecialization{std::move(state)};
 }

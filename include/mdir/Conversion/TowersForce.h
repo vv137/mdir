@@ -30,6 +30,8 @@ struct TowersForceShape {
   mlir::Type cartesianPositions = {};
   int64_t typeCount = 0;
   bool emitRetryCounter = false;
+  /// Emit only the diagnostic stripe-retry counter kernel (D[towers-parallel-trial]).
+  bool retryCounterOnly = false;
   /// Leave certified per-atom force words for the following bonded kernel.
   bool keepForceWords = false;
   bool scalarScreen = false;
