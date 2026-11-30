@@ -139,7 +139,11 @@ struct Chunk {
     while (auto parent = outer->getParentOfType<scf::ForOp>()) outer = parent;
     auto host = MemRefType::get({mirrorWords}, i64);
     auto device = MemRefType::get({mirrorWords}, i64, MemRefLayoutAttrInterface(), b.getI64IntegerAttr(1));
-    OpBuilder hoist(outer);
+    // mirrorMemory() is called lazily while populating `record`; when the chunk
+    // has no enclosing scf.for (outer == loop), insert the allocation before
+    // `record` so it dominates both `record` and the subsequent mdrtStepMirror
+    // call (#1095).
+    OpBuilder hoist(outer == loop ? record->getParentOp() : outer);
     mirror = gpu::AllocOp::create(hoist, loc, device, Type(), ValueRange{}, ValueRange{},
                                   ValueRange{}, false).getMemref();
     hoist.setInsertionPointAfter(outer);
