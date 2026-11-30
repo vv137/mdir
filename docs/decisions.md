@@ -766,6 +766,7 @@ specification follow those made with it.
 | [D468](decisions/D468.md) | TOWERS launch shape selection, pack specialization, and the setup trial live in the shared compiler library. | 2026-11-29 |
 | [D469](decisions/D469.md) | `[barostat] work = "AUTO"`, the default, takes the Trotter closing steps of C-rescale where the gain $G_P$ of one scaling on the pressure of the bonds that are not constrained is at most 0.5, and the exact ones above it. | 2026-11-30 |
 | [D470](decisions/D470.md) | Time the plain TOWERS force kernel (`towers_force`) in the pressure-coupled setup trial whenever the program has a plain force-only pair region, falling back to `towers_force_virial` only when every step evaluates the fused virial; do not force `nvvm.minctasm > 1` on `towers_force_virial`. | 2026-11-29 |
+| [D471](decisions/D471.md) | ## 1. | 2026-11-30 |
 <!-- end decisions-table -->
 
 

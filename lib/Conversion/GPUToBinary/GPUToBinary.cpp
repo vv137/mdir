@@ -671,7 +671,7 @@ struct GpuLowerToNVVMOptions : public gpu::GPUToNVVMPipelineOptions {
       *this, "device-only",
       llvm::cl::desc("lower a module of gpu.module ops alone, nesting the "
                      "conversion passes per gpu.module so they run in parallel "
-                     "(D[towers-parallel-trial])"),
+                     "(D471)"),
       llvm::cl::init(false)};
 };
 

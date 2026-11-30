@@ -31,7 +31,7 @@ finish entries, and caches the results (D432); under pressure coupling it
 prefers the plain force-only region when available so the launch shape is
 tuned for the non-virial steps that dominate the run (D470).
 The setup trial and compiled register check use isolated CUDA runtime entries (D463, #1071).
-Setup compiles the shared rebuild kernels once per pack mode, checks the grid cache from the pair IR fingerprint before compiling force kernels, and lowers candidate force and stripe-retry GPU modules in parallel across `MDIR_COMPILE_THREADS` (D[towers-parallel-trial]).
+Setup compiles the shared rebuild kernels once per pack mode, checks the grid cache from the pair IR fingerprint before compiling force kernels, and lowers candidate force and stripe-retry GPU modules in parallel across `MDIR_COMPILE_THREADS` (D471).
 The Python front end exposes TOWERS, its optional shape pins, and the setup
 report for segmented simulations (D468, #1071).
 Setup reads the initial cell populations and specializes one pack kernel for the run (D434); the primary cell capacity covers the mean starting population $\bar p$ plus $2\sqrt{\bar p}$, so that cells rarely take the serial overflow chain (D461, #1056).

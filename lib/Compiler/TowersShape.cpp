@@ -377,7 +377,7 @@ timeCandidates(const Control &control, const System &system,
   }
   // Include the pair specialization fingerprint, the device identity, the box
   // and the feasible proposals. Frames on the same grid can reuse the winning
-  // launch without compiling any force kernel first (D[towers-parallel-trial]).
+  // launch without compiling any force kernel first (D471).
   std::string key = compiler::getCacheSalt();
   llvm::raw_string_ostream os(key);
   os << "\ntowers-moving-split-timing-v3 " << limits.uuid << " "

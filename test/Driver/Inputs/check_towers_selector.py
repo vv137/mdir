@@ -106,7 +106,7 @@ assert pressure_every_record["force_kernel"] == "towers_force_virial"
 assert pressure_every_record["cells"][0]["median_us"] > 0
 
 # Parallel candidate compilation preserves candidates, register check, and
-# stripe-retry counts across MDIR_COMPILE_THREADS (D[towers-parallel-trial]).
+# stripe-retry counts across MDIR_COMPILE_THREADS (D471).
 single_thread = run("FULL", threads=1, cache_name="cache-t1")
 multi_thread = run("FULL", threads=4, cache_name="cache-t4")
 assert single_thread["launch_candidates"] == multi_thread["launch_candidates"]

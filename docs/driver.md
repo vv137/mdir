@@ -569,7 +569,7 @@ original cost in `recorded_trial_cost_ms`. Setup compiles the shared rebuild
 and input kernels once per pack mode, checks the grid cache from the lowered
 pair specialization fingerprint before compiling any force kernel, and lowers
 candidate force and stripe-retry GPU modules in parallel across
-`MDIR_COMPILE_THREADS` (D[towers-parallel-trial]). A single feasible launch skips
+`MDIR_COMPILE_THREADS` (D471). A single feasible launch skips
 candidate timing. A program without an eligible pair region uses the
 derived shape.
 
