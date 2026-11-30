@@ -28,8 +28,21 @@ No control-file keys, defaults, candidate sets, winner-selection rules, checkpoi
 
 1. **Device-only parallel lowering (`test/Conversion/gpu-device-only-nvvm.mlir`):** verifies that `mdir-gpu-lower-to-nvvm{... device-only=true}` lowers multiple `gpu.module` ops (including `math.cttz`) to byte-identical PTX across `MDIR_COMPILE_THREADS=1` and `MDIR_COMPILE_THREADS=4`.
 2. **Thread-count invariance and targeted GPU tests:** `test/Driver/towers-selector-gpu.test` verifies identical `launch_candidates`, `register_check`, and per-candidate `stripe_retries` between `MDIR_COMPILE_THREADS=1` and `MDIR_COMPILE_THREADS=4` with fresh caches; `test/Driver/towers-shape-gpu.test`, `test/Driver/towers-python-gpu.test`, `test/Driver/towers-virial-exclusions-gpu.test`, `test/Driver/towers-pressure-restart-gpu.test`, and `test/Driver/towers-trial-buffers.test` pass.
-3. **Exact candidate and retry parity against `main` (`1c7a6c893`) on RTX 4090 (`mixed`):** across Hexagonal 34,779 NVT (44 candidates, 38 timed), Hexagonal 34,779 NPT (44/38), JAC NPT (48/48), and Factor IX NPT (48/48), `launch_candidates`, `timed_candidates`, and every candidate's `stripe_retries` match `main` identically (0 mismatches).
-4. **CPU and `double` modes:** unchanged (TOWERS runs on GPU in `mixed` precision only).
+3. **Exact candidate and retry parity against `main` (`1c7a6c893`) on RTX 4090 (`mixed`):** across Hexagonal 34,779 NVT (44 candidates, 38 timed), Hexagonal 34,779 NPT (44/38), JAC NPT (48/48), and Factor IX NPT (48/48), `launch_candidates`, `timed_candidates`, and every candidate's `stripe_retries` match `main` identically (0 mismatches). Rebased onto `main` (`13a7e9131`, including D470), NPT runs continue to time `towers_force` when available and fall back to `towers_force_virial` when every step evaluates the virial (`interval = 2`).
+4. **Trial and production PTX byte-identity against `main` (`13a7e9131`) on RTX 4090 (`sm_89`):**
+   - **Trial `device-only=true` vs `main` trial `device-only=false`:** `.visible .entry towers_force` (and `towers_force_virial` on `interval = 2`) is **byte-identical (0-byte diff)** on all five configurations, `towers_finish` is instruction-identical (differing only in NVPTX's per-module function index suffix `$L__BB1_` / `__local_depot1` vs `$L__BB2_` / `__local_depot2` because the rebuild functions are no longer bundled ahead of it), and `register_check` matches `main` identically.
+   - **Trial vs production `mdir emit --stage=lowered`:** as on `main`, `TowersSpecialization` compiles with `kernel-bare-ptr-calling-convention=true` while production uses memref descriptors and the `*_dynamic_<smem>` entry name. `ptxas --gpu-name=sm_89 --verbose` confirms identical static shared memory and resident-block occupancy on all five configurations (and identical register/spill counts on 4 of 5; Factor IX NPT uses 139 trial registers—identical to `main`—vs 141 production registers, both 0 spill and 3 resident blocks/SM).
+   - **Production kernels untouched (`MDIR_GPU_BINARY=ptx MDIR_COMPILE_CACHE=off mdir emit --stage=lowered`):** **0-byte diff across all 1,442 `gpu.binary` modules** (`132/132` Hex NVT, `169/169` Hex NPT, `228/228` Hex NPT `interval = 2`, `455/455` JAC NPT, `458/458` Factor IX NPT) against `main` (`13a7e9131`).
+
+| System | Timed kernel | Trial PTX vs `main` (`13a7e9131`) | `register_check` (`regs / blocks`) | Trial vs Prod `ptxas` (`regs`, static smem) | Prod `gpu.binary` modules vs `main` |
+|---|---|---|---|---|---|
+| Hexagonal 34,779 NVT | `towers_force` | 0-byte diff (126,657 B) | `64 / 2` (exact) | `64` vs `64` (84/92 B spill, 29,408 B) | `132 / 132` byte-identical |
+| Hexagonal 34,779 NPT | `towers_force` | 0-byte diff (129,695 B) | `128 / 2` (exact) | `128` vs `128` (0 spill, 29,408 B) | `169 / 169` byte-identical |
+| Hexagonal 34,779 NPT (`interval = 2`) | `towers_force_virial` | 0-byte diff (155,984 B) | `128 / 2` (exact) | `128` vs `128` (0 spill, 36,704 B) | `228 / 228` byte-identical |
+| JAC NPT | `towers_force` | 0-byte diff (100,509 B) | `137 / 3` (exact) | `137` vs `137` (0 spill, 17,424 B) | `455 / 455` byte-identical |
+| Factor IX NPT | `towers_force` | 0-byte diff (106,409 B) | `139 / 3` (exact) | `139` vs `141` (0 spill, 19,808 B) | `458 / 458` byte-identical |
+
+5. **CPU and `double` modes:** unchanged (TOWERS runs on GPU in `mixed` precision only).
 
 ## 4. Timing
 
