@@ -243,6 +243,99 @@
                 }
               }
             },
+            "barostat_work": {
+              "type": "object",
+              "required": [
+                "requested",
+                "category",
+                "value",
+                "reason",
+                "gain",
+                "inputs"
+              ],
+              "properties": {
+                "requested": {
+                  "enum": [
+                    "AUTO",
+                    "TROTTER",
+                    "TROTTER_FIRST_ORDER",
+                    "EXACT",
+                    "FIRST_ORDER"
+                  ]
+                },
+                "value": {
+                  "enum": [
+                    "TROTTER",
+                    "TROTTER_FIRST_ORDER",
+                    "EXACT",
+                    "FIRST_ORDER"
+                  ]
+                },
+                "category": {
+                  "enum": [
+                    "rule"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "gain": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "inputs": {
+                  "type": "object",
+                  "required": [
+                    "coupling",
+                    "bonds",
+                    "stiffness_kj_mol",
+                    "volume_nm3",
+                    "rate",
+                    "channel_gains",
+                    "trotter_limit",
+                    "exact_limit"
+                  ],
+                  "properties": {
+                    "coupling": {
+                      "enum": [
+                        "ISOTROPIC",
+                        "SEMI_ISOTROPIC",
+                        "ANISOTROPIC"
+                      ]
+                    },
+                    "bonds": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "stiffness_kj_mol": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "volume_nm3": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "rate": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "channel_gains": {
+                      "type": "array",
+                      "items": {
+                        "type": "number",
+                        "minimum": 0
+                      }
+                    },
+                    "trotter_limit": {
+                      "type": "number"
+                    },
+                    "exact_limit": {
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            },
             "step_graph": {
               "type": "object",
               "required": [

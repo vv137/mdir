@@ -24,13 +24,32 @@ int main(int argc, char **argv) {
   require(argc == 2 || (argc == 3 && (llvm::StringRef(argv[2]) == "--arrays" ||
                                        llvm::StringRef(argv[2]) == "--drawn" ||
                                        llvm::StringRef(argv[2]) == "--selections" ||
-                                       llvm::StringRef(argv[2]) == "--seed-fingerprint")),
+                                       llvm::StringRef(argv[2]) == "--seed-fingerprint" ||
+                                       llvm::StringRef(argv[2]) == "--old-work")),
           "expected a control file and optional --arrays, --drawn, --selections, "
-          "or --seed-fingerprint");
+          "--seed-fingerprint, or --old-work");
   auto c = take(driver::readControl(argv[1]));
   auto fileSystem = take(driver::readSystem(c));
   // As `mdir run` does before it builds (D261).
   driver::resolveNeighborStructure(c, fileSystem);
+  // And `work = "AUTO"` of the barostat (D[barostat-work-auto]).
+  driver::resolveBarostatWork(c, fileSystem);
+  if (argc == 3 && llvm::StringRef(argv[2]) == "--old-work") {
+    // A checkpoint of before D[barostat-work-auto], whose file gave no
+    // work: its fingerprint is this run's without the entry of the work.
+    // What a continuation reports against it.
+    auto current = take(driver::getRunFingerprint(argv[1], c, fileSystem));
+    driver::Fingerprint old;
+    for (const auto &entry : current)
+      if (entry.name != "[barostat] work")
+        old.push_back(entry);
+    auto changes = driver::compareFingerprints(old, current, "coupling");
+    llvm::outs() << "old checkpoint: " << changes.size() << " differences\n";
+    for (const auto &change : changes)
+      llvm::outs() << "  " << change.name << ": " << change.before << " -> "
+                   << change.after << "\n";
+    return 0;
+  }
   if (argc == 3 && llvm::StringRef(argv[2]) == "--selections") {
     // The particles, from 0, that the masks of this control file select as
     // `mdir run` prepares them: the restrained ones (with a mass), those of

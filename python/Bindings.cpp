@@ -318,7 +318,8 @@ PYBIND11_MODULE(_core, m) {
     .value("Trotter", driver::BarostatWork::Trotter)
     .value("TrotterFirstOrder", driver::BarostatWork::TrotterFirstOrder)
     .value("Exact", driver::BarostatWork::Exact)
-    .value("FirstOrder", driver::BarostatWork::FirstOrder);
+    .value("FirstOrder", driver::BarostatWork::FirstOrder)
+    .value("Auto", driver::BarostatWork::Auto);
   py::enum_<model::Electrostatics>(m, "Electrostatics")
     .value("Cutoff", model::Electrostatics::Cutoff)
     .value("PME", model::Electrostatics::PME)
@@ -969,6 +970,11 @@ PYBIND11_MODULE(_core, m) {
                                  : control.anisotropic ? model::BarostatCoupling::Anisotropic
                                                        : model::BarostatCoupling::Isotropic;
           barostat["work"] = control.barostatWork;
+          // The request and the gain that resolved `Auto`
+          // (D[barostat-work-auto]).
+          barostat["work_requested"] = control.barostatWorkRequested;
+          barostat["work_reason"] = control.barostatWorkChoice.reason;
+          barostat["gain"] = control.barostatWorkChoice.gain;
           d["barostat"] = barostat;
         } else {
           d["barostat"] = py::none();
@@ -1063,7 +1069,8 @@ PYBIND11_MODULE(_core, m) {
     for (const auto &[code, message] : prepared.system.warnings)
       if ((code == "empty_selection" && llvm::StringRef(message).starts_with("the restraint of")) ||
           code == "tunable_fixed_pairs" || code == "pair_tail_left_out" ||
-          code == "dispersion_switched")
+          code == "dispersion_switched" || code == "barostat_gain_trotter" ||
+          code == "barostat_gain")
         if (PyErr_WarnEx(PyExc_UserWarning, message.c_str(), 1) != 0)
           throw py::error_already_set();
     // What defined the model, for its checkpoints (D223).

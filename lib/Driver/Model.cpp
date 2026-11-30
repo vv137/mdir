@@ -194,7 +194,8 @@ llvm::Expected<PreparedModel> mdir::model::prepare(
       ensemble.barostatCoupling != BarostatCoupling::Anisotropic)
     return unsupported("unsupported coupling of the barostat");
   if (ensemble.barostatWork != driver::BarostatWork::Trotter && ensemble.barostatWork != driver::BarostatWork::TrotterFirstOrder &&
-      ensemble.barostatWork != driver::BarostatWork::Exact && ensemble.barostatWork != driver::BarostatWork::FirstOrder)
+      ensemble.barostatWork != driver::BarostatWork::Exact && ensemble.barostatWork != driver::BarostatWork::FirstOrder &&
+      ensemble.barostatWork != driver::BarostatWork::Auto)
     return unsupported("unsupported work of the barostat");
   if (s.electrostatics != Electrostatics::Cutoff && s.electrostatics != Electrostatics::PME)
     return unsupported("unsupported electrostatics");
@@ -432,6 +433,7 @@ llvm::Expected<PreparedModel> mdir::model::prepare(
   // one they are not read, as `tau_p` is not.
   if (c.barostat) {
     c.barostatWork = ensemble.barostatWork;
+    c.barostatWorkRequested = ensemble.barostatWork;
     c.semiIsotropic = ensemble.barostatCoupling == BarostatCoupling::SemiIsotropic;
     c.anisotropic = ensemble.barostatCoupling == BarostatCoupling::Anisotropic;
     for (double &value : c.compressibilities) value = c.compressibility;
@@ -757,6 +759,11 @@ llvm::Expected<PreparedModel> mdir::model::prepare(
   // `NeighborStructure.Auto` is resolved for the system, as `mdir run`
   // resolves it (D261).
   driver::resolveNeighborStructure(c, *prepared);
+  // `BarostatWork.Auto`, as `mdir run` resolves it, with its warnings
+  // among those of the model (D[barostat-work-auto]).
+  driver::resolveBarostatWork(c, *prepared);
+  for (const auto &warning : c.barostatWorkChoice.warnings)
+    prepared->warnings.push_back(warning);
   if (c.stepGraph == "GRAPH")
     return unsupported(("step_graph: " + c.stepGraphRefusal(prepared->numConstraints)).str());
   c.stepGraph = "LAUNCH";

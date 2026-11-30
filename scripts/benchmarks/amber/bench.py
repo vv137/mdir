@@ -837,10 +837,10 @@ def main():
     p.add_argument("--neighbor-structure", choices=["AUTO", "MATRIX", "GROUPS", "TOWERS"],
                    help="of MDIR on the device; its default if absent")
     p.add_argument("--barostat-work",
-                   choices=["TROTTER", "TROTTER_FIRST_ORDER", "EXACT",
-                            "FIRST_ORDER"],
-                   help="how MDIR's barostat counts a scaling; its default "
-                        "if absent")
+                   choices=["AUTO", "TROTTER", "TROTTER_FIRST_ORDER",
+                            "EXACT", "FIRST_ORDER"],
+                   help="the closing steps of MDIR's barostat and how it "
+                        "counts a scaling; its default (AUTO) if absent")
     p.add_argument("--gmx", default="gmx")
     p.add_argument("--pmemd", default="pmemd.cuda",
                    help="pmemd.cuda of Amber, run on the input of the suite "

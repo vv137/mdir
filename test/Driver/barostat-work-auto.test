@@ -1,0 +1,149 @@
+# `[barostat] work = "AUTO"`, the default (D[barostat-work-auto], #1084):
+# the closing steps of C-rescale by the gain G of one scaling on the
+# pressure of the bonds that are not constrained. On 403 waters of the
+# rhombic dodecahedron (12.43 nm^3), flexible, at 1 fs and interval 50,
+# G = beta c K N_P dt / (9 V tau_P) with K = 806 k r0^2 = 3.710e6 kJ/mol:
+# 1.239 at tau_P 1 ps, 0.563 at 2.2 ps, and 0.248 at 5 ps (the default).
+# The limits are 0.5 for the Trotter closing steps and 1.0 for the exact
+# ones.
+#
+# RUN: rm -rf %t && mkdir %t
+# RUN: cp %S/Inputs/triclinic/water.top %S/Inputs/triclinic/dodecahedron.gro %t
+# RUN: sed -n '/^#--- flex.toml/,/^#--- end/p' %s | sed '1d;$d' > %t/flex.toml
+
+# Above the Trotter limit AUTO takes the exact closing steps, and warns
+# that even those are biased above theirs; a tau_P five times longer, the
+# rest as it is, keeps the Trotter ones. A rule that ignored G (for
+# example one that took the constraints alone) fails one of the two.
+# RUN: mdir check %t/flex.toml 2>&1 | FileCheck %s --check-prefix=FLEX
+# FLEX: mdir: warning: the gain of one scaling of the barostat on the pressure of the bonds is G = 1.239 from 806 bonds that are not constrained (sum of k r0^2 3.710E+06 kJ/mol, V 12.4 nm^3, N_P dt / tau_P 5.000E-02), above the limit 1.00 of the exact closing steps as well
+# FLEX-SAME: To lower G, constrain the bonds ('hydrogen_bonds' or 'rigid_water' of [constraints]), lengthen 'time_constant' of [barostat], shorten 'time_step' or 'interval'
+# FLEX-NOT: barostat_gain_trotter
+# FLEX: barostat_work EXACT (G = 1.239 from 806 bonds that are not constrained {{.*}}, above the limit 0.50 of the Trotter closing steps)
+# RUN: sed -e 's/^time_constant = 1.0/time_constant = 5.0/' %t/flex.toml > %t/slow.toml
+# RUN: mdir check %t/slow.toml 2>&1 | FileCheck %s --check-prefix=SLOW
+# SLOW-NOT: warning: the gain
+# SLOW: barostat_work TROTTER (G = 0.248 from 806 bonds that are not constrained {{.*}}, at most the limit 0.50 of the Trotter closing steps)
+
+# Just above the limit, isotropic and semi-isotropic coupling take the
+# exact closing steps; with the height kept (compressibility_z = 0) the
+# channel of x and y alone has 0.8 G and keeps the Trotter ones.
+# RUN: sed -e 's/^time_constant = 1.0/time_constant = 2.2/' %t/flex.toml > %t/edge.toml
+# RUN: mdir check %t/edge.toml 2>&1 | FileCheck %s --check-prefix=EDGE
+# EDGE: barostat_work EXACT (G = 0.563
+# RUN: sed -e '/^time_constant = 2.2/a coupling = "SEMI_ISOTROPIC"' %t/edge.toml > %t/semi.toml
+# RUN: mdir check %t/semi.toml 2>&1 | FileCheck %s --check-prefix=EDGE
+# RUN: sed -e '/^coupling = /a compressibility_z = 0.0' %t/semi.toml > %t/area.toml
+# RUN: mdir check --json %t/area.toml | FileCheck %s --check-prefix=AREA
+# AREA: "barostat_work": {
+# AREA: "gain": 0.4506
+# AREA: "channel_gains": [
+# AREA-NEXT: 0.4506
+# AREA-NEXT: ]
+# AREA: "value": "TROTTER"
+
+# Rigid waters leave no bond: G = 0 and the Trotter closing steps, with no
+# warning.
+# RUN: sed -e '/^defines/d' -e 's/^rigid_water *= false/rigid_water = true/' %t/flex.toml > %t/rigid.toml
+# RUN: mdir check %t/rigid.toml 2>&1 | FileCheck %s --check-prefix=RIGID
+# RIGID-NOT: warning: the gain
+# RIGID: barostat_work TROTTER (G = 0.000 from 0 bonds that are not constrained
+
+# AUTO builds the program of the count it takes: that of `work = "TROTTER"`
+# on the rigid waters, whose rate is therefore unchanged, and that of
+# `work = "EXACT"` on the flexible ones.
+# RUN: mdir emit %t/rigid.toml > %t/rigid-auto.mlir
+# RUN: sed -e '/^time_constant = 1.0/a work = "TROTTER"' %t/rigid.toml > %t/rigid-trotter.toml
+# RUN: mdir emit %t/rigid-trotter.toml | diff - %t/rigid-auto.mlir
+# RUN: mdir emit %t/flex.toml > %t/flex-auto.mlir
+# RUN: sed -e '/^time_constant = 1.0/a work = "EXACT"' %t/flex.toml > %t/flex-exact.toml
+# RUN: mdir emit %t/flex-exact.toml | diff - %t/flex-auto.mlir
+
+# A count that is given is kept, and the warning above the Trotter limit
+# names the fixes, `work = "EXACT"` among them; that of the exact limit
+# follows.
+# RUN: sed -e '/^time_constant = 1.0/a work = "TROTTER"' %t/flex.toml > %t/trotter.toml
+# RUN: mdir check %t/trotter.toml 2>&1 | FileCheck %s --check-prefix=TROTTER
+# TROTTER: mdir: warning: the gain of one scaling of the barostat on the pressure of the bonds is G = 1.239 {{.*}}, above the limit 0.50 of 'work = "TROTTER"', whose closing steps scale half a step after the pressure is measured
+# TROTTER-SAME: or give 'work = "EXACT"' (or "AUTO", the default, which takes it above the limit)
+# TROTTER: mdir: warning: the gain {{.*}} above the limit 1.00 of the exact closing steps as well
+# TROTTER: barostat_work TROTTER (as requested; G = 1.239
+# RUN: sed -e '/^time_constant = 5.0/a work = "EXACT"' %t/slow.toml > %t/exact.toml
+# RUN: mdir check %t/exact.toml 2>&1 | FileCheck %s --check-prefix=EXACT
+# EXACT-NOT: warning: the gain
+# EXACT: barostat_work EXACT (as requested; G = 0.248
+
+# The record of the choice in `mdir check --json`, the log, and the
+# manifest (#952), and `mdir pin`, which writes the key.
+# RUN: mdir check --json %t/flex.toml | FileCheck %s --check-prefix=JSON
+# JSON: "barostat_work": {
+# JSON-NEXT: "category": "rule",
+# JSON-NEXT: "gain": 1.239
+# JSON-NEXT: "inputs": {
+# JSON-NEXT: "bonds": 806,
+# JSON: "coupling": "ISOTROPIC",
+# JSON: "exact_limit": 1,
+# JSON-NEXT: "rate": 0.05
+# JSON: "trotter_limit": 0.5,
+# JSON: "reason": "G = 1.239
+# JSON: "requested": "AUTO",
+# JSON-NEXT: "value": "EXACT"
+# RUN: cd %t && mdir run flex.toml > run.log 2>&1
+# RUN: FileCheck %s --check-prefix=LOG < %t/run.log
+# LOG: mdir: warning: the gain {{.*}} above the limit 1.00 of the exact closing steps as well
+# LOG: MDIR: barostat_work {"category":"rule","gain":1.239{{[0-9]*}},"inputs":{"bonds":806,{{.*}}"reason":"G = 1.239 {{.*}}","requested":"AUTO","value":"EXACT"}
+# RUN: %python -c "import json; r=json.loads(open('%t/choices.jsonl').readline())['resolved_choices']['barostat_work']; assert r['requested']=='AUTO' and r['value']=='EXACT' and abs(r['gain']-1.239)<1e-3 and r['inputs']['bonds']==806, r"
+# RUN: %python %S/Inputs/manifest_schema.py %S/../../docs/run-manifest.schema.json %t/choices.jsonl
+# RUN: mdir pin %t/choices.jsonl | FileCheck %s --check-prefix=PIN
+# PIN: [execution]
+# PIN: [barostat]
+# PIN-NEXT: # barostat_work {"category":"rule"
+# PIN-NEXT: work = "EXACT"
+
+#--- flex.toml
+[input]
+topology    = "water.top"
+coordinates = "dodecahedron.gro"
+format      = "GROMACS"
+defines     = ["FLEXIBLE"]
+
+[output]
+energy_interval = 50
+manifest        = "choices.jsonl"
+
+[energy]
+cutoff            = 9.0
+pairlist_distance = 10.0
+electrostatics    = "PME"
+
+[dynamics]
+time_step = 0.001
+steps     = 100
+seed      = 7
+
+[ensemble]
+ensemble    = "NPT"
+temperature = 300.0
+pressure    = 1.0
+
+[thermostat]
+method        = "V-RESCALE"
+time_constant = 0.5
+interval      = 50
+
+[barostat]
+method        = "C-RESCALE"
+time_constant = 1.0
+
+[constraints]
+hydrogen_bonds = false
+rigid_water    = false
+
+[boundary]
+type = "PERIODIC"
+
+[execution]
+target    = "CPU"
+precision = "MIXED"
+threads   = 2
+#--- end

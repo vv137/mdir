@@ -600,6 +600,12 @@ static int runControlImpl(StringRef controlFile, Emit emit,
   // `neighbor_structure = "AUTO"` is resolved for the system before
   // anything is built from it (D261).
   resolveNeighborStructure(*control, *system);
+  // `work = "AUTO"` of the barostat, by the gain of the bonds that are not
+  // constrained at the input's cell (D[barostat-work-auto]); a gain above
+  // a limit is diagnosed, not refused.
+  resolveBarostatWork(*control, *system);
+  for (const auto &[code, message] : control->barostatWorkChoice.warnings)
+    warn(message);
 
   auto graphRefusal = control->stepGraphRefusal(system->numConstraints);
   if (options.segments) graphRefusal = "GRAPH does not support segmented execution";
@@ -1632,6 +1638,8 @@ static int runControlImpl(StringRef controlFile, Emit emit,
       warnings.push_back(llvm::json::Object{{"code", code}, {"message", message}});
     for (const auto &[code, message] : control->rigidUnitsRoute.warnings)
       warnings.push_back(llvm::json::Object{{"code", code}, {"message", message}});
+    for (const auto &[code, message] : control->barostatWorkChoice.warnings)
+      warnings.push_back(llvm::json::Object{{"code", code}, {"message", message}});
     llvm::json::Value pme = nullptr;
     if (program->pme)
       pme = llvm::json::Object{{"beta_inverse_angstrom", program->pmeBeta * units::length},
@@ -1717,6 +1725,8 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     resolvedChoices["step_graph"] = std::move(graphChoice);
     resolvedChoices["term_streams"] = control->termStreamsRecord();
     resolvedChoices["coupling_step"] = control->couplingStepRecord();
+    if (control->barostat)
+      resolvedChoices["barostat_work"] = control->barostatWorkRecord();
     llvm::json::Object metadata{
         {"build", getManifestBuild()}, {"effective", std::move(effective)},
         {"resolved_choices", std::move(resolvedChoices)},
@@ -2130,6 +2140,14 @@ static int runControlImpl(StringRef controlFile, Emit emit,
       llvm::formatv("{0}", llvm::json::Value(control->couplingStepRecord()))
           .str()
           .c_str());
+  if (control->barostat)
+    output.log.print(
+        "MDIR: barostat_work %s\n",
+        llvm::formatv("{0}", llvm::json::Value(control->barostatWorkRecord()))
+            .str()
+            .c_str());
+  for (const auto &[code, message] : control->barostatWorkChoice.warnings)
+    output.log.print("MDIR: warning: %s\n", message.c_str());
   if (towersShapeReport.getAsObject())
     output.log.print("MDIR: TOWERS launch shape %s\n",
                      llvm::formatv("{0}", towersShapeReport).str().c_str());

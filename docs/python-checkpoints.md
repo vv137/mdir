@@ -221,9 +221,12 @@ the key absent, has no entry.
 field was set and the second when there is a dual list: a continuation
 with another structure is the same run with other execution, with a note.
 
-`Ensemble.barostat_coupling` and `Ensemble.barostat_work` (D247) are the
-entries `[barostat] coupling` and `[barostat] work` of the group
-`coupling`, when the field was set or is not the default of an absent key.
+`Ensemble.barostat_coupling` (D247) is the entry `[barostat] coupling` of
+the group `coupling`, when the field was set or is not the default of an
+absent key. `Ensemble.barostat_work` is the entry `[barostat] work`,
+always under a barostat, as resolved: `BarostatWork.Auto` is recorded as
+the closing steps it took, as the control file's fingerprint records them
+(D[barostat-work-auto]).
 
 `Ensemble.thermostat` (D249) is the entry
 `[thermostat] method` of the group `coupling`, always written under a

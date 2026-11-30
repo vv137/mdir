@@ -950,7 +950,7 @@ scaling if the test of Section 4.1 holds, so a change of the cell does not
 force a build (D80).
 
 **The work of a scaling.** The conserved energy must take away the energy
-a scaling gives the system. The default (`work = "TROTTER"`, D92) scales
+a scaling gives the system. `work = "TROTTER"` (D92), which `AUTO` takes with constraints (below), scales
 within the drift of the last step of a period, after eqs. (S12a–d) of
 [[Bernetti2020]](references.md#bernetti2020): the step kicks half, drifts half, scales the positions
 by $\mu$ and the velocities by $1/\mu$, drifts the other half,
@@ -1062,11 +1062,62 @@ $(1.3\pm1.4)\times10^{-4}$ of it, the standard deviation of $V$ is 0.99
 of it, and the isothermal compressibility from that deviation, the
 variance of $V$ over $k_BT\langle V\rangle$, is
 $(6.99\pm0.24)\times10^{-5}$ against $(7.12\pm0.21)\times10^{-5}$ /bar.
-`TROTTER` stays the default for its rate. `EXACT` costs one evaluation
+With constraints `AUTO` keeps `TROTTER` for its rate (below). `EXACT` costs one evaluation
 per period, 2.6% of the rate at $N_P = 50$ (697.1 against 715.8 ns/day
 with `TROTTER`) and 7.0% at $N_P = 10$ (593.7 against 638.6) on that
 system, one run each, and is the
 count to take when the conserved energy is the diagnostic.
+
+**The closing steps and the gain of a scaling** (D[barostat-work-auto], #1084). `work` chooses the closing steps of a period as well as the count. Under `TROTTER` and `TROTTER_FIRST_ORDER` the strain comes from the pressure at $\mathbf x_{n+1}$ and the scaling acts at $\mathbf x_{n+3/2}$, in the middle of the drift of the next step, half a step after the measurement. Under `EXACT` it acts on $\mathbf x_{n+1}$, where the pressure was measured, and the run evaluates again. Without constraints the two sample differently, and the cause is the response of the stiff bonds to the strain.
+
+To first order in the deviation of the pressure, the steps above strain axis $a$ of channel $\xi$ by $\Delta\varepsilon_a = \tfrac{f_\xi}{3}(P_\xi - P_0)$. Here $P_\xi$ is the mean of $P_{aa}$ over the axes $\mathcal A_\xi$ that the channel scales together: the three axes under isotropic coupling, x and y or z under semi-isotropic coupling, each axis under anisotropic coupling. $f_\xi = \beta_\xi N_P\Delta t/\tau_P$ takes the compressibility of the channel. The drift of the barostat is chosen so that the stationary density is that at constant pressure, $\propto V^Ne^{-(P_0V + F)/k_BT}$. The volume therefore relaxes by about $N_P\Delta t/\tau_P$ of its deviation per period, since $\beta_T$ is the isothermal response, $-\partial\ln V/\partial P$ after the system has relaxed.
+
+The pressure that the next measurement sees responds at once, at the configuration that the scaling made. A free particle moves as $x_{ia} \to x_{ia}e^{\Delta\varepsilon_a}$, so a bond that the constraints do not keep is stretched with the cell. Take $U_i = \tfrac12k_i(r_i - r_{0,i})^2$ with direction $\hat{\mathbf n}_i$. Its virial is $\mathsf W_{aa} = -k_i(r_i - r_{0,i})r_in_{ia}^2$, and $\partial r_i/\partial\varepsilon_b = r_in_{ib}^2$. Hence
+
+$$
+\frac{\partial\mathsf W_{aa}}{\partial\varepsilon_b}
+= -k_i\big[r_i^2n_{ia}^2n_{ib}^2 + (r_i - r_{0,i})\,r_in_{ia}^2(2\delta_{ab} - n_{ib}^2)\big].
+$$
+
+In the canonical ensemble the stretch of a harmonic bond has variance $k_BT/k_i$ and mean $2k_BT/(k_ir_{0,i})$, from the Jacobian $r^2$. The mean of the bracket is therefore $k_ir_{0,i}^2n_{ia}^2n_{ib}^2$ to a relative $O(k_BT/(k_ir_{0,i}^2))$, which is $5\times10^{-4}$ for the O–H bond of TIP3P. Over random orientations $\langle n_a^2n_b^2\rangle = (1 + 2\delta_{ab})/15$. This is the affine, or Born, part of the elastic response of the bonds [[AllenTildesley2017]](references.md#allentildesley2017). A deviation $\delta P_\zeta$ of the bond part of the measured pressures is then followed, at the next measurement, by
+
+$$
+\delta P_\xi' = \delta P_\xi - \sum_\zeta\Gamma_{\xi\zeta}\,\delta P_\zeta,
+\qquad
+\Gamma_{\xi\zeta} = \frac{f_\zeta}{3\lvert\mathcal A_\xi\rvert}\sum_{a\in\mathcal A_\xi}\sum_{b\in\mathcal A_\zeta}\frac{c\sum_ik_ir_{0,i}^2\,(1 + 2\delta_{ab})}{15V},
+$$
+
+and $G_P$ is the largest eigenvalue of $\mathsf\Gamma$. Every entry of $\mathsf\Gamma$ is positive, so that eigenvalue is real (Perron–Frobenius). For isotropic coupling
+
+$$
+G_P = \frac{\beta_T\,c\sum_ik_ir_{0,i}^2\,N_P\Delta t}{9V\tau_P} = \beta_TB_\text{b}\,\frac{N_P\Delta t}{\tau_P},
+$$
+
+with $B_\text{b} = -\partial P/\partial\ln V$ the affine bulk modulus of those bonds. Semi-isotropic coupling has $\mathsf\Gamma = \tfrac{G_P}{5}\begin{pmatrix}4 & 1\\ 2 & 3\end{pmatrix}$, with eigenvalues $G_P$ (equal strains) and $0.4\,G_P$. Each channel alone has $0.8\,G_P$ (x and y) or $0.6\,G_P$ (z). Anisotropic coupling has $G_P$ and $0.4\,G_P$ twice.
+
+Per period, the barostat moves the volume by the small fraction $N_P\Delta t/\tau_P$. It moves the bond part of the pressure by $G_P$, which is larger by $\beta_TB_\text{b}$: about 25 for flexible water. The map $\delta \to (1 - G_P)\delta$ overshoots for $G_P > 1$ and diverges for $G_P > 2$ when the scaling acts where the pressure was measured. A scaling half a step later lowers both thresholds. A linear model of one harmonic mode under leapfrog shows that direction but not the measured thresholds (#1084, item 10). The scaling drives the collective stretch of the bonds at the period of the coupling. The thermostat removes the energy it pumps in, and the run settles warmer and, from the extra kinetic pressure, at a larger volume. $G_P$ counts only the harmonic bonds and the terms of Urey and Bradley that are not constrained. An isotropic strain does not change an angle. The affine response of the intermolecular forces is left out.
+
+The limits come from a box of 1618 flexible TIP3P waters (4,854 atoms, a hexagonal cell, PME with a 10 Å cutoff), with semi-isotropic coupling, v-rescale (0.5 ps), and leapfrog, in mixed precision on an RTX 4090. Each run lasts 1 ns and starts from a state equilibrated for 200 ps with `EXACT`; the first 100 ps are left out. Each row has three seeds per count. The ± of a mean is the standard error over the seeds, and that of a difference combines the two. $G_P$ is the estimate of `mdir check` at the input cell (50.1 nm³; the runs sample 48.4 nm³, so their own gain is 3.5% larger):
+
+| $\Delta t$, $N_P$ | $\tau_P$ (ps) | $G_P$ | $\langle T\rangle$, `TROTTER` (K) | $\langle T\rangle$, `EXACT` (K) | Difference (K) | $\langle V\rangle$, relative difference |
+|---|---|---|---|---|---|---|
+| 1 fs, 50 | 1 | 1.219 | 302.64 ± 0.13 | 300.47 ± 0.09 | +2.17 ± 0.15 | +0.67 ± 0.02% |
+| 1 fs, 50 | 1.2 | 1.016 | 300.70 ± 0.04 | 300.30 ± 0.09 | +0.40 ± 0.10 | +0.03 ± 0.06% |
+| 1 fs, 50 | 1.5 | 0.813 | 300.29 ± 0.05 | 300.13 ± 0.05 | +0.16 ± 0.07 | −0.03 ± 0.02% |
+| 1 fs, 50 | 2 | 0.610 | 300.16 ± 0.09 | 300.07 ± 0.07 | +0.09 ± 0.11 | −0.09 ± 0.06% |
+| 1 fs, 50 | 4 | 0.305 | 300.15 ± 0.10 | 300.01 ± 0.07 | +0.13 ± 0.12 | −0.06 ± 0.08% |
+| 0.5 fs, 100 | 1 | 1.219 | 300.55 ± 0.05 | 300.40 ± 0.09 | +0.15 ± 0.11 | +0.13 ± 0.06% |
+| 0.5 fs, 50 | 1 | 0.610 | 300.17 ± 0.10 | 300.15 ± 0.11 | +0.03 ± 0.14 | +0.06 ± 0.04% |
+| 0.5 fs, 50 | 2 | 0.305 | 300.04 ± 0.08 | 300.04 ± 0.06 | +0.00 ± 0.10 | −0.00 ± 0.04% |
+| 0.5 fs, 50 | 4 | 0.152 | 300.02 ± 0.07 | 299.99 ± 0.10 | +0.03 ± 0.12 | −0.02 ± 0.05% |
+
+Two runs without a strain (a compressibility of $10^{-12}$ /atm, 500 ps) give 299.95 ± 0.11 K.
+
+At 1 fs no difference between the two counts is resolved at $G_P \le 0.61$. The Trotter steps are warmer by 0.16 ± 0.07 K at 0.81 and by 0.40 ± 0.10 K at 1.02, and by 2.2 K, with a 0.67% larger volume, at 1.22. At 0.5 fs the same $G_P$ of 1.22 gives 0.15 ± 0.11 K, so $G_P$ alone does not set the bias. The bias grows with the step, and the limits are those of the step of 1 fs. The exact steps are above the runs without a strain by 0.12 ± 0.13 K at 0.61 and 0.18 ± 0.12 K at 0.81, which are not resolved, and by 0.35 ± 0.14 K at 1.02 and 0.52 ± 0.14 K at 1.22. On the protein–DNA input of #1084 they heated at $1.3$ times a gain that they held, and ran away at twice it.
+
+The limits are $G_\text{T}^\star = 0.5$ for the Trotter steps and $G_\text{E}^\star = 1.0$ for the exact ones. $G_\text{T}^\star$ is 1.6 times below the smallest gain with a resolved bias (0.81) and 1.2 times below the largest without one (0.61). `AUTO` takes `TROTTER` at $G_P \le G_\text{T}^\star$ and `EXACT` above it.
+
+With constraints, the bonds of hydrogen and the waters are gone from the sum. JAC NPT gives $G_P = 0.074$ at the settings of the suite (2 fs, $\tau_P$ 2 ps, $N_P = 25$), and 0.149 at 4 fs. Factor IX gives 0.046, Cellulose 0.152, and the protein–DNA system of #1073 0.239 (2 fs, $\tau_P$ 1 ps, $N_P = 50$). Without constraints that system gives 1.339. On JAC, three seeds of 1 ns per count, the 100 ps at the start left out, show no difference. At the settings of the suite $\langle T\rangle$ differs by −0.01 ± 0.04 K and $\langle V\rangle$ by +0.01 ± 0.03%. At $\tau_P$ = 0.33 ps, $G_P = 0.451$ just below the limit, the differences are +0.02 ± 0.01 K and +0.01 ± 0.03%. On these inputs `AUTO` therefore builds the program of `TROTTER`: `mdir emit` of the four NPT systems of the suite and of the protein–DNA system with constraints is byte for byte that of `work = "TROTTER"`, and their rates are within 0.2% of those of `main` (JAC NPT, about 1,400 ns/day, and the protein–DNA system, about 730 ns/day, on an RTX 4090, two jobs of two runs each). `mdir check` and the log give the estimate and warn above each limit. They diagnose and do not refuse: the warning names constraints, a longer `time_constant`, a shorter `time_step` or `interval`, and, under a Trotter count, `work = "EXACT"`.
 
 **Schedule.** A period is $N_P - 2$ plain steps, a step that computes the
 virial (whose pressure gives $\mu$), and the Trotter step, followed by

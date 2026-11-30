@@ -78,6 +78,16 @@ llvm::Expected<std::string> mdir::tool::getExecutionPins(StringRef path) {
       return llvm::createStringError("incomplete TOWERS cell height");
     os << "cell_height = \"" << *height << "\" }\n";
   }
+  // The closing steps that `work = "AUTO"` took (D[barostat-work-auto]),
+  // in the table of the barostat, after every key of [execution].
+  if (auto *work = choices->getObject("barostat_work")) {
+    auto value = work->getString("value");
+    if (value != "TROTTER" && value != "TROTTER_FIRST_ORDER" &&
+        value != "EXACT" && value != "FIRST_ORDER")
+      return llvm::createStringError("invalid barostat work");
+    os << "\n[barostat]\n# barostat_work " << Value(Object(*work))
+       << "\nwork = \"" << *value << "\"\n";
+  }
   return text;
 }
 

@@ -212,7 +212,42 @@ struct RigidUnitsRoute {
   /// for an open cell.
   double reach = 0.0, halfWidth = 0.0;
 };
-enum class BarostatWork { Trotter, TrotterFirstOrder, Exact, FirstOrder };
+/// The closing steps of a period of C-rescale and the count of the work of
+/// its scaling (D92, D[barostat-work-auto]); `Auto` until
+/// `resolveBarostatWork` takes `Trotter` or `Exact` by the gain of the
+/// bonds that are not constrained.
+enum class BarostatWork { Trotter, TrotterFirstOrder, Exact, FirstOrder, Auto };
+/// "TROTTER", "TROTTER_FIRST_ORDER", "EXACT", "FIRST_ORDER", or "AUTO", as
+/// the control file names them.
+inline const char *getBarostatWorkName(BarostatWork work) {
+  return work == BarostatWork::Trotter             ? "TROTTER"
+         : work == BarostatWork::TrotterFirstOrder ? "TROTTER_FIRST_ORDER"
+         : work == BarostatWork::Exact             ? "EXACT"
+         : work == BarostatWork::FirstOrder        ? "FIRST_ORDER"
+                                                   : "AUTO";
+}
+/// The estimate of the gain of one scaling on the bond part of the
+/// pressure (D[barostat-work-auto]), and the choice of `work = "AUTO"` that
+/// it decides: words and numbers for `mdir check`, the log, and the
+/// manifest.
+struct BarostatWorkChoice {
+  /// Whether `resolveBarostatWork` ran.
+  bool resolved = false;
+  std::string reason;
+  /// The largest eigenvalue of the gain matrix of the coupled channels,
+  /// that of each channel alone (the diagonal of the matrix), and the
+  /// limits of the Trotter and the exact closing steps.
+  double gain = 0.0;
+  std::vector<double> channelGains;
+  double trotterLimit = 0.0, exactLimit = 0.0;
+  /// The harmonic bonds and terms of Urey and Bradley that are not
+  /// constrained, the sum of k r0^2 over them (kJ/mol), the volume of the
+  /// input cell (nm^3), and N_P dt / tau_P.
+  size_t bonds = 0;
+  double stiffness = 0.0, volume = 0.0, rate = 0.0;
+  /// (code, message) pairs for `mdir check`'s and the run's warnings.
+  std::vector<std::pair<std::string, std::string>> warnings;
+};
 /// How the reference positions of restraints follow a barostat (D124): their
 /// center scales with the cell and the offsets from it stay, or each
 /// reference scales with the cell as the positions do.
@@ -836,13 +871,22 @@ struct Control {
   /// How the barostat integrates a scaling (D77, D92): within the drift of
   /// the last step of a period, the integrator of Trotter type of
   /// [Bernetti2020], with the energy of the scaling from the virials before
-  /// and after it (the default); exactly, from the potential energy of the
-  /// scaled positions, whose forces the next step then takes; or to first
-  /// order in the strain from the virial, keeping the forces of the
-  /// positions before the scaling, as GROMACS does. The Trotter type may
+  /// and after it; exactly, at the end of the period, from the potential
+  /// energy of the scaled positions, whose forces the next step then takes;
+  /// or to first order in the strain from the virial, keeping the forces of
+  /// the positions before the scaling, as GROMACS does. The Trotter type may
   /// count its energy from the virial before the scaling only, to first
-  /// order, and skip the virial of the step that scales.
-  BarostatWork barostatWork = BarostatWork::Trotter;
+  /// order, and skip the virial of the step that scales. `Auto`, the
+  /// default, takes the Trotter type where the gain of the bonds that are
+  /// not constrained is below its limit, and the exact one above it
+  /// (D[barostat-work-auto]).
+  BarostatWork barostatWork = BarostatWork::Auto;
+  /// What the control file or the model asked for, and the estimate that
+  /// resolved `Auto` (D[barostat-work-auto]).
+  BarostatWork barostatWorkRequested = BarostatWork::Auto;
+  BarostatWorkChoice barostatWorkChoice;
+  /// The record of the choice for the log and the manifest (#952).
+  llvm::json::Object barostatWorkRecord() const;
   int64_t barostatPeriod = 0;
 
   /// The interval at which the velocities are coupled: the removal of the

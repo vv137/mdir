@@ -395,17 +395,11 @@ Fingerprint mdir::model::getFingerprint(const System &s,
                   : ensemble.barostatCoupling == BarostatCoupling::Anisotropic
                         ? "ANISOTROPIC"
                         : "ISOTROPIC"));
-    if (has(given.ensemble, "barostat_work") ||
-        ensemble.barostatWork != driver::BarostatWork::Trotter)
-      add("coupling", "[barostat] work",
-          getFingerprintString(
-              ensemble.barostatWork == driver::BarostatWork::TrotterFirstOrder
-                  ? "TROTTER_FIRST_ORDER"
-                  : ensemble.barostatWork == driver::BarostatWork::Exact
-                        ? "EXACT"
-                        : ensemble.barostatWork == driver::BarostatWork::FirstOrder
-                              ? "FIRST_ORDER"
-                              : "TROTTER"));
+    // The work as resolved (D[barostat-work-auto]), as the control file's
+    // fingerprint records it.
+    add("coupling", "[barostat] work",
+        getFingerprintString(
+            driver::getBarostatWorkName(prepared.control.barostatWork)));
   }
 
   // Execution: [execution], and the reach of the neighbor structures.

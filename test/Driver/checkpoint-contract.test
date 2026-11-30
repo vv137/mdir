@@ -97,6 +97,7 @@
 # NPT:       What differs (checkpoint -> control file):
 # NPT-NEXT:    [barostat] method: (none) -> "C-RESCALE"
 # NPT-NEXT:    [barostat] time_constant: (none) -> 2
+# NPT-NEXT:    [barostat] work: (none) -> "TROTTER"
 # NPT-NEXT:    [ensemble] ensemble: "NVT" -> "NPT"
 # NPT-NEXT:    [ensemble] pressure: (none) -> 1
 # REACH:      MDIR: note: the run continues with other settings of its execution, whose bits follow them (checkpoint -> control file):
