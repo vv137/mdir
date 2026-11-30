@@ -424,7 +424,7 @@ def refusals():
     assert program.plan["barostat"] is None
     # The plan, and the defaults.
     # `Auto` keeps the Trotter closing steps on the constrained dipeptide
-    # (D[barostat-work-auto]).
+    # (D469).
     plan = model().plan["barostat"]
     assert {key: plan[key] for key in ("coupling", "work", "work_requested")} == {
         "coupling": mdir.BarostatCoupling.Isotropic, "work": mdir.BarostatWork.Trotter,

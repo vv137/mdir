@@ -199,7 +199,7 @@ constexpr size_t autoGroupsParticles = 23000;
 void resolveNeighborStructure(Control &control, const System &system);
 
 /// The limits of the gain G of one scaling of C-rescale on the bond part
-/// of the pressure (D[barostat-work-auto], docs/dynamics.md, Section 2.4):
+/// of the pressure (D469, docs/dynamics.md, Section 2.4):
 /// below `trotterGainLimit` the Trotter closing steps sampled as the
 /// exact ones did on flexible water; above `exactGainLimit` the exact
 /// ones heated as well.
@@ -210,7 +210,7 @@ constexpr double exactGainLimit = 1.0;
 /// pressure of the harmonic bonds and terms of Urey and Bradley of
 /// `system` that are not constrained, at the volume of its input cell, and
 /// resolves `work = "AUTO"`: `Trotter` where the gain is at most
-/// `trotterGainLimit`, `Exact` above it (D[barostat-work-auto]). Records
+/// `trotterGainLimit`, `Exact` above it (D469). Records
 /// the estimate, the reason, and the warnings of a gain above a limit in
 /// `control.barostatWorkChoice`. A work that was given is kept. Without a
 /// barostat it does nothing.

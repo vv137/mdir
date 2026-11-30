@@ -139,7 +139,7 @@ mdir::compiler::prepareTowersSpecialization(const Control &control,
     return fail("could not specialize direct pair region");
   // Prefer a plain force-only pair region even under a barostat, since it
   // dominates the run (I - 2 of every I steps). Fall back to the fused virial
-  // region only when every step evaluates the virial (D[towers-npt-plain-trial]).
+  // region only when every step evaluates the virial (D470).
   md_exec::PairForOp term, virialTerm;
   int virialYield = -1;
   module->walk([&](md_exec::PairForOp op) {

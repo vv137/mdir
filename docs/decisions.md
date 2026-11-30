@@ -764,6 +764,8 @@ specification follow those made with it.
 | [D466](decisions/D466.md) | Where GRAPH is not eligible, `step_graph = "AUTO"` resolves to the value of the key not given, `"SPANS"` (`"LAUNCH"` on the CPU target), with category `rule`, the refusal of GRAPH in `graph_refusal`, and both in `reason`. | 2026-11-29 |
 | [D467](decisions/D467.md) | A run too short to search the skins (D281), whose reaches are `"AUTO"`, on the groups that `neighbor_structure = "AUTO"` chose, and without an entry of the cache for its key, takes the outer reach at the cutoff + 4 Å instead of D261's cutoff + 3 Å; the inner reach stays D261's, and the source is `rule`. | 2026-11-29 |
 | [D468](decisions/D468.md) | TOWERS launch shape selection, pack specialization, and the setup trial live in the shared compiler library. | 2026-11-29 |
+| [D469](decisions/D469.md) | `[barostat] work = "AUTO"`, the default, takes the Trotter closing steps of C-rescale where the gain $G_P$ of one scaling on the pressure of the bonds that are not constrained is at most 0.5, and the exact ones above it. | 2026-11-30 |
+| [D470](decisions/D470.md) | Time the plain TOWERS force kernel (`towers_force`) in the pressure-coupled setup trial whenever the program has a plain force-only pair region, falling back to `towers_force_virial` only when every step evaluates the fused virial; do not force `nvvm.minctasm > 1` on `towers_force_virial`. | 2026-11-29 |
 <!-- end decisions-table -->
 
 

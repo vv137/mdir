@@ -213,7 +213,7 @@ struct RigidUnitsRoute {
   double reach = 0.0, halfWidth = 0.0;
 };
 /// The closing steps of a period of C-rescale and the count of the work of
-/// its scaling (D92, D[barostat-work-auto]); `Auto` until
+/// its scaling (D92, D469); `Auto` until
 /// `resolveBarostatWork` takes `Trotter` or `Exact` by the gain of the
 /// bonds that are not constrained.
 enum class BarostatWork { Trotter, TrotterFirstOrder, Exact, FirstOrder, Auto };
@@ -227,7 +227,7 @@ inline const char *getBarostatWorkName(BarostatWork work) {
                                                    : "AUTO";
 }
 /// The estimate of the gain of one scaling on the bond part of the
-/// pressure (D[barostat-work-auto]), and the choice of `work = "AUTO"` that
+/// pressure (D469), and the choice of `work = "AUTO"` that
 /// it decides: words and numbers for `mdir check`, the log, and the
 /// manifest.
 struct BarostatWorkChoice {
@@ -879,10 +879,10 @@ struct Control {
   /// order, and skip the virial of the step that scales. `Auto`, the
   /// default, takes the Trotter type where the gain of the bonds that are
   /// not constrained is below its limit, and the exact one above it
-  /// (D[barostat-work-auto]).
+  /// (D469).
   BarostatWork barostatWork = BarostatWork::Auto;
   /// What the control file or the model asked for, and the estimate that
-  /// resolved `Auto` (D[barostat-work-auto]).
+  /// resolved `Auto` (D469).
   BarostatWork barostatWorkRequested = BarostatWork::Auto;
   BarostatWorkChoice barostatWorkChoice;
   /// The record of the choice for the log and the manifest (#952).

@@ -226,7 +226,7 @@ the group `coupling`, when the field was set or is not the default of an
 absent key. `Ensemble.barostat_work` is the entry `[barostat] work`,
 always under a barostat, as resolved: `BarostatWork.Auto` is recorded as
 the closing steps it took, as the control file's fingerprint records them
-(D[barostat-work-auto]).
+(D469).
 
 `Ensemble.thermostat` (D249) is the entry
 `[thermostat] method` of the group `coupling`, always written under a

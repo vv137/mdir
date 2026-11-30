@@ -1,5 +1,5 @@
 # The fingerprint of a checkpoint holds the closing steps of the barostat
-# as resolved (D[barostat-work-auto]): `work = "AUTO"`, or no key, is
+# as resolved (D469): `work = "AUTO"`, or no key, is
 # recorded by what it took.
 #
 # REQUIRES: hdf5
@@ -42,7 +42,7 @@
 # RIGID: MDIR: continues the run after step 50, from '{{.*}}rigid.h5', to step 100 (part 2)
 # RIGID: "requested":"AUTO","value":"TROTTER"
 
-# A checkpoint written before D[barostat-work-auto] by a file without the
+# A checkpoint written before D469 by a file without the
 # key holds no entry of the work: its run took the default of then,
 # TROTTER, and is read so. The rigid waters show no difference; the
 # flexible ones, which AUTO takes to EXACT, show it.

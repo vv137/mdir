@@ -886,7 +886,7 @@ int mdir::tool::checkControl(llvm::StringRef controlFile, bool json) {
     return fail(system.takeError(), json);
   // As `mdir run` resolves it (D261).
   resolveNeighborStructure(*control, *system);
-  // As `mdir run` resolves it (D[barostat-work-auto]).
+  // As `mdir run` resolves it (D469).
   resolveBarostatWork(*control, *system);
   auto refusal = control->stepGraphRefusal(system->numConstraints);
   if (control->stepGraph == "GRAPH" && !refusal.empty())

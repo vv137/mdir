@@ -1,6 +1,6 @@
 //===- BarostatGain.cpp - The gain of C-rescale on the bonds --------------===//
 //
-// `[barostat] work = "AUTO"` (D[barostat-work-auto], #1084): the gain of
+// `[barostat] work = "AUTO"` (D469, #1084): the gain of
 // one scaling on the pressure of the bonds that are not constrained, the
 // choice of the closing steps that it decides, the warnings above the
 // limits, and the record of the choice (#952). The derivation is in

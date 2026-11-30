@@ -29,7 +29,7 @@ closest periodic image. Setup retains the system-based AUTO height rule. At that
 measures competing eligible launches with the moving rebuild, force and
 finish entries, and caches the results (D432); under pressure coupling it
 prefers the plain force-only region when available so the launch shape is
-tuned for the non-virial steps that dominate the run (D[towers-npt-plain-trial]).
+tuned for the non-virial steps that dominate the run (D470).
 The setup trial and compiled register check use isolated CUDA runtime entries (D463, #1071).
 The Python front end exposes TOWERS, its optional shape pins, and the setup
 report for segmented simulations (D468, #1071).
@@ -86,7 +86,7 @@ remaining Python consumers and the duplicate-definition check follow in part 2.
 | Performance | Done: D78, D79, D80, D81, D83, D87, D429 (#911, reciprocal and direct sums), D449 (#935, the tuples on a third stream, `term_streams`), D262, D283, D285 (#416, #415), D291, D296 (#432), D301 (#422) ([device-primitives.md](device-primitives.md)), D366 (#731, the divisions of f64 pair kernels). Next: one kernel for the kick, drift, and constraints of each group; host synchronization on the device; CUDA graphs; the tile structure (D82, [neighbor-tiles.md](neighbor-tiles.md), stages T1 to T4) |
 | Device scan strategies (#420) | In part: the single-pass scan (D321) is opt-in; the three-launch scan stays the default. Next: further sites only with a measured critical path ([device-primitives.md](device-primitives.md)) |
 | Device gather strategies (#419) | In part: shared gather emitters (D325, #539). Next: vectorized or transposed loads where measured; tiled gathering at orders 6 and 8 (#411) |
-| Barostat integrators | Done: the exact work (D77), the Trotter integrator (D92), the virial of the groups (D116), the ensemble test of two pressures (white paper, Section 9.5), and `work = "AUTO"`, which takes the exact closing steps where the gain of the bonds that are not constrained exceeds the Trotter limit (D[barostat-work-auto], #1084). Next: a Trotter step that takes the pressure at the point of the scaling (#1092), and the effective energy of [[Bernetti2020]](references.md#bernetti2020), eq. S11, as a diagnostic |
+| Barostat integrators | Done: the exact work (D77), the Trotter integrator (D92), the virial of the groups (D116), the ensemble test of two pressures (white paper, Section 9.5), and `work = "AUTO"`, which takes the exact closing steps where the gain of the bonds that are not constrained exceeds the Trotter limit (D469, #1084). Next: a Trotter step that takes the pressure at the point of the scaling (#1092), and the effective energy of [[Bernetti2020]](references.md#bernetti2020), eq. S11, as a diagnostic |
 | CHARMM force fields | Done (D121, D122, [charmm.md](charmm.md)). Next: CHARMM-GUI's triclinic cells and cell files, VSWITCH (done since as D175, F3), the lone pairs of CGenFF, and a bilayer at constant pressure against GROMACS and CHARMM |
 | PME stage emitters | Implemented in D427 (#908). The C² splitting and four-point window of #466 build on these stages. |
 | Force-only Gaussian PME product (#959) | Implemented for eligible mixed-precision GPU transforms (D433). |

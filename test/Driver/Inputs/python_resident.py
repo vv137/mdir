@@ -61,7 +61,7 @@ def compile_program(precision="Double", method="VelocityVerlet", timestep=0.001,
     ensemble.pressure, ensemble.tau_p = pressure, 0.1
     # The closing steps of Trotter type, the default with which this was
     # written: the flexible dipeptide in water has G = 2.99, at which
-    # `Auto` takes the exact ones (D[barostat-work-auto]).
+    # `Auto` takes the exact ones (D469).
     ensemble.barostat_work = mdir.BarostatWork.Trotter
     execution.target, execution.precision = target, getattr(mdir.Precision, precision)
     execution.deterministic = True

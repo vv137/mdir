@@ -473,7 +473,7 @@ simulation of the Python interface, under a Nose–Hoover chain and under Langev
 reason; `mdir pin MANIFEST` writes the key.
 
 The `[barostat] work` key chooses the closing steps of a period of C-rescale
-and the count of its work (D92, D[barostat-work-auto]). `"AUTO"`, the
+and the count of its work (D92, D469). `"AUTO"`, the
 default, takes `"TROTTER"` where the gain $G_P$ of one scaling on the
 pressure of the bonds that are not constrained is at most 0.5, and `"EXACT"`
 above it (docs/dynamics.md, Section 2.4). It is a rule of the input files and
@@ -557,7 +557,7 @@ launch proposals. An eligible compiled pair reports `force_kernel` and its
 occupancy check in `register_check`: the trial prefers the plain force-only
 kernel (`towers_force`) even under a barostat, falling back to
 `towers_force_virial` only when no plain force-only region exists
-(D[towers-npt-plain-trial]). The manifest also records the selected
+(D470). The manifest also records the selected
 shape in `resolved_choices.towers_shape` for explicit TOWERS runs. A timed
 report includes `winner`, `winner_cell`, `winner_index`, `timed_candidates`,
 `margin_us`, `below_noise`, and `trial_cost_ms`. The margin compares the
@@ -958,7 +958,7 @@ run, an entry each, in three groups:
 | Group | Entries |
 |---|---|
 | physics | Every key of `[energy]`, `[pme]`, `[lj_pme]`, `[constraints]`, `[restraints]`, `[boundary]`, and `[free_energy]` as the control file writes it, in a canonical form (keys sorted, a floating-point number as the shortest text of its double, so that `9` and `9.0` are one value, and an integer exactly: below $2^{53}$ in magnitude as the text of its double, from $2^{53}$ on with all its digits, D347, and a value that names a choice in its documented spelling, #702); SHA-256 of the contents of the files of the topology (Amber, GROMACS with its included files, CHARMM structure and parameters), of the masses, and of the reference of positional restraints |
-| coupling | Every key of `[dynamics]` but `steps`, and of `[ensemble]`, `[thermostat]`, and `[barostat]`; with a barostat, `[barostat] work` as resolved, whether the file gives it or not (D[barostat-work-auto]) |
+| coupling | Every key of `[dynamics]` but `steps`, and of `[ensemble]`, `[thermostat]`, and `[barostat]`; with a barostat, `[barostat] work` as resolved, whether the file gives it or not (D469) |
 | execution | Every key of `[execution]`, and `pairlist_distance`, `pruned_distance`, and `rebuild_interval` of `[energy]`, which decide how the forces are found and not what they are; with `[distribute]`, its `traversal`, `transport`, and grid (`[distribute] domains`, three divisions) as resolved for the cell (D447) |
 
 A value longer than 160 characters is recorded as its SHA-256. The
@@ -967,7 +967,7 @@ key added with its default value counts as a change. The entries of
 `[distribute]` and `[barostat] work` are the exceptions, resolved values:
 `domains = 8` and `domains = [2, 2, 2]` are one grid for a cubic cell, and
 `work = "AUTO"`, or no key, is recorded as the closing steps it took,
-`"TROTTER"` or `"EXACT"` (D[barostat-work-auto]). A continuation under
+`"TROTTER"` or `"EXACT"` (D469). A continuation under
 AUTO that would take other closing steps than its checkpoint is another
 run, which `--continue` refuses and a run from `checkpoint` of `[input]`
 notes. A checkpoint written before that decision holds no entry of the work

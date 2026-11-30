@@ -2860,7 +2860,7 @@ Error Reader::readBarostat(const toml::table &table) {
            {"FIRST_ORDER", BarostatWork::FirstOrder}}))
     return error;
   // `AUTO` is resolved for the system (resolveBarostatWork,
-  // D[barostat-work-auto]).
+  // D469).
   control.barostatWorkRequested = control.barostatWork;
   int coupling = 0;
   if (Error error = readChoice<int>(

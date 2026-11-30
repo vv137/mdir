@@ -395,7 +395,7 @@ Fingerprint mdir::model::getFingerprint(const System &s,
                   : ensemble.barostatCoupling == BarostatCoupling::Anisotropic
                         ? "ANISOTROPIC"
                         : "ISOTROPIC"));
-    // The work as resolved (D[barostat-work-auto]), as the control file's
+    // The work as resolved (D469), as the control file's
     // fingerprint records it.
     add("coupling", "[barostat] work",
         getFingerprintString(

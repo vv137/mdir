@@ -601,7 +601,7 @@ static int runControlImpl(StringRef controlFile, Emit emit,
   // anything is built from it (D261).
   resolveNeighborStructure(*control, *system);
   // `work = "AUTO"` of the barostat, by the gain of the bonds that are not
-  // constrained at the input's cell (D[barostat-work-auto]); a gain above
+  // constrained at the input's cell (D469); a gain above
   // a limit is diagnosed, not refused.
   resolveBarostatWork(*control, *system);
   for (const auto &[code, message] : control->barostatWorkChoice.warnings)

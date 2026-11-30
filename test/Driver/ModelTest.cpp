@@ -32,10 +32,10 @@ int main(int argc, char **argv) {
   auto fileSystem = take(driver::readSystem(c));
   // As `mdir run` does before it builds (D261).
   driver::resolveNeighborStructure(c, fileSystem);
-  // And `work = "AUTO"` of the barostat (D[barostat-work-auto]).
+  // And `work = "AUTO"` of the barostat (D469).
   driver::resolveBarostatWork(c, fileSystem);
   if (argc == 3 && llvm::StringRef(argv[2]) == "--old-work") {
-    // A checkpoint of before D[barostat-work-auto], whose file gave no
+    // A checkpoint of before D469, whose file gave no
     // work: its fingerprint is this run's without the entry of the work.
     // What a continuation reports against it.
     auto current = take(driver::getRunFingerprint(argv[1], c, fileSystem));

@@ -760,7 +760,7 @@ llvm::Expected<PreparedModel> mdir::model::prepare(
   // resolves it (D261).
   driver::resolveNeighborStructure(c, *prepared);
   // `BarostatWork.Auto`, as `mdir run` resolves it, with its warnings
-  // among those of the model (D[barostat-work-auto]).
+  // among those of the model (D469).
   driver::resolveBarostatWork(c, *prepared);
   for (const auto &warning : c.barostatWorkChoice.warnings)
     prepared->warnings.push_back(warning);

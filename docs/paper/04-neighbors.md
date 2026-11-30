@@ -1374,7 +1374,7 @@ height, setup chooses it from the geometry and atom count. Setup then
 times competing launches
 at that height on the plain force-only region when available, falling back
 to the fused force and virial region under pressure coupling only when every
-step evaluates the virial (D[towers-npt-plain-trial]).
+step evaluates the virial (D470).
 
 The lateral filter keeps a target whose distance to the source column may
 be within the cutoff (D453). Measured from the bin

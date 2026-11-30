@@ -971,7 +971,7 @@ PYBIND11_MODULE(_core, m) {
                                                        : model::BarostatCoupling::Isotropic;
           barostat["work"] = control.barostatWork;
           // The request and the gain that resolved `Auto`
-          // (D[barostat-work-auto]).
+          // (D469).
           barostat["work_requested"] = control.barostatWorkRequested;
           barostat["work_reason"] = control.barostatWorkChoice.reason;
           barostat["gain"] = control.barostatWorkChoice.gain;

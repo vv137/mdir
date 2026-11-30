@@ -273,7 +273,7 @@ mdir::driver::getRunFingerprint(StringRef controlFile, const Control &control,
   // The closing steps that the run takes, as resolved: `work = "AUTO"`, or
   // an omitted key, is recorded by what it resolved to, so that a
   // continuation that would take other closing steps is another run
-  // (D[barostat-work-auto]). The file's spelling stays `written`.
+  // (D469). The file's spelling stays `written`.
   if (control.barostat) {
     assert(control.barostatWork != BarostatWork::Auto &&
            "the barostat's work is resolved before the fingerprint");
@@ -360,7 +360,7 @@ mdir::driver::compareFingerprints(const Fingerprint &stored,
   for (const FingerprintEntry &entry : stored)
     if (entry.group == group)
       values[entry.name] = {entry.value, "(none)"};
-  // A checkpoint written before D[barostat-work-auto] has no entry of the
+  // A checkpoint written before D469 has no entry of the
   // work when its file gave none: its run took the default of then, the
   // Trotter closing steps. That is what the old file meant, read as such.
   if (group == "coupling" && values.count("[barostat] method") &&
