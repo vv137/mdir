@@ -19,11 +19,22 @@ that a suite holds (docs/workflow.md, "Shared machines") keeps other suites
 and timing runs off the device; this group orders the tests within one
 suite.
 
+A test that makes a kernel fail on purpose (a trap, to check how a run
+reports it) has the device to itself: it declares `DEVICE-FAULTS:` with the
+reason, and runs only while no other test of the suite uses the device. On an
+RTX 4090 with the driver 595.45.04, a kernel that fails in one process killed
+a kernel of another process that shared the device: the driver logged Xid
+109 (CTX SWITCH TIMEOUT) for the other process, which saw
+CUDA_ERROR_LAUNCH_FAILED at its next wait (#1086). See DeviceShTest.
+
 lit pickles the configuration for its workers, so the group is chosen by an
 instance of a class of this module rather than by a function of lit.cfg.py.
 """
+import fcntl
 import os
 import re
+
+import lit.formats
 
 GPU_GROUP = "mdir-gpu"
 
@@ -45,6 +56,66 @@ def requires_cuda(path):
     return False
 
 
+# A test that makes a kernel fail on purpose names the reason on a line of its
+# own, in a comment of any language, as lit's keywords are written.
+_faults = re.compile(r"DEVICE-FAULTS:\s*\S")
+
+
+def faults_device(path):
+    """Whether the test at path declares DEVICE-FAULTS: it makes a kernel
+    fail on purpose."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as file:
+            return any(_faults.search(line) for line in file)
+    except OSError:
+        return False
+
+
+class DeviceShTest(lit.formats.ShTest):
+    """lit's ShTest, with the device shared among the tests that need it and
+    given alone to a test that makes a kernel fail on purpose (DEVICE-FAULTS).
+
+    A failing kernel ends the context of its own process, which is what such
+    a test checks. On an RTX 4090 (driver 595.45.04, several processes
+    time-sliced on the device), it also ended the context of another
+    process: the driver logged Xid 109, CTX SWITCH TIMEOUT, for that
+    process, whose next wait returned CUDA_ERROR_LAUNCH_FAILED and named
+    the last kernel it had launched (#1086, #1028). Each trap of
+    test/Driver/bonded-workunit-range-gpu.test beside runs of
+    barostat-rigid-gpu.test killed one of them.
+
+    The tests take a lock of the build tree's test directory: a test that
+    needs CUDA takes it shared, and a test that faults the device takes it
+    alone, after the shared holders have finished. A second lock, the gate,
+    keeps new tests from taking the shared lock while a faulting test waits
+    for it, so that it is not passed over for the length of the suite. The
+    locks are flock(2) locks, released when the process that holds them
+    ends. They order the tests of the suites of one build tree; the lock of
+    the device in docs/workflow.md keeps other suites off it."""
+
+    def __init__(self, directory):
+        super().__init__()
+        self.directory = directory
+
+    def execute(self, test, litConfig):
+        path = test.getSourcePath()
+        if not requires_cuda(path):
+            return super().execute(test, litConfig)
+        alone = faults_device(path)
+        os.makedirs(self.directory, exist_ok=True)
+        gate = open(os.path.join(self.directory, "device-gate.lock"), "a+")
+        device = open(os.path.join(self.directory, "device.lock"), "a+")
+        try:
+            fcntl.flock(gate, fcntl.LOCK_EX)
+            fcntl.flock(device, fcntl.LOCK_EX if alone else fcntl.LOCK_SH)
+            if not alone:
+                fcntl.flock(gate, fcntl.LOCK_UN)
+            return super().execute(test, litConfig)
+        finally:
+            device.close()
+            gate.close()
+
+
 class GPUGroup:
     """The parallelism group of a test: "mdir-gpu" if it needs CUDA."""
 
@@ -56,7 +127,8 @@ class GPUGroup:
 
 def serialize_gpu_tests(config, lit_config):
     """Run at most sixteen tests that need CUDA at a time, or gpu_workers
-    when lit is given -Dgpu_workers=N."""
+    when lit is given -Dgpu_workers=N, and a test that faults the device
+    alone (DeviceShTest)."""
     value = lit_config.params.get("gpu_workers", "16")
     try:
         workers = int(value)
@@ -66,6 +138,7 @@ def serialize_gpu_tests(config, lit_config):
         lit_config.fatal(f"gpu_workers must be a positive integer, not '{value}'")
     lit_config.parallelism_groups[GPU_GROUP] = workers
     config.parallelism_group = GPUGroup()
+    config.test_format = DeviceShTest(config.test_exec_root)
     limit_compile_threads(config, lit_config, workers)
 
 
