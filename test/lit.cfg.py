@@ -110,6 +110,17 @@ config.substitutions.append(("%python", sys.executable))
 config.substitutions.append(
     ("%lit", sys.executable + " -c 'import lit.main; lit.main.main()'"))
 
+# The topology and parameter files of CHARMM36m, for the parity gate
+# against CHARMM 51b1 (D[charmm-parity-gate]): read where the validation
+# reads them, from CHARMM_TOPPAR; nothing of CHARMM is in the repository.
+charmm_toppar = os.environ.get("CHARMM_TOPPAR", "")
+if charmm_toppar and all(
+        os.path.isfile(os.path.join(charmm_toppar, f))
+        for f in ("top_all36_prot.rtf", "par_all36m_prot.prm",
+                  "toppar_water_ions.str")):
+    config.available_features.add("charmm-toppar")
+    config.substitutions.append(("%charmm_toppar", os.path.abspath(charmm_toppar)))
+
 # The runtime, and the OpenMP runtime that code lowered through the omp
 # dialect needs.
 config.substitutions.append(

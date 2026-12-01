@@ -36,6 +36,7 @@ $CHARMM_TOPPAR); nothing of CHARMM is copied into the repository. The phases:
            given by its lengths and angles (docs/triclinic.md).
 """
 import argparse
+import json
 import math
 import os
 import re
@@ -43,6 +44,7 @@ import subprocess
 import sys
 from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
+sys.path.append(str(Path(__file__).resolve().parent))
 from mdir_physical_constants import COULOMB_CONTROL  # noqa: E402
 # CHARMM's Coulomb constant, kcal Å mol⁻¹ e⁻² (docs/charmm.md).
 CHARMM_COULOMB = 332.0716
@@ -589,6 +591,18 @@ def symmetric_cell(a, b, c, alpha, beta, gamma):
     return y, inverse(y)
 
 
+def hexagonal_images():
+    return ("crystal define hexagonal %.1f %.1f %.1f %.1f %.1f %.1f\n"
+            % HEXAGONAL
+            + "crystal build cutoff 16.0 noper 0\n"
+            "image byres xcen 0.0 ycen 0.0 zcen 0.0 select all end\n"
+            "nbonds atom vatom cdie eps 1.0 vfswitch cutnb 16.0 cutim 16.0 "
+            "ctofnb 12.0 ctonnb 10.0 -\n"
+            f"  ewald pmewald kappa {KAPPA} spline order {ORDER} "
+            f"fftx {HEXAGONAL_GRID[0]} ffty {HEXAGONAL_GRID[1]} "
+            f"fftz {HEXAGONAL_GRID[2]} inbfrq -1 imgfrq -1\n")
+
+
 def hexagonal(args, work):
     w = os.path.join(work, "hexagonal")
     os.makedirs(w, exist_ok=True)
@@ -620,15 +634,7 @@ def hexagonal(args, work):
                          f"{x[0]:20.10f}{x[1]:20.10f}{x[2]:20.10f}  "
                          f"{'WAT':<8s}  {number:<8d}{0.0:20.10f}")
     write(os.path.join(w, "water.crd"), "\n".join(lines) + "\n")
-    crystal = ("crystal define hexagonal %.1f %.1f %.1f %.1f %.1f %.1f\n"
-               % HEXAGONAL
-               + "crystal build cutoff 16.0 noper 0\n"
-               "image byres xcen 0.0 ycen 0.0 zcen 0.0 select all end\n"
-               "nbonds atom vatom cdie eps 1.0 vfswitch cutnb 16.0 cutim 16.0 "
-               "ctofnb 12.0 ctonnb 10.0 -\n"
-               f"  ewald pmewald kappa {KAPPA} spline order {ORDER} "
-               f"fftx {HEXAGONAL_GRID[0]} ffty {HEXAGONAL_GRID[1]} "
-               f"fftz {HEXAGONAL_GRID[2]} inbfrq -1 imgfrq -1\n")
+    crystal = hexagonal_images()
     write(os.path.join(w, "build.inp"), f"""* waters in a hexagonal cell, minimized with PME
 *
 {toppar(args)}
@@ -732,6 +738,207 @@ precision = "DOUBLE"
         print(f"{name:20s} {a:16.6f} {b:16.6f} {(b - a) / abs(a):9.1e}")
 
 
+# --------------------------------------------------------------------------
+# gate and parity (D[charmm-parity-gate])
+# --------------------------------------------------------------------------
+
+# The paths of the phase parity: every traversal on each target and
+# precision that takes it, the Gaussian split at CHARMM's parameters and
+# the prolate split at its defaults.
+DEFAULT_PATHS = (
+    "cpu:double:matrix", "cpu:mixed:matrix",
+    "cpu:double:matrix:prolate", "cpu:mixed:matrix:prolate",
+    "gpu:double:matrix", "gpu:mixed:matrix",
+    "gpu:double:groups", "gpu:mixed:groups",
+    "gpu:mixed:towers",
+    "gpu:mixed:groups:terms", "gpu:mixed:towers:terms",
+    "gpu:double:matrix:prolate", "gpu:mixed:groups:prolate",
+    "gpu:mixed:towers:prolate")
+
+ENERGY_TERMS = ("BOND", "ANGL", "UREY", "DIHE", "IMPR", "CMAP", "VDW", "IMNB",
+                "ELEC", "IMEL", "EWKS", "EWSE", "EWEX")
+
+
+def charmm_energy(args, w, name, setup, crd, crystal):
+    """CHARMM's terms of the coordinates of CRD, each to the digits it
+    keeps (echo prints nine; `format` and `incr` print them all)."""
+    echo = "".join(f"set v ?{t}\nformat (F20.12)\nincr v by 0.0\n"
+                   f"echo TERMS {t} @v\n" for t in ENERGY_TERMS)
+    write(os.path.join(w, f"{name}-energy.inp"), f"""* {name}: the energy of the coordinates as written, term by term
+*
+{toppar(args)}
+{setup}
+read coor card name {crd}
+{crystal}
+energy
+{echo}stop
+""")
+    run([args.charmm, "-i", f"{name}-energy.inp"], w, f"{name}-energy.out")
+    text = open(os.path.join(w, f"{name}-energy.out")).read()
+    if re.search(r"WARNING \*\* For atom in coordinate file", text):
+        sys.exit(f"CHARMM did not match the coordinates of {crd}; see "
+                 f"{name}-energy.out")
+    return {m.group(1): float(m.group(2)) for m in re.finditer(
+        r"^\s*TERMS (\w+)\s+(\S+)$", text, re.M)}
+
+
+def read_crd(path):
+    rows = []
+    lines = open(path).read().splitlines()
+    i = 0
+    while lines[i].startswith("*"):
+        i += 1
+    for line in lines[i + 1:i + 1 + int(lines[i].split()[0])]:
+        f = line.split()
+        rows.append([f[0], f[1], f[2], f[3], float(f[4]), float(f[5]),
+                     float(f[6]), f[7], f[8]])
+    return rows
+
+
+def write_crd(path, rows, title):
+    out = [f"* {title}", "*", f"{len(rows):10d}  EXT"]
+    for r in rows:
+        out.append(f"{int(r[0]):10d}{int(r[1]):10d}  {r[2]:<8s}  {r[3]:<8s}"
+                   f"{r[4]:20.10f}{r[5]:20.10f}{r[6]:20.10f}  {r[7]:<8s}  "
+                   f"{r[8]:<8s}{0.0:20.10f}")
+    write(path, "\n".join(out) + "\n")
+
+
+def gate(args, work):
+    """The reference of the lit gate: CHARMM's terms of the generated
+    inputs (with the PSF that CHARMM generates, which must be the one that
+    parity.py writes), and of the systems of M1 where they were built; the
+    baseline of rounding the positions to f32 and the error of CHARMM's
+    mesh, from MDIR on the CPU in double precision."""
+    import parity
+    w = os.path.join(work, "gate")
+    os.makedirs(w, exist_ok=True)
+    tops = parity.generate(args.toppar, w)
+    waters = sum(1 for a in tops["trpcage"][0].atoms if a[2] == "TIP3") // 3
+    hexwaters = len(tops["hexwater"][0].atoms) // 3
+    seq = " ".join(parity.SEQUENCE)
+    psf = {
+        "trpcage": f"""read sequence card
+* trp-cage
+*
+20
+{seq}
+generate PROA setup first NTER last CTER
+read sequence TIP3 {waters}
+generate SOLV setup noangle nodihedral
+read sequence SOD {parity.SODIUM}
+generate SOD setup noangle nodihedral
+read sequence CLA {parity.CHLORIDE}
+generate CLA setup noangle nodihedral
+write psf card name trpcage-charmm.psf
+* the PSF that CHARMM generates
+*""",
+        "hexwater": f"""read sequence TIP3 {hexwaters}
+generate WAT setup noangle nodihedral
+write psf card name hexwater-charmm.psf
+* the PSF that CHARMM generates
+*"""}
+    cases = {"trpcage": (w, psf["trpcage"], "trpcage.crd", images()),
+             "hexwater": (w, psf["hexwater"], "hexwater.crd",
+                          hexagonal_images())}
+    if os.path.exists(os.path.join(work, "trpcage", "system-charmm.crd")):
+        cases["m1-trpcage"] = (os.path.join(work, "trpcage"),
+                               "read psf card name system.psf",
+                               "system-charmm.crd", images())
+    if os.path.exists(os.path.join(work, "hexagonal", "hexa.crd")):
+        cases["m1-hexagonal"] = (os.path.join(work, "hexagonal"),
+                                 "read psf card name hexa.psf", "hexa.crd",
+                                 hexagonal_images())
+    reference = {}
+    for system, (where, setup, crd, crystal) in cases.items():
+        charmm = charmm_energy(args, where, system, setup, crd, crystal)
+        if system in psf:
+            differences = parity.same_psf(
+                os.path.join(w, f"{system}.psf"),
+                os.path.join(w, f"{system}-charmm.psf"))
+            if differences:
+                sys.exit(f"the PSF of parity.py is not CHARMM's for {system}:"
+                         f" {differences}")
+            print(f"{system}: the PSF of parity.py is that of CHARMM")
+        # MDIR on the CPU in double precision: the coordinates as written,
+        # twice with each coordinate moved by half a unit in the last place
+        # of f32 at the longest edge of the cell, the scale of a position
+        # whatever the frame (signs from two fixed sequences), and a
+        # converged Gaussian PME.
+        base = work if system.startswith("m1-") else w
+        rows = read_crd(os.path.join(where, crd))
+        edge = max(parity.SYSTEMS[system]["box"][:3])
+        delta = 2.0 ** (math.floor(math.log2(edge)) - 24)
+        runs = {}
+        for seed, multiplier in ((1, 2654435761), (2, 40503)):
+            moved = [r[:4] + [r[4 + c] + (delta if ((3 * i + c + 1) * multiplier
+                                                    >> 7) & 1 else -delta)
+                              for c in range(3)] + r[7:]
+                     for i, r in enumerate(rows)]
+            name = f"{system}-moved{seed}"
+            write_crd(os.path.join(base, f"{name}.crd"), moved,
+                      f"{system}, moved by {delta:.3e} A")
+            runs[name] = parity.control(name, system, args.toppar, "cpu",
+                                        "double", "matrix",
+                                        crd=f"{name}.crd")
+        runs[f"{system}-as-written"] = parity.control(
+            f"{system}-as-written", system, args.toppar, "cpu", "double",
+            "matrix")
+        runs[f"{system}-converged"] = parity.control(
+            f"{system}-converged", system, args.toppar, "cpu", "double",
+            "matrix", pme="tolerance   = 1e-10\nmax_spacing = 0.5\n"
+                          "order       = 8\n")
+        terms = {}
+        for name, text in runs.items():
+            terms[name] = parity.run_mdir(args.mdir, base, name, text)[1]
+
+        def total(t, names):
+            return sum(float(t[n]) for n in names)
+
+        baseline = {}
+        for term, (_, names) in parity.TERMS.items():
+            if all(n in terms[f"{system}-as-written"] for n in names):
+                a = total(terms[f"{system}-as-written"], names)
+                baseline[term] = max(abs(total(terms[f"{system}-moved{s}"],
+                                               names) - a) for s in (1, 2))
+        coulomb = parity.TERMS["Coulomb"][1]
+        mesh = abs(total(terms[f"{system}-as-written"], coulomb)
+                   - total(terms[f"{system}-converged"], coulomb))
+        reference[system] = {
+            "source": "CHARMM 51b1 and MDIR on the CPU in double precision, "
+                      "scripts/validation/charmm/run.py --phases gate",
+            "charmm": charmm, "relative": 1e-6, "k": 4,
+            "position_step": delta,
+            "baseline": {k: float(f"{v:.3e}") for k, v in baseline.items()},
+            "mesh": float(f"{mesh:.3e}"), "prolate": 1e-5}
+        print(f"{system}: CHARMM {charmm}")
+        print(f"  baseline of f32 positions ({delta:.3e} A): {baseline}")
+        print(f"  CHARMM's mesh against a converged sum: {mesh:.3e} kcal/mol")
+    out = args.reference_out or os.path.join(work, "parity-reference.json")
+    with open(out, "w") as f:
+        json.dump(reference, f, indent=1)
+        f.write("\n")
+    print(f"wrote {out}")
+
+
+def parity_phase(args, work):
+    """Every path on the inputs of the gate and on the systems of M1. GPU
+    paths take a visible device (CUDA_VISIBLE_DEVICES)."""
+    import parity
+    reference = args.reference_out or os.path.join(work, "parity-reference.json")
+    paths = args.paths.split(",")
+    status = 0
+    for where, systems in ((os.path.join(work, "gate"), ("trpcage", "hexwater")),
+                           (work, ("m1-trpcage", "m1-hexagonal"))):
+        todo = [f"{s}:{p}" for s in systems for p in paths
+                if s in json.load(open(reference))]
+        if todo:
+            status |= parity.check([args.mdir, args.toppar, where] + todo +
+                                   ["--no-generate", f"--reference={reference}"])
+    if status:
+        sys.exit("some paths did not agree with CHARMM")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
@@ -743,7 +950,14 @@ def main():
     parser.add_argument("--packmol", default="packmol")
     parser.add_argument("--parmed-python", default="python3")
     parser.add_argument("--phases",
-                        default="pair,build,convert,terms,hexagonal")
+                        default="pair,build,convert,terms,hexagonal,gate,"
+                        "parity")
+    parser.add_argument("--reference-out", default=None,
+                        help="where the phase gate writes the reference "
+                        "(default WORK/parity-reference.json)")
+    parser.add_argument("--paths", default=",".join(DEFAULT_PATHS),
+                        help="the paths of the phase parity, "
+                        "TARGET:PRECISION:STRUCTURE[:VARIANT]")
     args = parser.parse_args()
     if not args.toppar:
         sys.exit("give --toppar or CHARMM_TOPPAR: the directory of "
@@ -756,7 +970,8 @@ def main():
     phases = args.phases.split(",")
     for phase, function in (("pair", pair), ("build", build),
                             ("convert", convert), ("terms", terms),
-                            ("hexagonal", hexagonal)):
+                            ("hexagonal", hexagonal), ("gate", gate),
+                            ("parity", parity_phase)):
         if phase in phases:
             function(args, work)
 

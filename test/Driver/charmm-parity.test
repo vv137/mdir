@@ -1,0 +1,48 @@
+# The parity gate against CHARMM 51b1 on the CPU (D[charmm-parity-gate],
+# #1047, docs/charmm.md Section 5): Trp-cage in CHARMM36m with TIP3P and
+# ions in a cell of 76 x 40 x 40 Å, and TIP3P in a hexagonal cell of CHARMM
+# (36, 36, 38 Å, γ = 120°), each term against CHARMM's, with
+# coulomb_constant = "CHARMM", on the matrix in double and mixed precision,
+# with the Gaussian split at CHARMM's parameters (κ = 0.34 Å⁻¹, order 6)
+# and with the prolate split at its defaults.
+#
+# parity.py writes the inputs from the files of CHARMM36m in CHARMM_TOPPAR
+# and from scripts/validation/charmm/trpcage-peptide.txt; CHARMM's values,
+# and the baselines of the bounds, are in parity-reference.json beside it
+# (run.py --phases gate). The bound of a term (kcal/mol), with S the sum of
+# the absolute values of CHARMM's components of it:
+#   double  1e-6 S + the printed quanta of both programs;
+#   mixed   that + 4 eps32 S + 3 times the change of the term in double
+#           when each coordinate moves by half a unit in the last place of
+#           f32 at the longest edge of the cell;
+#   prolate (the whole Coulomb energy only) that + 3 times the error of
+#           CHARMM's mesh against a converged sum + 1e-5 S.
+# The run without the constant of CHARMM must fail in the terms of the
+# Coulomb energy on the Gaussian split: the bounds tell the two constants
+# apart (2.38e-5).
+#
+# REQUIRES: charmm-toppar
+# RUN: rm -rf %t && mkdir -p %t
+# RUN: %python %S/../../scripts/validation/charmm/parity.py check mdir %charmm_toppar %t \
+# RUN:   trpcage:cpu:double:matrix trpcage:cpu:mixed:matrix \
+# RUN:   trpcage:cpu:double:matrix:prolate trpcage:cpu:mixed:matrix:prolate \
+# RUN:   hexwater:cpu:double:matrix hexwater:cpu:mixed:matrix \
+# RUN:   hexwater:cpu:double:matrix:prolate hexwater:cpu:mixed:matrix:prolate \
+# RUN:   | FileCheck %s
+# RUN: %python %S/../../scripts/validation/charmm/parity.py check mdir %charmm_toppar %t \
+# RUN:   trpcage:cpu:double:matrix hexwater:cpu:mixed:matrix --no-generate --negative \
+# RUN:   | FileCheck %s --check-prefix=NEGATIVE
+
+# CHECK: trpcage:cpu:double:matrix: passed
+# CHECK: trpcage:cpu:mixed:matrix: passed
+# CHECK: trpcage:cpu:double:matrix:prolate: passed
+# CHECK: trpcage:cpu:mixed:matrix:prolate: passed
+# CHECK: hexwater:cpu:double:matrix: passed
+# CHECK: hexwater:cpu:mixed:matrix: passed
+# CHECK: hexwater:cpu:double:matrix:prolate: passed
+# CHECK: hexwater:cpu:mixed:matrix:prolate: passed
+# CHECK: CHARMM parity: 8 as expected, 0 not
+
+# NEGATIVE: trpcage:cpu:double:matrix: failed in Coulomb direct and excluded, Coulomb reciprocal, Coulomb self
+# NEGATIVE: hexwater:cpu:mixed:matrix: failed in Coulomb direct and excluded, Coulomb reciprocal, Coulomb self
+# NEGATIVE: CHARMM parity (negative): 2 as expected, 0 not
