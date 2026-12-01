@@ -146,7 +146,7 @@ them. `-Dgpu_workers=N` in `LIT_OPTS` changes that number; `-Dgpu_workers=1`
 runs them one at a time. A test whose kernel fails on purpose declares
 `DEVICE-FAULTS: <reason>` and has the device to itself: it waits until no
 other test that needs the GPU runs, and none starts until it ends
-(D[device-faults-alone]). A failing kernel in one process can end the
+(D473). A failing kernel in one process can end the
 context of another process on the same device
 ([debugging.md](debugging.md#failures-on-the-device)). Each test lowers its programs with the cores over
 that number of threads (`MDIR_COMPILE_THREADS`; `-Dcompile_threads=N`

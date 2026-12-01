@@ -768,6 +768,7 @@ specification follow those made with it.
 | [D470](decisions/D470.md) | Time the plain TOWERS force kernel (`towers_force`) in the pressure-coupled setup trial whenever the program has a plain force-only pair region, falling back to `towers_force_virial` only when every step evaluates the fused virial; do not force `nvvm.minctasm > 1` on `towers_force_virial`. | 2026-11-29 |
 | [D471](decisions/D471.md) | ## 1. | 2026-11-30 |
 | [D472](decisions/D472.md) | **`[energy] coulomb_constant` sets the Coulomb constant $f$ of every electrostatic term: MDIR's own by default, a preset of CHARMM or Amber, or a number.** Issue #1047, part (i); the maintainer's ruling of 2026-11-28. | 2026-12-01 |
+| [D473](decisions/D473.md) | A test whose kernel fails on purpose has the device to itself. | 2026-12-02 |
 <!-- end decisions-table -->
 
 

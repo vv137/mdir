@@ -167,7 +167,7 @@ passes when it runs alone.
 Look for an `Xid 109` that names the run's process before you look for a
 defect in its kernels. The test suite gives the device to a test that
 makes a kernel fail on purpose alone
-([building.md](building.md#6-testing), D[device-faults-alone]).
+([building.md](building.md#6-testing), D473).
 
 ## The time of the outputs
 
