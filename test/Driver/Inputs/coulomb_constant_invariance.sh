@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs the template TEMPLATE in DIR twice (D[coulomb-constant]): as given
+# Runs the template TEMPLATE in DIR twice (D472): as given
 # (base), and with the charges of its prmtop ten times larger
 # (scale_prmtop_charges.py) and coulomb_constant = f0/100 (ten), which
 # defines the same forces and energies, so that every path that ignored

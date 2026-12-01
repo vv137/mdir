@@ -1,6 +1,6 @@
 """Writes a copy of a prmtop whose charges are ten times those of the input,
 exactly: each number of the CHARGE section keeps its digits and takes an
-exponent larger by one (D[coulomb-constant]).
+exponent larger by one (D472).
 
 Usage: scale_prmtop_charges.py INPUT OUTPUT
 """

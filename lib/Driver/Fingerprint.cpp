@@ -268,7 +268,7 @@ mdir::driver::getRunFingerprint(StringRef controlFile, const Control &control,
   };
   addTables("physics", {"energy", "pme", "lj_pme", "constraints",
                         "restraints", "boundary", "free_energy"});
-  // The Coulomb constant as resolved (D[coulomb-constant]): a preset and
+  // The Coulomb constant as resolved (D472): a preset and
   // the number it names are one constant, and "MDIR" is the key not given,
   // which has no entry, so that the checkpoints written before the key
   // continue. The file's spelling stays `written`.

@@ -86,7 +86,7 @@ private:
 
   Error readTowersShape(const toml::table &execution);
   Error readEnergy(const toml::table &table);
-  /// `coulomb_constant` of [energy] (D[coulomb-constant]).
+  /// `coulomb_constant` of [energy] (D472).
   Error readCoulombConstant(const toml::table &table);
   Error readPair(const toml::table &table);
   /// [[energy.triplet]]: a term over the triplets centered on each particle

@@ -146,7 +146,7 @@ struct System {
   Electrostatics electrostatics = Electrostatics::Cutoff;
   /// For PME only; as the control file, none by default.
   CoulombModifier coulombModifier = CoulombModifier::None;
-  /// `[energy] coulomb_constant` (D[coulomb-constant]): a preset,
+  /// `[energy] coulomb_constant` (D472): a preset,
   /// "MDIR" (the default), "CHARMM", or "AMBER", or, where
   /// `coulombPreset` is empty, the number `coulombConstant` in
   /// kJ nm mol⁻¹ e⁻².

@@ -1,4 +1,4 @@
-# [energy] coulomb_constant (D[coulomb-constant]) on the GPU: on the
+# [energy] coulomb_constant (D472) on the GPU: on the
 # dipeptide in water with PME, every term whose name begins with "Coulomb"
 # is r = f/f0 times that of the default for "CHARMM" and "AMBER", the other
 # terms are unchanged, and the forces and the virial lie on the line

@@ -1,6 +1,6 @@
 # REQUIRES: python-api, hdf5
 # System.coulomb_constant of the Python model on the CPU
-# (D[coulomb-constant]): a preset, or the same constant as a number in
+# (D472): a preset, or the same constant as a number in
 # kJ nm mol^-1 e^-2, against mdir run, and the refusals.
 # RUN: rm -rf %t && mkdir -p %t
 # RUN: %mdir_python %S/Inputs/python_coulomb_constant.py %S/Inputs/dipeptide mdir %t | FileCheck %s

@@ -371,7 +371,7 @@ struct DirectCoulombIRConfig {
   int continuity = 0;
   std::vector<double> farSeries;
   double beta = 0.0, cutoff = 0.0;
-  /// The Coulomb constant, kJ nm mol⁻¹ e⁻² (D[coulomb-constant]).
+  /// The Coulomb constant, kJ nm mol⁻¹ e⁻² (D472).
   double coulomb = 0.0;
   std::pair<double, double> reaction;
   int64_t prolateCells = 0, prolateTerms = 0;

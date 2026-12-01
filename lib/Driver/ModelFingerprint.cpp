@@ -182,7 +182,7 @@ Fingerprint mdir::model::getFingerprint(const System &s,
                                  ? "POTENTIAL_SHIFT"
                                  : "NONE"));
   // The Coulomb constant as resolved, as the control file records it
-  // (D[coulomb-constant]): none for MDIR's, else its value in kcal Å
+  // (D472): none for MDIR's, else its value in kcal Å
   // mol⁻¹ e⁻².
   {
     driver::Control resolved;

@@ -336,7 +336,7 @@ llvm::Expected<PreparedModel> mdir::model::prepare(
                  "System.dispersion to DispersionCorrection.None_");
   c.pme = s.electrostatics == Electrostatics::PME;
   c.pmeShift = s.coulombModifier == CoulombModifier::PotentialShift;
-  // The Coulomb constant (D[coulomb-constant]); "MDIR" leaves the
+  // The Coulomb constant (D472); "MDIR" leaves the
   // default, the header's values.
   if (s.coulombPreset.empty())
     driver::setCoulombNumber(c, s.coulombConstant, /*kcalAngstrom=*/false);

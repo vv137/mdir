@@ -14,7 +14,7 @@ struct BornIRConfig {
   double cutoff = 0.0, radiusCutoff = 0.0, reachCutoff = 0.0;
   double alpha = 0.0, beta = 0.0, gamma = 0.0;
   double kappa = 0.0, tau = 0.0, inverseSolute = 0.0, inverseSolvent = 0.0;
-  /// The Coulomb constant, kJ nm mol⁻¹ e⁻² (D[coulomb-constant]).
+  /// The Coulomb constant, kJ nm mol⁻¹ e⁻² (D472).
   double coulomb = 0.0;
 };
 
@@ -323,7 +323,7 @@ BornIRConfig BornTermBuilder::configure(const TermInputs &context, unsigned term
 double BornTermBuilder::getDebyeKappa(const Control &control) {
   // κ² = 8 pi f N_A c * 1e-24 / (R ε_r T) for c in mol/L, with the
   // same Coulomb f as the pair kernels, that of [energy] coulomb_constant
-  // (D[coulomb-constant]; the header's coefficient times f/f0, exactly the
+  // (D472; the header's coefficient times f/f0, exactly the
   // coefficient for the default), and the molar gas constant R.
   // The header converts mol/L and SI lengths to kappa squared in nm^-2.
   if (control.saltConcentration <= 0.0)

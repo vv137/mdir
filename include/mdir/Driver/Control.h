@@ -713,7 +713,7 @@ struct Control {
   int64_t pmeContinuity = 0, pmeBasisTerms = 0;
   std::string pmeWindow;
   bool pmeShift = false;
-  /// `[energy] coulomb_constant` (D[coulomb-constant]): the Coulomb
+  /// `[energy] coulomb_constant` (D472): the Coulomb
   /// constant f of every electrostatic term, in kcal Å mol⁻¹ e⁻² as the
   /// control file writes it (`coulombControl`) and in kJ nm mol⁻¹ e⁻² as the
   /// builder takes it (`coulombInternal`). Without the key, or with
@@ -983,7 +983,7 @@ llvm::Expected<Control> readControl(llvm::StringRef path,
 
 /// Validate and resolve cross-field options without parsing a file.
 llvm::Error validateControl(Control &control, llvm::StringRef context);
-/// `[energy] coulomb_constant` (D[coulomb-constant]): sets the constant of
+/// `[energy] coulomb_constant` (D472): sets the constant of
 /// `control` to the preset `name` ("MDIR", "CHARMM", or "AMBER", without
 /// regard to case), and returns false for another name.
 bool setCoulombPreset(Control &control, llvm::StringRef name);

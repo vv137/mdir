@@ -671,7 +671,7 @@ real-space Coulomb term of PME shifted to zero at the cutoff
 with cutoff electrostatics and the shift raises `InputError` at
 `compile`. `System.truncation` remains the Lennard-Jones modifier.
 
-`System.coulomb_constant` (D[coulomb-constant], #1047) is the control
+`System.coulomb_constant` (D472, #1047) is the control
 file's `[energy] coulomb_constant`: a preset name, `"MDIR"` (the default),
 `"CHARMM"`, or `"AMBER"`, read without regard to case and returned in upper
 case, or a positive finite number in kJ nm mol⁻¹ e⁻² (a quantity of

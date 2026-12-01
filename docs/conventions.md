@@ -54,7 +54,7 @@ independently rounded literals:
 
 Generalized-Born screening uses the same Coulomb constant as the pair
 terms (that of `[energy] coulomb_constant`, MDIR's by default;
-D[coulomb-constant]) and the derived molar thermal coefficient. With $R_\mathrm{MD}=10^{-3}kN_A$ in kJ mol⁻¹ K⁻¹
+D472) and the derived molar thermal coefficient. With $R_\mathrm{MD}=10^{-3}kN_A$ in kJ mol⁻¹ K⁻¹
 and salt concentration $c$ in mol/L,
 $\kappa^2 = 8\pi f N_A 10^{-24}c/(R_\mathrm{MD}\varepsilon_r T)$ in nm⁻²;
 the method's existing factor 0.73 on $\kappa$ remains unchanged.
@@ -183,7 +183,7 @@ of a `prmtop` divided by 18.2223 and used with $f$ of CODATA gives
 electrostatic energies larger by a factor of about 1.00003461951 than
 sander gives. MDIR
 keeps its constant by default. A comparison with sander takes
-`[energy] coulomb_constant = "AMBER"` (D[coulomb-constant]), which sets
+`[energy] coulomb_constant = "AMBER"` (D472), which sets
 $f = 18.2223^2$ (computed in f64, not a rounded literal) for every
 electrostatic term, so that $f q_i q_j$ is the product of the file's
 numbers up to the rounding of the divisions; or it scales the electrostatic

@@ -630,7 +630,7 @@ static void describeRun(const Control &control, const System &system,
   }
   std::printf("cutoff:             %g Ang\n", control.cutoffDistance);
   std::printf("electrostatics:     %s\n", getElectrostatics(control));
-  // A given Coulomb constant (D[coulomb-constant]); without the key the
+  // A given Coulomb constant (D472); without the key the
   // output is that of before.
   if (control.coulombGiven)
     std::printf("coulomb constant:   %.12g kcal Ang/mol/e^2 (%s)\n",

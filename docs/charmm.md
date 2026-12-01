@@ -91,7 +91,7 @@ phase `pair`) settle what the documentation of CHARMM does not write out:
   seven digits, whatever the format it reads (Section 4 there): its Coulomb
   energies are then 2.38 × 10⁻⁵ below CHARMM's, as they are 3.5 × 10⁻⁵
   above sander's (332.0522). `[energy] coulomb_constant = "CHARMM"`
-  (D[coulomb-constant]) takes CHARMM's value (`CCELEC_charmm` of CHARMM
+  (D472) takes CHARMM's value (`CCELEC_charmm` of CHARMM
   51b1, `source/ltm/consta_ltm.F90`) for every electrostatic term, and
   `"AMBER"` takes $18.2223^2$, Amber's.
 

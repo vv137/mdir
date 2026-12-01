@@ -546,7 +546,7 @@ PYBIND11_MODULE(_core, m) {
   property(system, "truncation", &model::System::truncation);
   property(system, "electrostatics", &model::System::electrostatics);
   property(system, "coulomb_modifier", &model::System::coulombModifier);
-  // [energy] coulomb_constant (D[coulomb-constant]): a preset name or a
+  // [energy] coulomb_constant (D472): a preset name or a
   // number in kJ nm mol^-1 e^-2.
   system.def_property("coulomb_constant", [](const Input<model::System> &o) -> py::object {
     if (o.value.coulombPreset.empty())

@@ -12,7 +12,7 @@ constants [[BIPM2019]](references.md#bipm2019) and CODATA 2022 permittivity
 the input: Amber's constant is smaller by a factor 1.0000346 and CHARMM's
 larger by 1.0000238, so the electrostatic terms of the same charges differ
 from those programs' by these factors (Section 9.1). `[energy]
-coulomb_constant` (D[coulomb-constant], Appendix A) takes either program's
+coulomb_constant` (D472, Appendix A) takes either program's
 value, $18.2223^2$ or 332.0716 kcal Å/(mol e²), or a number instead; the
 one value then multiplies every term of this section, direct and
 reciprocal, the self and excluded-pair terms, and the pairs three bonds

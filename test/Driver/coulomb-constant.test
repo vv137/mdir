@@ -1,4 +1,4 @@
-# [energy] coulomb_constant (D[coulomb-constant]) scales every electrostatic
+# [energy] coulomb_constant (D472) scales every electrostatic
 # term, and no other, by the ratio of the constants: on the dipeptide in
 # water with PME on the CPU, in double and mixed precision, the terms of
 # the log whose names begin with "Coulomb" (direct, 1-4, excluded,

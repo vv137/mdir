@@ -1,4 +1,4 @@
-"""System.coulomb_constant of the Python model (D[coulomb-constant]): a
+"""System.coulomb_constant of the Python model (D472): a
 preset name, as `[energy] coulomb_constant` of the control file, or a number
 in kJ nm mol^-1 e^-2; against `mdir run`, and the refusals."""
 import math

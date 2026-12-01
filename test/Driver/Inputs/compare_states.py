@@ -1,6 +1,6 @@
 """Compares the forces, positions, and velocities of two checkpoints, as
 `mdir checkpoint --print=...` prints them, relative to the largest
-magnitude of each field (D[coulomb-constant]).
+magnitude of each field (D472).
 
 Usage: compare_states.py PREFIX_A PREFIX_B TOLERANCE
 

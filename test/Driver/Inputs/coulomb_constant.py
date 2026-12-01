@@ -1,5 +1,5 @@
 """Checks that [energy] coulomb_constant scales every electrostatic term, and
-no other, by the ratio of the constants (D[coulomb-constant]).
+no other, by the ratio of the constants (D472).
 
 Usage: coulomb_constant.py DIR TOLERANCE [NAME...]
 
