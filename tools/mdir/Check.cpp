@@ -544,7 +544,7 @@ static void checkCutoffJump(const Control &control, const System &system,
   double slope = tail / (rc * rc) + 2.0 * beta *
                                         std::exp(-beta * beta * rc * rc) /
                                         (std::sqrt(M_PI) * rc);
-  double jump = mdir::physical::coulomb * product * slope;
+  double jump = control.coulombInternal * product * slope;
   constexpr double limit = 1.0; // kJ/mol/nm
   if (!(jump > limit))
     return;

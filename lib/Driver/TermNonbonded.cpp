@@ -371,6 +371,8 @@ struct DirectCoulombIRConfig {
   int continuity = 0;
   std::vector<double> farSeries;
   double beta = 0.0, cutoff = 0.0;
+  /// The Coulomb constant, kJ nm mol⁻¹ e⁻² (D[coulomb-constant]).
+  double coulomb = 0.0;
   std::pair<double, double> reaction;
   int64_t prolateCells = 0, prolateTerms = 0;
 };
@@ -402,7 +404,7 @@ static mlir::Value buildDirectCoulomb(mlir::OpBuilder &builder,
   auto div = [&](Value a, Value b) -> Value {
     return arith::DivFOp::create(builder, loc, a, b);
   };
-  Value f = constant(coulombInternal);
+  Value f = constant(config.coulomb);
   Value qq = mul(values[0], values[1]);
   if (scalesCoulomb) {
     Value cl = mul(values[3], values[5]);
@@ -549,7 +551,7 @@ llvm::Error NonbondedWork::collectTopologyConstants() {
     for (double q : topology.charges)
       squares += q * q;
     double self =
-        -0.5 * getReactionField(control).second * coulombInternal * squares;
+        -0.5 * getReactionField(control).second * control.coulombInternal * squares;
     program.reactionField = true;
     program.coulombConstantEnergy = self;
     program.coulombSelfEnergy = self;
@@ -660,9 +662,9 @@ std::pair<double, double> NonbondedWork::getPMEConstants(double lambda) const {
   }
   // −f s Σ q² and −f π Q² b / V; for the Gaussian s = β/√π and
   // b = 1/(2β²) (D266).
-  double self = -coulombInternal * program.pmeSelfFactor * squares;
+  double self = -control.coulombInternal * program.pmeSelfFactor * squares;
   double volume = system.box[0] * system.box[1] * system.box[2];
-  double background = -coulombInternal * M_PI * net * net *
+  double background = -control.coulombInternal * M_PI * net * net *
                       program.pmeBackgroundFactor / volume;
   return {self, background};
 }
@@ -1326,9 +1328,9 @@ llvm::Error NonbondedWork::collectTunableGradient() {
           double volume = system.box[0] * system.box[1] * system.box[2];
           for (size_t i = 0; i != charges.size(); ++i) {
             program.gradientChargeFixed[i] =
-                -2.0 * coulombInternal * program.pmeSelfFactor * charges[i];
+                -2.0 * control.coulombInternal * program.pmeSelfFactor * charges[i];
             program.gradientChargeVolume[i] =
-                -2.0 * coulombInternal * M_PI * net *
+                -2.0 * control.coulombInternal * M_PI * net *
                 program.pmeBackgroundFactor / volume;
           }
         }
@@ -1612,7 +1614,7 @@ planRigidUnits(const TermInputs &context) {
   return std::optional<RigidUnitsTest>(std::move(test));
 }
 
-static TermIRValues buildNonbondedExcluded(mlir::OpBuilder &builder, mlir::ValueRange values, bool flags, bool alchemicalOnly, bool prolate, double beta, double cutoff, int64_t cells, int64_t polynomialTerms) {
+static TermIRValues buildNonbondedExcluded(mlir::OpBuilder &builder, mlir::ValueRange values, bool flags, bool alchemicalOnly, bool prolate, double beta, double cutoff, int64_t cells, int64_t polynomialTerms, double coulomb) {
   mlir::OpBuilder::InsertionGuard insertionGuard(builder);
 
   using namespace mlir;
@@ -1643,7 +1645,7 @@ static TermIRValues buildNonbondedExcluded(mlir::OpBuilder &builder, mlir::Value
   auto sub = [&](Value a, Value b) -> Value {
     return arith::SubFOp::create(builder, loc, a, b);
   };
-  Value f = constant(-coulombInternal);
+  Value f = constant(-coulomb);
   Value betaValue = constant(beta);
   Value qq = mul(args[1], args[2]);
   if (flags) {
@@ -1670,7 +1672,7 @@ static TermIRValues buildNonbondedExcluded(mlir::OpBuilder &builder, mlir::Value
 
 }
 
-static TermIRValues buildNonbondedWithin(mlir::OpBuilder &builder, mlir::ValueRange values, bool prolate, double beta, double cutoff, int64_t cells, int64_t polynomialTerms) {
+static TermIRValues buildNonbondedWithin(mlir::OpBuilder &builder, mlir::ValueRange values, bool prolate, double beta, double cutoff, int64_t cells, int64_t polynomialTerms, double coulomb) {
   mlir::OpBuilder::InsertionGuard insertionGuard(builder);
 
   using namespace mlir;
@@ -1700,7 +1702,7 @@ static TermIRValues buildNonbondedWithin(mlir::OpBuilder &builder, mlir::ValueRa
   auto sub = [&](Value a, Value b) -> Value {
     return arith::SubFOp::create(builder, loc, a, b);
   };
-  Value f = constant(coulombInternal);
+  Value f = constant(coulomb);
   Value betaValue = constant(beta);
   Value one = constant(1.0);
   Value scale = sub(one, values[4]);
@@ -1719,7 +1721,7 @@ static TermIRValues buildNonbondedWithin(mlir::OpBuilder &builder, mlir::ValueRa
 
 }
 
-static TermIRValues buildNonbondedReactionExcluded(mlir::OpBuilder &builder, mlir::ValueRange values, double k, double c, double cutoff) {
+static TermIRValues buildNonbondedReactionExcluded(mlir::OpBuilder &builder, mlir::ValueRange values, double k, double c, double cutoff, double coulomb) {
   mlir::OpBuilder::InsertionGuard insertionGuard(builder);
 
   using namespace mlir;
@@ -1746,7 +1748,7 @@ static TermIRValues buildNonbondedReactionExcluded(mlir::OpBuilder &builder, mli
   auto mul = [&](Value a, Value b) -> Value {
     return arith::MulFOp::create(builder, loc, a, b);
   };
-  Value f = constant(coulombInternal);
+  Value f = constant(coulomb);
   Value krf = constant(k);
   Value crf = constant(c);
   Value rc = constant(cutoff);
@@ -2200,6 +2202,7 @@ public:
         spec.continuity = control.pmeContinuity;
         spec.farSeries = program.pmeFarSeries;
         spec.beta = program.pmeBeta;
+        spec.coulomb = control.coulombInternal;
         spec.shift = control.pmeShift || shiftsAtCutoff;
         spec.reactionField = program.reactionField;
         spec.reaction = program.reactionField ? getReactionField(control)
@@ -2268,7 +2271,7 @@ public:
         operands.push_back(point.physical.table("pme_near"));
       }
       auto [cells, polynomialTerms] = getProlateTableShape(control.precision);
-      add(buildNonbondedExcluded(builder, operands, flags, alchemicalOnly, program.pmeProlate, program.pmeBeta, cutoff, cells, polynomialTerms).front());
+      add(buildNonbondedExcluded(builder, operands, flags, alchemicalOnly, program.pmeProlate, program.pmeBeta, cutoff, cells, polynomialTerms, control.coulombInternal).front());
 
     }
     if (program.pme && (terms & TermInputs::CoulombWithin) && scalesCoulomb &&
@@ -2283,7 +2286,7 @@ public:
         operands.push_back(point.physical.table("pme_near"));
       }
       auto [cells, polynomialTerms] = getProlateTableShape(control.precision);
-      add(buildNonbondedWithin(builder, operands, program.pmeProlate, program.pmeBeta, cutoff, cells, polynomialTerms).front());
+      add(buildNonbondedWithin(builder, operands, program.pmeProlate, program.pmeBeta, cutoff, cells, polynomialTerms, control.coulombInternal).front());
 
     }
     if (program.reactionField && (terms & TermInputs::CoulombExcluded) &&
@@ -2291,7 +2294,7 @@ public:
       // The field acts on the excluded pairs within the cutoff as well:
       // f q_i q_j (k r² − c), as GROMACS has it (D140).
       auto [k, c] = getReactionField(control);
-      add(buildNonbondedReactionExcluded(builder, mlir::ValueRange{point.relation("excluded"), point.physical.positions, point.physical.cell, point.physical.field("q")}, k, c, cutoff).front());
+      add(buildNonbondedReactionExcluded(builder, mlir::ValueRange{point.relation("excluded"), point.physical.positions, point.physical.cell, point.physical.field("q")}, k, c, cutoff, control.coulombInternal).front());
 
     }
     if (program.ljpme && (terms & TermInputs::LennardJonesExcluded) &&
@@ -2338,7 +2341,7 @@ public:
                      program.pmeGrid[2]};
       config.order = program.pmeOrder;
       config.beta = program.pmeBeta;
-      config.coulomb = coulombInternal;
+      config.coulomb = control.coulombInternal;
       config.prolate = program.pmeProlate;
       config.splineAssignment = config.prolate && control.pmeContinuity > 0 &&
                                 control.pmeWindow == "BSPLINE";

@@ -10,6 +10,7 @@ using namespace mdir::driver::builder;
 static void fillPairProducts(const TermInputs &context, Program::Field &field) {
   // f q_i q_j s_C of each 1-4 pair.
   const Topology &topology = context.getTopology();
+  double coulombInternal = context.getControl().coulombInternal;
   std::vector<double> products;
   products.reserve(topology.pairs.size());
   for (const Topology::Pair &pair : topology.pairs)
@@ -95,6 +96,7 @@ public:
       // so that the derivative in the charges covers them.
       if (context.hasGradientCharges()) {
         size_t scale = addTupleField(set, "tgs");
+        double coulombInternal = context.getControl().coulombInternal;
         for (const Topology::Pair &pair : topology.pairs)
           set.fields[scale].values.push_back(coulombInternal *
                                              pair.scaleCoulomb);

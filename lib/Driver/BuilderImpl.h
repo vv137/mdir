@@ -98,11 +98,6 @@ namespace mdir {
 namespace driver {
 namespace builder {
 
-/// The Coulomb constant in the units of the control file, kcal Å mol⁻¹ e⁻²,
-/// from CODATA 2018 (docs/conventions.md). An expression names it
-/// `coulomb`.
-constexpr double coulombConstant = units::coulomb;
-
 /// The parameter of a pair from those of its two particles.
 inline double mix(Mixing mixing, double a, double b) {
   switch (mixing) {
@@ -1004,9 +999,6 @@ inline llvm::Error makeError(const llvm::Twine &message) {
 //===----------------------------------------------------------------------===//
 // Runs from a topology
 //===----------------------------------------------------------------------===//
-
-/// The Coulomb constant in kJ nm mol⁻¹ e⁻², from the shared SI derivation.
-constexpr double coulombInternal = mdir::physical::coulomb;
 
 /// g(x) = exp(−x²) (1 + x² + x⁴/2), the share of the dispersion −c_i c_j /
 /// r⁶ at x = β r that the direct terms of particle mesh Ewald keep

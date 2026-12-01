@@ -86,6 +86,8 @@ private:
 
   Error readTowersShape(const toml::table &execution);
   Error readEnergy(const toml::table &table);
+  /// `coulomb_constant` of [energy] (D[coulomb-constant]).
+  Error readCoulombConstant(const toml::table &table);
   Error readPair(const toml::table &table);
   /// [[energy.triplet]]: a term over the triplets centered on each particle
   /// (D160).
@@ -1965,14 +1967,77 @@ Error Reader::readFreeEnergy(const toml::table &table) {
   return Error::success();
 }
 
+Error Reader::readCoulombConstant(const toml::table &table) {
+  const toml::node *node = table.get("coulomb_constant");
+  if (!node)
+    return Error::success();
+  control.coulombGiven = true;
+  // The presets, in kcal Å mol⁻¹ e⁻², as the programs define them (read in
+  // their sources for compatibility, issue #1047): CHARMM 51b1,
+  // CCELEC_charmm of source/ltm/consta_ltm.F90; Amber 26,
+  // AMBER_ELECTROSTATIC = 18.2223 of constants.F90 squared, the factor by
+  // which a prmtop stores each charge (Amber.cpp divides by it).
+  constexpr double charmm = 332.0716;
+  constexpr double amberCharge = 18.2223;
+  constexpr double amber = amberCharge * amberCharge;
+  const char *expected = "expected \"MDIR\", \"CHARMM\", \"AMBER\", or a "
+                         "positive finite number in kcal Ang mol^-1 e^-2 for "
+                         "'coulomb_constant'";
+  if (node->is_string()) {
+    enum class Preset { MDIR, CHARMM, AMBER } preset = Preset::MDIR;
+    if (Error error = readChoice<Preset>(table, "coulomb_constant", preset,
+                                         {{"MDIR", Preset::MDIR},
+                                          {"CHARMM", Preset::CHARMM},
+                                          {"AMBER", Preset::AMBER}})) {
+      llvm::consumeError(std::move(error));
+      return fail(*node, std::string(expected) + ", got '" +
+                             *node->value<std::string>() + "'");
+    }
+    switch (preset) {
+    case Preset::MDIR:
+      // The header's values themselves, so that the programs are those
+      // of a run without the key.
+      control.coulombSource = "MDIR";
+      control.coulombControl = mdir::physical::coulombControl;
+      control.coulombInternal = mdir::physical::coulomb;
+      return Error::success();
+    case Preset::CHARMM:
+      control.coulombSource = "CHARMM";
+      control.coulombControl = charmm;
+      break;
+    case Preset::AMBER:
+      control.coulombSource = "AMBER";
+      control.coulombControl = amber;
+      break;
+    }
+  } else if (node->is_number()) {
+    double value = *node->value<double>();
+    if (!std::isfinite(value) || !(value > 0.0))
+      return fail(*node, expected);
+    control.coulombSource = "NUMBER";
+    control.coulombControl = value;
+  } else {
+    return fail(*node, expected);
+  }
+  // kcal Å -> kJ nm, the conversion by which the header derives
+  // coulombControl from coulomb.
+  control.coulombInternal =
+      control.coulombControl *
+      (mdir::physical::kilojoulesPerKilocalorie * mdir::physical::nanometersPerAngstrom);
+  return Error::success();
+}
+
 Error Reader::readEnergy(const toml::table &table) {
   if (Error error = checkKeywords(
           table, "energy",
           {"cutoff", "switch_distance", "pairlist_distance",
-           "pruned_distance", "rebuild_interval", "lennard_jones_modifier", "coulomb_modifier", "reaction_field_dielectric", "implicit_solvent", "solvent_dielectric", "solute_dielectric", "surface_area_energy", "salt_concentration", "born_radius_cutoff", "born_radii", "pair", "bond", "angle", "dihedral", "external", "model", "function", "type",
+           "pruned_distance", "rebuild_interval", "lennard_jones_modifier", "coulomb_modifier", "coulomb_constant", "reaction_field_dielectric", "implicit_solvent", "solvent_dielectric", "solute_dielectric", "surface_area_energy", "salt_concentration", "born_radius_cutoff", "born_radii", "pair", "bond", "angle", "dihedral", "external", "model", "function", "type",
            "parameter", "compound", "triplet", "pair_override", "dispersion_correction", "electrostatics",
            "lennard_jones"},
           {}))
+    return error;
+  // Before the terms, whose expressions name it `coulomb`.
+  if (Error error = readCoulombConstant(table))
     return error;
 
   if (Error error = readPositive(table, "cutoff", control.cutoffDistance))
@@ -2361,7 +2426,7 @@ Error Reader::readEnergy(const toml::table &table) {
         llvm::StringMap<double> values, swapped;
         for (const auto &[name, value] : term.constants)
           values[name] = swapped[name] = value;
-        values["coulomb"] = swapped["coulomb"] = units::coulomb;
+        values["coulomb"] = swapped["coulomb"] = control.coulombControl;
         values["r"] = swapped["r"] = s[0];
         values["sigma"] = swapped["sigma"] = 0.5 * (s[3] + s[4]);
         values["epsilon"] = swapped["epsilon"] = std::sqrt(s[5] * s[6]);

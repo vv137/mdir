@@ -29,10 +29,6 @@ constexpr double energy = physical::kilojoulesPerKilocalorie;
 constexpr double dynePerCmToBarNm = 10.0;
 /// The molar thermal coefficient k N_A in kJ/(mol K).
 constexpr double boltzmann = physical::molarGasConstant;
-/// The Coulomb constant in the units of the control file, kcal Å mol⁻¹ e⁻²,
-/// from the SI inputs and CODATA 2022 (docs/conventions.md). An expression names it
-/// `coulomb`.
-constexpr double coulomb = physical::coulombControl;
 } // namespace units
 
 /// The period used by both the state and the pair kernels, in nm.

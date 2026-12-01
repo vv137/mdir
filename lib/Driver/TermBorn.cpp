@@ -14,6 +14,8 @@ struct BornIRConfig {
   double cutoff = 0.0, radiusCutoff = 0.0, reachCutoff = 0.0;
   double alpha = 0.0, beta = 0.0, gamma = 0.0;
   double kappa = 0.0, tau = 0.0, inverseSolute = 0.0, inverseSolvent = 0.0;
+  /// The Coulomb constant, kJ nm mol⁻¹ e⁻² (D[coulomb-constant]).
+  double coulomb = 0.0;
 };
 
 static TermIRValues buildBornContribution(mlir::OpBuilder &builder, mlir::ValueRange values, const BornIRConfig &config) {
@@ -135,8 +137,8 @@ static TermIRValues buildBornContribution(mlir::OpBuilder &builder, mlir::ValueR
   if (config.energy) {
     auto screening = [&](double factor, Value distance) -> Value {
       if (config.kappa == 0.0)
-        return constant(-factor * config.tau * coulombInternal);
-      Value cf = constant(-factor * coulombInternal);
+        return constant(-factor * config.tau * config.coulomb);
+      Value cf = constant(-factor * config.coulomb);
       Value ein = constant(config.inverseSolute),
             eout = constant(config.inverseSolvent);
       Value nkappa = constant(-config.kappa), kd = mul(nkappa, distance);
@@ -313,6 +315,7 @@ BornIRConfig BornTermBuilder::configure(const TermInputs &context, unsigned term
     config.inverseSolvent = 1.0 / control.solventDielectric;
     config.tau = config.inverseSolute - config.inverseSolvent;
     config.kappa = getDebyeKappa(control);
+    config.coulomb = control.coulombInternal;
   }
   return config;
 }

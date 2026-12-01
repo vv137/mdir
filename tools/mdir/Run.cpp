@@ -1688,6 +1688,10 @@ static int runControlImpl(StringRef controlFile, Emit emit,
         {"rigid_units_reason", control->rigidUnitsRoute.reason},
         {"rigid_units_route", getRigidUnitsJSON(*control)},
         {"pairlist_distance_angstrom", control->pairlistDistance},
+        // The Coulomb constant of every electrostatic term and where it
+        // came from (D[coulomb-constant]).
+        {"coulomb_constant", control->coulombControl},
+        {"coulomb_constant_source", control->coulombSource},
         {"pruned_distance_angstrom", control->prunedDistance != 0.0
              ? llvm::json::Value(control->prunedDistance) : llvm::json::Value(nullptr)},
         // Where each reach came from, and the search if there was one
@@ -2062,6 +2066,11 @@ static int runControlImpl(StringRef controlFile, Emit emit,
         control->distribution->transport.c_str(),
         control->distribution->traversal.c_str(), control->pairlistDistance);
   }
+  // The Coulomb constant where the key names one (D[coulomb-constant]); a
+  // run without the key prints what it printed before.
+  if (control->coulombGiven)
+    output.log.print("MDIR: Coulomb constant %.12g kcal Ang/mol/e^2 (%s)\n",
+                     control->coulombControl, control->coulombSource.c_str());
   if (program->pme)
     output.log.print("MDIR: PME force-only product rule: %s\n", pmeForceProduct);
   // The parameters that the prolate kernel derives (D266).

@@ -702,7 +702,7 @@ static llvm::Error collectPairTails(const Control &control,
         values["sigma2"] = sigma(tb, tb);
         values["epsilon1"] = epsilon(ta, ta);
         values["epsilon2"] = epsilon(tb, tb);
-        values["coulomb"] = units::coulomb;
+        values["coulomb"] = control.coulombControl;
         size_t place = 1;
         if (charged) {
           values["q1"] = keys[a][place];
