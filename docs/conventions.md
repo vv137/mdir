@@ -52,8 +52,9 @@ independently rounded literals:
 | Pressure per kJ mol⁻¹ nm⁻³ | $(10^3/N_A)/10^{-27}/10^5$ | 16.605390671738466 bar | 16.388246406847735 atm |
 | Mass-density coefficient | $10^{21}/N_A$, for molar mass in g/mol per nm³ | 0.0016605390671738467 g cm⁻³ | Same |
 
-Generalized-Born screening uses the same derived Coulomb and molar
-thermal coefficients. With $R_\mathrm{MD}=10^{-3}kN_A$ in kJ mol⁻¹ K⁻¹
+Generalized-Born screening uses the same Coulomb constant as the pair
+terms (that of `[energy] coulomb_constant`, MDIR's by default;
+D[coulomb-constant]) and the derived molar thermal coefficient. With $R_\mathrm{MD}=10^{-3}kN_A$ in kJ mol⁻¹ K⁻¹
 and salt concentration $c$ in mol/L,
 $\kappa^2 = 8\pi f N_A 10^{-24}c/(R_\mathrm{MD}\varepsilon_r T)$ in nm⁻²;
 the method's existing factor 0.73 on $\kappa$ remains unchanged.

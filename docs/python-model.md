@@ -670,3 +670,12 @@ real-space Coulomb term of PME shifted to zero at the cutoff
 (`Control::pmeShift`). As in the control file it is for PME only; a model
 with cutoff electrostatics and the shift raises `InputError` at
 `compile`. `System.truncation` remains the Lennard-Jones modifier.
+
+`System.coulomb_constant` (D[coulomb-constant], #1047) is the control
+file's `[energy] coulomb_constant`: a preset name, `"MDIR"` (the default),
+`"CHARMM"`, or `"AMBER"`, read without regard to case and returned in upper
+case, or a positive finite number in kJ nm mol⁻¹ e⁻² (a quantity of
+`openmm.unit` is converted), returned as a float. Unknown names, zero,
+negative and non-finite numbers, and booleans raise `InputError` or
+`TypeError` at assignment. One value enters every electrostatic term, as
+in the control file.
