@@ -1,0 +1,122 @@
+# [energy] coulomb_constant (D[coulomb-constant]) scales every electrostatic
+# term, and no other, by the ratio of the constants: on the dipeptide in
+# water with PME on the CPU, in double and mixed precision, the terms of
+# the log whose names begin with "Coulomb" (direct, 1-4, excluded,
+# reciprocal, self) are r = f/f0 times those of the default, the other
+# terms are unchanged, and the forces and the virial lie on the line
+# through the default and the run with 2 f0 (coulomb_constant.py). The
+# same holds for the reaction field. The default prints no line of the
+# constant, a given key prints one, and the manifest records the constant
+# and its source.
+#
+# REQUIRES: hdf5
+#
+# RUN: rm -rf %t && split-file %s %t
+# RUN: sed -i -e 's|Inputs/|%S/Inputs/|' %t/run.toml
+#
+# RUN: env MDIR=mdir PYTHON=%python sh %S/Inputs/coulomb_constant_runs.sh %t/double %t/run.toml
+# RUN: %python %S/Inputs/coulomb_constant.py %t/double 1e-9 | FileCheck %s
+# RUN: env MDIR=mdir PYTHON=%python sh %S/Inputs/coulomb_constant_runs.sh %t/mixed %t/run.toml 's|"DOUBLE"|"MIXED"|'
+# RUN: %python %S/Inputs/coulomb_constant.py %t/mixed 2e-6 | FileCheck %s
+# RUN: env MDIR=mdir PYTHON=%python sh %S/Inputs/coulomb_constant_runs.sh %t/field %t/run.toml 's|"PME"|"REACTION_FIELD"\nreaction_field_dielectric = 78.5|'
+# RUN: %python %S/Inputs/coulomb_constant.py %t/field 1e-9 | FileCheck %s --check-prefix=FIELD
+#
+# CHECK: CHARMM term Coulomb: {{.*}} (r = 1.0000237512)
+# CHECK: CHARMM term Coulomb 1-4: {{.*}} (r = 1.0000237512)
+# CHECK: CHARMM term Coulomb excluded: {{.*}} (r = 1.0000237512)
+# CHECK: CHARMM term Coulomb reciprocal: {{.*}} (r = 1.0000237512)
+# CHECK: CHARMM term Coulomb self: {{.*}} (r = 1.0000237512)
+# CHECK: CHARMM virial: {{.*}} ok
+# CHECK: CHARMM forces: {{.*}} ok
+# CHECK: CHARMM: ok
+# CHECK: AMBER term Coulomb: {{.*}} (r = 0.9999653808)
+# CHECK: AMBER virial: {{.*}} ok
+# CHECK: AMBER forces: {{.*}} ok
+# CHECK: AMBER: ok
+#
+# FIELD: CHARMM term Coulomb excluded: {{.*}} (r = 1.0000237512)
+# FIELD: CHARMM term Coulomb self: {{.*}} (r = 1.0000237512)
+# FIELD: CHARMM: ok
+# FIELD: AMBER: ok
+#
+# The log names a given constant, and only then; the manifest records it.
+# RUN: FileCheck %s --check-prefix=LOG < %t/double/charmm.log
+# RUN: FileCheck %s --check-prefix=NUMBER < %t/double/double.log
+# RUN: FileCheck %s --check-prefix=DEFAULT < %t/double/mdir.log
+# LOG: MDIR: Coulomb constant 332.0716 kcal Ang/mol/e^2 (CHARMM)
+# NUMBER: MDIR: Coulomb constant 664.127426148 kcal Ang/mol/e^2 (NUMBER)
+# DEFAULT-NOT: Coulomb constant
+#
+# RUN: sed -e 's|NAME|manifest|g' -e 's|^#CONSTANT|coulomb_constant = "Amber"|' -e 's|^checkpoint_interval = 1|&\nmanifest = "manifest.json"|' %t/run.toml > %t/manifest.toml
+# RUN: cd %t && mdir run manifest.toml > /dev/null 2>&1
+# RUN: %python %S/Inputs/manifest_schema.py %S/../../docs/run-manifest.schema.json %t/manifest.json
+# RUN: FileCheck %s --check-prefix=MANIFEST < %t/manifest.json
+# MANIFEST: "coulomb_constant":332.05221729{{0*[0-9]?[0-9]?,}}
+# MANIFEST-SAME: "coulomb_constant_source":"AMBER"
+#
+# "MDIR" is the default itself: the same terms, forces, and virial, bit for
+# bit.
+# RUN: sed -e 's|NAME|named|g' -e 's|^#CONSTANT|coulomb_constant = "MDIR"|' %t/run.toml > %t/named.toml
+# RUN: cd %t && mdir run named.toml > named.log 2>&1
+# RUN: mdir checkpoint %t/named.h5 %t/double/mdir.h5 | FileCheck %s --check-prefix=SAME
+# SAME: the states are identical
+#
+# A checkpoint of one constant does not continue under another.
+# RUN: cp %t/named.h5 %t/other.h5
+# RUN: sed -e 's|NAME|other|g' -e 's|^#CONSTANT|coulomb_constant = "CHARMM"|' -e 's|^steps      = 1|steps = 2|' %t/run.toml > %t/other.toml
+# RUN: cd %t && not mdir run --continue other.toml 2>&1 | FileCheck %s --check-prefix=CONTINUE
+# CONTINUE: [energy] coulomb_constant: "MDIR" -> "CHARMM"
+#
+# Refusals: zero, a negative number, inf, nan, an unknown name, and a value
+# of another type.
+# RUN: sed -e 's|^#CONSTANT|coulomb_constant = 0.0|' %t/run.toml > %t/zero.toml
+# RUN: not mdir check %t/zero.toml 2>&1 | FileCheck %s --check-prefix=REFUSE
+# RUN: sed -e 's|^#CONSTANT|coulomb_constant = -332.0|' %t/run.toml > %t/negative.toml
+# RUN: not mdir check %t/negative.toml 2>&1 | FileCheck %s --check-prefix=REFUSE
+# RUN: sed -e 's|^#CONSTANT|coulomb_constant = inf|' %t/run.toml > %t/inf.toml
+# RUN: not mdir check %t/inf.toml 2>&1 | FileCheck %s --check-prefix=REFUSE
+# RUN: sed -e 's|^#CONSTANT|coulomb_constant = nan|' %t/run.toml > %t/nan.toml
+# RUN: not mdir check %t/nan.toml 2>&1 | FileCheck %s --check-prefix=REFUSE
+# RUN: sed -e 's|^#CONSTANT|coulomb_constant = "GROMACS"|' %t/run.toml > %t/unknown.toml
+# RUN: not mdir check %t/unknown.toml 2>&1 | FileCheck %s --check-prefix=UNKNOWN
+# RUN: sed -e 's|^#CONSTANT|coulomb_constant = [332.0]|' %t/run.toml > %t/array.toml
+# RUN: not mdir check %t/array.toml 2>&1 | FileCheck %s --check-prefix=REFUSE
+# RUN: sed -e 's|^#CONSTANT|coulomb_constant = true|' %t/run.toml > %t/boolean.toml
+# RUN: not mdir check %t/boolean.toml 2>&1 | FileCheck %s --check-prefix=REFUSE
+# REFUSE: expected "MDIR", "CHARMM", "AMBER", or a positive finite number in kcal Ang mol^-1 e^-2 for 'coulomb_constant'
+# UNKNOWN: expected "MDIR", "CHARMM", "AMBER", or a positive finite number in kcal Ang mol^-1 e^-2 for 'coulomb_constant', got 'GROMACS'
+#
+# An integer is a number.
+# RUN: sed -e 's|^#CONSTANT|coulomb_constant = 332|' %t/run.toml > %t/integer.toml
+# RUN: mdir check %t/integer.toml > /dev/null
+
+#--- run.toml
+[input]
+topology    = "Inputs/dipeptide/dipeptide.prmtop"
+coordinates = "Inputs/dipeptide/dipeptide.inpcrd"
+
+[output]
+checkpoint = "NAME.h5"
+checkpoint_interval = 1
+energy_interval = 1
+
+[energy]
+cutoff         = 9.0
+electrostatics = "PME"
+#CONSTANT
+
+[dynamics]
+integrator = "VELOCITY_VERLET"
+time_step  = 0.000001
+steps      = 1
+
+[ensemble]
+ensemble    = "NVE"
+temperature = 300.0
+
+[boundary]
+type = "PERIODIC"
+
+[execution]
+target    = "CPU"
+precision = "DOUBLE"

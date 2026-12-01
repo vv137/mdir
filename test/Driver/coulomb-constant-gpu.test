@@ -1,0 +1,74 @@
+# [energy] coulomb_constant (D[coulomb-constant]) on the GPU: on the
+# dipeptide in water with PME, every term whose name begins with "Coulomb"
+# is r = f/f0 times that of the default for "CHARMM" and "AMBER", the other
+# terms are unchanged, and the forces and the virial lie on the line
+# through the default and the run with 2 f0 (coulomb_constant.py), on each
+# neighbor structure (MATRIX, GROUPS, TOWERS) in mixed precision and on
+# MATRIX in double precision. The bounds are relative to the largest
+# magnitude of each quantity: 1e-9 in double, 2e-6 (about 30 rounding
+# errors of binary32) in mixed.
+#
+# REQUIRES: cuda, hdf5
+#
+# RUN: rm -rf %t && split-file %s %t
+# RUN: sed -i -e 's|Inputs/|%S/Inputs/|' %t/run.toml
+#
+# RUN: env MDIR=mdir PYTHON=%python sh %S/Inputs/coulomb_constant_runs.sh %t/matrix %t/run.toml
+# RUN: %python %S/Inputs/coulomb_constant.py %t/matrix 2e-6 | FileCheck %s
+# RUN: env MDIR=mdir PYTHON=%python sh %S/Inputs/coulomb_constant_runs.sh %t/groups %t/run.toml 's|"MATRIX"|"GROUPS"|'
+# RUN: %python %S/Inputs/coulomb_constant.py %t/groups 2e-6 | FileCheck %s
+# RUN: env MDIR=mdir PYTHON=%python sh %S/Inputs/coulomb_constant_runs.sh %t/towers %t/run.toml 's|"MATRIX"|"TOWERS"|'
+# RUN: %python %S/Inputs/coulomb_constant.py %t/towers 2e-6 | FileCheck %s
+# RUN: env MDIR=mdir PYTHON=%python sh %S/Inputs/coulomb_constant_runs.sh %t/double %t/run.toml 's|"MIXED"|"DOUBLE"|'
+# RUN: %python %S/Inputs/coulomb_constant.py %t/double 1e-9 | FileCheck %s
+#
+# Each run took the structure it names.
+# RUN: grep -h 'neighbor structure' %t/groups/charmm.log | FileCheck %s --check-prefix=GROUPS
+# RUN: grep -h 'TOWERS' %t/towers/charmm.log | FileCheck %s --check-prefix=TOWERS
+# GROUPS: neighbor structure: groups of 16
+# TOWERS: TOWERS
+#
+# CHECK: CHARMM term Coulomb: {{.*}} (r = 1.0000237512)
+# CHECK: CHARMM term Coulomb 1-4: {{.*}} (r = 1.0000237512)
+# CHECK: CHARMM term Coulomb excluded: {{.*}} (r = 1.0000237512)
+# CHECK: CHARMM term Coulomb reciprocal: {{.*}} (r = 1.0000237512)
+# CHECK: CHARMM term Coulomb self: {{.*}} (r = 1.0000237512)
+# CHECK: CHARMM virial: {{.*}} ok
+# CHECK: CHARMM forces: {{.*}} ok
+# CHECK: CHARMM: ok
+# CHECK: AMBER term Coulomb: {{.*}} (r = 0.9999653808)
+# CHECK: AMBER virial: {{.*}} ok
+# CHECK: AMBER forces: {{.*}} ok
+# CHECK: AMBER: ok
+
+#--- run.toml
+[input]
+topology    = "Inputs/dipeptide/dipeptide.prmtop"
+coordinates = "Inputs/dipeptide/dipeptide.inpcrd"
+
+[output]
+checkpoint = "NAME.h5"
+checkpoint_interval = 1
+energy_interval = 1
+
+[energy]
+cutoff         = 9.0
+electrostatics = "PME"
+#CONSTANT
+
+[dynamics]
+integrator = "VELOCITY_VERLET"
+time_step  = 0.000001
+steps      = 1
+
+[ensemble]
+ensemble    = "NVE"
+temperature = 300.0
+
+[boundary]
+type = "PERIODIC"
+
+[execution]
+target             = "GPU"
+precision          = "MIXED"
+neighbor_structure = "MATRIX"
