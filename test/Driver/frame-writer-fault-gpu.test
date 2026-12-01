@@ -35,6 +35,8 @@
 # meets while the thread still holds it.
 #
 # REQUIRES: cuda
+# DEVICE-FAULTS: three runs launch a kernel that traps (MDRT_FAULT_AFTER_FRAMES,
+# MDRT_FAULT_BEFORE_COPY), which can end the context of another process (#1086)
 #
 # RUN: rm -rf %t && mkdir -p %t && split-file %S/no-cell.test %t
 # RUN: sed -e 's|Inputs/|%S/Inputs/|' \

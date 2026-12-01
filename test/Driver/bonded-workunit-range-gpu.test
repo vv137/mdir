@@ -1,4 +1,6 @@
 # REQUIRES: cuda
+# DEVICE-FAULTS: seven runs end in a trap of the checked bonded words, which
+# can end the context of another process on the device (#1086)
 # RUN: rm -rf %t
 # RUN: %python %S/Inputs/bonded_words.py mdir %t | FileCheck %s
 # CHECK: ties passed

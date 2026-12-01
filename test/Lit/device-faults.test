@@ -1,0 +1,13 @@
+# A test that declares DEVICE-FAULTS, one whose kernel fails on purpose, has
+# the device to itself: no other test that needs CUDA runs beside it, nor
+# another such test, while the others share the device (test/mdir_lit.py,
+# DeviceShTest; #1086). With lit's own ShTest the faulting tests run beside
+# the others, which the check reports. The suite declares the feature cuda
+# itself: no device is used.
+# RUN: rm -rf %t && mkdir -p %t/locked %t/plain
+# RUN: %lit -j 7 -q -Dout=%t/locked -Dgpu_workers=4 %S/Inputs/faults
+# RUN: %python %S/Inputs/check_faults.py %t/locked | FileCheck --check-prefix=ALONE %s
+# RUN: %lit -j 7 -q -Dout=%t/plain -Dgpu_workers=4 -Dplain=1 %S/Inputs/faults
+# RUN: not %python %S/Inputs/check_faults.py %t/plain | FileCheck --check-prefix=SHARED %s
+# ALONE: each faulting test had the device alone, the others shared it
+# SHARED: a faulting test shared the device: fault-

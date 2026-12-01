@@ -1,0 +1,3 @@
+# REQUIRES: cuda
+# DEVICE-FAULTS: stands for a test whose kernel fails on purpose
+# RUN: %python %record %log fault-2
