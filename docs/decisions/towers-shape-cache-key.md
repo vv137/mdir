@@ -29,4 +29,23 @@ No control-file keys, defaults, candidate sets, winner-selection rules, checkpoi
 
 ## 3. Validation
 
-In progress: cross-card (two RTX 4090 cards) and cross-box (NPT continuation frames) winner stability measurements, CPU key-invariance and negative tests, GPU cache-hit/miss integration tests, and full RTX 4090 GPU test suite.
+1. **Cross-card stability across two RTX 4090 GPUs (distinct card UUIDs, same driver, `TOWERS AUTO`, fresh `.shape` cache):**
+
+| System (`TOWERS AUTO`) | Grid / capacity | Card A winner (`median_us`) | Card B winner (`median_us`) | Card A winner on Card B ($\Delta$) |
+|---|---|---|---|---|
+| Hexagonal 34,779 NVT | `[5, 5, 11]` / `152` | `(512, 2, 2, 352, 256, 1408)` ($185.69\ \mu\mathrm{s}$) | `(512, 2, 2, 352, 256, 1408)` ($188.07\ \mu\mathrm{s}$) | identical ($+0.00\ \mu\mathrm{s}$, $+0.00\%$) |
+| Hexagonal 34,779 NPT | `[5, 5, 11]` / `152` | `(512, 2, 2, 352, 256, 1408)` ($206.73\ \mu\mathrm{s}$) | `(512, 2, 2, 352, 256, 1408)` ($209.35\ \mu\mathrm{s}$) | identical ($+0.00\ \mu\mathrm{s}$, $+0.00\%$) |
+| JAC NPT | `[7, 7, 15]` / `48` | `(256, 2, 1, 192, 192, 1152)` ($54.39\ \mu\mathrm{s}$) | `(256, 2, 1, 192, 192, 1152)` ($55.86\ \mu\mathrm{s}$) | identical ($+0.00\ \mu\mathrm{s}$, $+0.00\%$) |
+| Factor IX NPT | `[17, 10, 9]` / `80` | `(512, 2, 1, 224, 352, 2437)` ($145.18\ \mu\mathrm{s}$) | `(512, 2, 1, 224, 352, 1232)` ($142.45\ \mu\mathrm{s}$) | $142.90\ \mu\mathrm{s}$ ($+0.46\ \mu\mathrm{s}$, $+0.32\%$) |
+
+2. **Cross-box stability across NPT continuation frames (same RTX 4090, fresh `.shape` cache):**
+   - `JAC NPT`: step 0 (`[7, 7, 15]`, `cap = 48`) selects `(256, 2, 1, 192, 192, 1152)` ($54.39\ \mu\mathrm{s}$); step 2,500 changes the plate-derived `stripe` (`192` $\to$ `224`) so `launch_candidates` differs and properly misses; step 5,000 preserves `grid_bins`, `cell_capacity`, and `launch_candidates` and selects the exact same winner `(256, 2, 1, 192, 192, 1152)` ($54.39\ \mu\mathrm{s}$, $0.00\ \mu\mathrm{s}$ diff).
+   - `Hexagonal 34,779 NPT`: step 0 (`[5, 5, 11]`, `cap = 152`), step 2,500, and step 5,000 all preserve `grid_bins`, `cell_capacity`, and `launch_candidates` and select the exact same winner `(512, 2, 2, 352, 256, 1408)` ($206.73\ \mu\mathrm{s}$, $203.89\ \mu\mathrm{s}$, $203.78\ \mu\mathrm{s}$).
+3. **End-to-end cross-card and cross-box cache hits + manifest schema validation:**
+   - Populating the `v4` `.shape` cache on RTX 4090 card A and running on card B hits `selection = "grid cache"` on all four cases (`JAC NPT` step 0 and step 5,000, `Hexagonal 34,779 NPT` step 0 and step 5,000) with `cache_source.same_device = false`, distinct `device_uuid_hex` vs `device.uuid_hex`, `cache_source.same_box = true` at step 0 and `false` at step 5,000, and all start manifests passing `docs/run-manifest.schema.json`.
+4. **Unit and regression tests:**
+   - `test/Driver/towers-trial-buffers.test` (CPU): verifies `buildTowersShapeCacheKey()` determinism and misses on distinct device model, SM count, driver version, pair specialization / grid fingerprint, cutoff, and candidates.
+   - `test/Runtime/trial-abi-gpu.test`: verifies `mdrtTrialName()` returns a non-empty device name and rejects invalid arguments.
+   - `test/Driver/towers-selector-gpu.test`: verifies same-box hit (`same_device = true`, `same_box = true`), rescaled same-grid box hit (`same_box = false`, source box recorded), schedule-length change hit (`steps = 100` $\to$ `200`), changed-grid box miss (`selection = "setup trial"`), and `v4` header contents (device model present, UUID absent).
+   - `test/Driver/manifest.test` and `test/Driver/manifest-gpu.test` pass.
+5. **CPU and `double` modes:** unchanged (TOWERS runs on GPU in `mixed` precision only).
