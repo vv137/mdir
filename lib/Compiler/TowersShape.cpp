@@ -717,9 +717,91 @@ mdir::compiler::checkTowersShape(const Control &control, const System &system,
       winnerImage = std::move((*images)[0].force);
     }
     auto compiled =
-        checkRegisters((*limits)->device, *shape, winnerImage, timedVirial);
+        checkRegisters((*limits)->device, *shape, winnerImage, timedVirial,
+                       /*require=*/setup || candidates.size() <= 1);
     if (!compiled)
       return compiled.takeError();
+    if (!setup && candidates.size() > 1 &&
+        compiled->getInteger("resident_blocks").value() < shape->blocksPerSM) {
+      // Preflight evaluates a provisional shape before setup times the
+      // candidate set (#1078). When that provisional shape misses compiled
+      // occupancy, accept if another candidate satisfies it, matching
+      // timeCandidates()'s feasibility rule.
+      int firstRegs = compiled->getInteger("registers_per_thread").value();
+      int firstBlocks = compiled->getInteger("resident_blocks").value();
+      auto sameLaunch = [](const TowersShape &a, const TowersShape &b) {
+        return a.threads == b.threads && a.blocksPerSM == b.blocksPerSM &&
+               a.split == b.split && a.panel == b.panel &&
+               a.stripe == b.stripe && a.records == b.records;
+      };
+      auto tryCandidate =
+          [&](const TowersShape &candidate,
+              const std::string &image) -> llvm::Expected<bool> {
+        auto check = checkRegisters((*limits)->device, candidate, image,
+                                    timedVirial, /*require=*/false);
+        if (!check)
+          return check.takeError();
+        if (check->getInteger("resident_blocks").value() >=
+            candidate.blocksPerSM) {
+          *shape = candidate;
+          *compiled = std::move(*check);
+          return true;
+        }
+        return false;
+      };
+      bool feasible = false;
+      std::optional<size_t> probed;
+      int targetBlocks = std::max(1, firstBlocks);
+      for (int pass = 0; pass < 3 && !probed; ++pass) {
+        for (size_t i = 0; i < candidates.size(); ++i) {
+          const auto &c = candidates[i];
+          if (sameLaunch(*shape, c) || c.blocksPerSM > targetBlocks)
+            continue;
+          if (pass == 0 &&
+              (c.threads != shape->threads || c.split != shape->split))
+            continue;
+          if (pass == 1 && c.threads != shape->threads)
+            continue;
+          probed = i;
+          break;
+        }
+      }
+      if (probed) {
+        auto images = spec->compileForces({candidates[*probed]},
+                                          /*includeRetries=*/false);
+        if (!images)
+          return images.takeError();
+        auto ok = tryCandidate(candidates[*probed], (*images)[0].force);
+        if (!ok)
+          return ok.takeError();
+        feasible = *ok;
+      }
+      if (!feasible) {
+        std::vector<TowersShape> remaining;
+        for (size_t i = 0; i < candidates.size(); ++i) {
+          if ((probed && i == *probed) || sameLaunch(*shape, candidates[i]))
+            continue;
+          remaining.push_back(candidates[i]);
+        }
+        if (!remaining.empty()) {
+          auto images =
+              spec->compileForces(remaining, /*includeRetries=*/false);
+          if (!images)
+            return images.takeError();
+          for (size_t i = 0; i < remaining.size(); ++i) {
+            auto ok = tryCandidate(remaining[i], (*images)[i].force);
+            if (!ok)
+              return ok.takeError();
+            if (*ok) {
+              feasible = true;
+              break;
+            }
+          }
+        }
+      }
+      if (!feasible)
+        return occupancyRefusal(firstRegs, firstBlocks, shape->blocksPerSM);
+    }
     result["register_check"] = std::move(*compiled);
   }
   if (resolved) {
