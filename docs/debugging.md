@@ -155,6 +155,20 @@ at a later call. To find the kernel that failed:
    the tuples took outside the runtime's pool, and the pool's blocks at its
    peaks by size and use ([environment.md](environment.md)).
 
+A run can also fail where its own kernels did nothing wrong: when another
+process on the same device has a kernel that fails. With several processes
+time-sliced on one RTX 4090 (driver 595.45.04), a kernel that trapped in
+one process ended the context of another process. The kernel log of the
+host (`dmesg`) shows `Xid 43` for the process whose kernel failed and
+`Xid 109`, `CTX SWITCH TIMEOUT`, for the other process. That process
+reports `CUDA_ERROR_LAUNCH_FAILED` at its next wait and names the last
+kernel it launched, which is unrelated to the cause (#1086). Such a run
+passes when it runs alone, and `compute-sanitizer` finds nothing in it.
+Look for an `Xid 109` that names the run's process before you look for a
+defect in its kernels. The test suite gives the device to a test that
+makes a kernel fail on purpose alone
+([building.md](building.md#6-testing), D[device-faults-alone]).
+
 ## The time of the outputs
 
 `MDIR_CHECKPOINT_TIMES=1` makes `mdir run` print, on the standard error,

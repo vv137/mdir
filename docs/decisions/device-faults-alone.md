@@ -1,0 +1,52 @@
+# D[device-faults-alone]
+
+Recorded 2026-12-02.
+
+**A test whose kernel fails on purpose has the device to itself.** It
+declares `DEVICE-FAULTS: <reason>`. The suite's test format
+(`DeviceShTest` in `test/mdir_lit.py`) runs it while no other test that
+needs the GPU runs, and starts none beside it. Issues #1086 and #1028.
+
+*Cause.* On an RTX 4090 with the driver 595.45.04, several processes
+time-sliced on the device, a kernel that fails in one process ended the
+context of another process. The kernel log shows Xid 43 for the faulting
+process and Xid 109, `CTX SWITCH TIMEOUT`, for the other one. The other
+process reports `CUDA_ERROR_LAUNCH_FAILED` at its next wait, with the last
+kernel it launched. `bonded-workunit-range-gpu.test` makes seven kernels
+trap on purpose, to check the overflow checks of the bonded words. In
+suites with 12 or 16 tests at once, `barostat-rigid-gpu.test`,
+`barostat-ff19sb-gpu.test`, and `compile-cache-search-gpu.test` failed in
+this way about once a suite. Each of those failures had an Xid 109 for its
+process. Each test passed when it ran alone.
+
+*Evidence.* RTX 4090:
+
+- Six loops of `barostat-rigid-gpu`'s two runs beside a loop of the
+  trapping script: 259 traps; 269 of 351 runs failed. Each failed run had
+  an Xid 109 for its process, and no Xid 109 named another process.
+- The same loops alone: no failure (see the PR).
+- Under `MDRT_WAIT=1`, the kernel in flight at the failure was the loop
+  over pairs, the longest kernel of a step, not the PME gather that the
+  reports had named.
+- Runs in mixed precision failed less often than those in double precision
+  (11 of 41 against 61 of 94); a larger system in mixed precision, 4 of 60.
+  The longer a process's kernels, the more often it was the one on the
+  device when another failed.
+
+*Lock.* Every test that needs CUDA takes a lock of the build tree's
+`test/` directory with flock(2): shared, or exclusive for a faulting test.
+A second lock, a gate, keeps new tests from taking the shared lock while a
+faulting test waits, so that the faulting test is not passed over until
+the suite ends. The locks hold for every way the tests run: `check-mdir`,
+the helpers of a machine, and `lit` on single tests. They order the tests
+of one build tree. Another suite on the same device is kept off it by the
+lock of the device ([workflow.md](../workflow.md)).
+
+*Alternatives.*
+
+- Running the faulting tests in a second pass after the suite would hold
+  only for `check-mdir`, not for `lit` given a directory.
+- Fewer tests at once would make the failures rarer, but would not remove
+  them.
+- Making the overflow checks report through a flag instead of a trap
+  would change what a run does on overflow. That is a separate decision.
