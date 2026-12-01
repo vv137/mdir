@@ -68,7 +68,7 @@ $f$ and do not change.
 
 The Debye screening of generalized Born, $\kappa^2 = 8\pi f N_A
 10^{-24} c/(R\,\varepsilon_r T)$, takes the same $f$ (the maintainer,
-2026-12-01: one value everywhere): the header's coefficient is multiplied
+2026-12-02: one value everywhere): the header's coefficient is multiplied
 by $f/f_0$, which is exactly 1 for the default. Since $\kappa \propto
 \sqrt f$, `"CHARMM"` makes $\kappa$ larger by $\sqrt r - 1 = 1.19\times10^{-5}$
 and `"AMBER"` smaller by $1.73\times10^{-5}$; on the dipeptide with OBC2
@@ -80,7 +80,7 @@ default's alone: the screening adds $-1.0\times10^{-5}$ kcal/mol
 ## 3. Records
 
 - The checkpoint fingerprint holds the constant as resolved, as D469 does
-  for `[barostat] work` (the maintainer, 2026-12-01): no entry for MDIR's
+  for `[barostat] work` (the maintainer, 2026-12-02): no entry for MDIR's
   constant, so that `"MDIR"`, an omitted key, and the checkpoints written
   before the key are one physics; otherwise
   `[energy] coulomb_constant` with the value in kcal Å mol⁻¹ e⁻² (the
@@ -99,7 +99,7 @@ default's alone: the screening adds $-1.0\times10^{-5}$ kcal/mol
 
 ## 4. Python
 
-`mdir.System.coulomb_constant` (the maintainer, 2026-12-01) takes a preset
+`mdir.System.coulomb_constant` (the maintainer, 2026-12-02) takes a preset
 name, `"MDIR"` (the default), `"CHARMM"`, or `"AMBER"`, without regard to
 case and read back in upper case, or a positive finite number in
 kJ nm mol⁻¹ e⁻², the unit of the model's other quantities (a quantity of
