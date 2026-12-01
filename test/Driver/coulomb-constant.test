@@ -86,9 +86,19 @@
 # REFUSE: expected "MDIR", "CHARMM", "AMBER", or a positive finite number in kcal Ang mol^-1 e^-2 for 'coulomb_constant'
 # UNKNOWN: expected "MDIR", "CHARMM", "AMBER", or a positive finite number in kcal Ang mol^-1 e^-2 for 'coulomb_constant', got 'GROMACS'
 #
-# An integer is a number.
+# An integer is a number. `mdir check` names a given constant, and its
+# JSON records it for every run.
 # RUN: sed -e 's|^#CONSTANT|coulomb_constant = 332|' %t/run.toml > %t/integer.toml
-# RUN: mdir check %t/integer.toml > /dev/null
+# RUN: mdir check %t/integer.toml | FileCheck %s --check-prefix=CHECKTEXT
+# RUN: mdir check %t/integer.toml --json | FileCheck %s --check-prefix=CHECKJSON
+# RUN: mdir check %t/double/mdir.toml | FileCheck %s --check-prefix=CHECKDEFAULT
+# RUN: mdir check %t/double/mdir.toml --json | FileCheck %s --check-prefix=CHECKJSONDEFAULT
+# CHECKTEXT: coulomb constant: 332 kcal Ang/mol/e^2 (NUMBER)
+# CHECKJSON: "coulomb_constant": 332,
+# CHECKJSON-NEXT: "coulomb_constant_source": "NUMBER",
+# CHECKDEFAULT-NOT: coulomb constant
+# CHECKJSONDEFAULT: "coulomb_constant": 332.0637{{[0-9]+}},
+# CHECKJSONDEFAULT-NEXT: "coulomb_constant_source": "MDIR",
 
 #--- run.toml
 [input]
