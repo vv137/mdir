@@ -4,6 +4,9 @@
 # continuation; a stale cell (MDRT_STEP_MIRROR_FAULT) fails the bound; a
 # crushed cell stops the run.
 # REQUIRES: cuda, towers-mma, hdf5, h5py
+# DEVICE-FAULTS: the two runs of a crushed cell stop in a kernel of the
+# check of the faces, which can end the context of another process on the
+# device (#1086)
 # RUN: rm -rf %t && mkdir %t
 # RUN: %h5md_python %S/Inputs/check_step_graph_npt.py %S/Inputs/dipeptide %t mdir | FileCheck %s
 # CHECK: step graph npt: ok

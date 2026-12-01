@@ -47,6 +47,13 @@ the helpers of a machine, and `lit` on single tests. They order the tests
 of one build tree. Another suite on the same device is kept off it by the
 lock of the device ([workflow.md](../workflow.md)).
 
+*Marked tests.* `bonded-workunit-range-gpu.test` (seven traps),
+`frame-writer-fault-gpu.test` (three), and `step-graph-npt-gpu.test`: its
+two runs of a crushed cell stop the run on a device fault. A full suite of
+the change on RTX 4090, run before the last of these was marked, logged
+twelve Xid 43 and no Xid 109. Two of the twelve came from the crushed
+cell, and they occurred within the same minute.
+
 *Alternatives.*
 
 - Running the faulting tests in a second pass after the suite would hold
