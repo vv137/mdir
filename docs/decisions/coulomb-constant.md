@@ -92,4 +92,33 @@ property of the solvent, and keeps the header's $f$ (Section 4).
 
 ## 5. Validation
 
-See the pull request; summarized here when it is ready.
+`test/Driver/coulomb-constant.test` (CPU) and
+`test/Driver/coulomb-constant-gpu.test` (RTX 4090), on the dipeptide in
+water (1,168 particles, PME, cutoff 9 Å), with the checker
+`test/Driver/Inputs/coulomb_constant.py`:
+
+- every term of the log whose name begins with "Coulomb" (direct, 1-4,
+  excluded, reciprocal, self) is $r E_0$ with $r = f/f_0$
+  (1.0000237512 for `"CHARMM"`, 0.9999653808 for `"AMBER"`), to the
+  printed digits in double precision (largest relative deviation
+  $6.5\times10^{-9}$, the six printed decimals of the 1-4 term) and to
+  $8\times10^{-8}$ in mixed precision, about one rounding error of
+  binary32 (the constant and the sums in f32);
+- every other term (Lennard-Jones, bonded, dispersion) is unchanged, bit
+  for bit at the printed digits;
+- the forces and the diagonal of the virial lie on the line through the
+  default and the run with $2f_0$: in double precision within
+  $10^{-12}$ (forces) and $2\times10^{-10}$ (virial) of their largest
+  magnitudes, in mixed within $8\times10^{-7}$ and $1.1\times10^{-7}$;
+- on the CPU with PME in double and mixed precision and with the reaction
+  field in double; on the GPU with PME on MATRIX, GROUPS, and TOWERS in
+  mixed precision and on MATRIX in double;
+- `"MDIR"` gives the default's checkpoint bit for bit, and `mdir emit`
+  of the default (module and lowered stages) is byte-identical to that of
+  `main` for PME (CPU double and mixed, GPU mixed), the reaction field, a
+  plain cutoff, OBC2 generalized Born with salt, and a pair term that
+  names `coulomb`; with `"CHARMM"`, the generalized Born term and such a
+  pair term scale by $r$ as well (CPU, double);
+- the refusals (0, −332, `inf`, `nan`, `"GROMACS"`, an array, a boolean),
+  `--continue` under another constant, the log line, the manifest, and
+  `mdir check` (text and JSON).

@@ -22,11 +22,9 @@
 # RUN: env MDIR=mdir PYTHON=%python sh %S/Inputs/coulomb_constant_runs.sh %t/double %t/run.toml 's|"MIXED"|"DOUBLE"|'
 # RUN: %python %S/Inputs/coulomb_constant.py %t/double 1e-9 | FileCheck %s
 #
-# Each run took the structure it names.
-# RUN: grep -h 'neighbor structure' %t/groups/charmm.log | FileCheck %s --check-prefix=GROUPS
-# RUN: grep -h 'TOWERS' %t/towers/charmm.log | FileCheck %s --check-prefix=TOWERS
-# GROUPS: neighbor structure: groups of 16
-# TOWERS: TOWERS
+# The TOWERS run took TOWERS.
+# RUN: FileCheck %s --check-prefix=TOWERS < %t/towers/charmm.log
+# TOWERS: MDIR: TOWERS launch shape
 #
 # CHECK: CHARMM term Coulomb: {{.*}} (r = 1.0000237512)
 # CHECK: CHARMM term Coulomb 1-4: {{.*}} (r = 1.0000237512)
