@@ -983,6 +983,14 @@ llvm::Expected<Control> readControl(llvm::StringRef path,
 
 /// Validate and resolve cross-field options without parsing a file.
 llvm::Error validateControl(Control &control, llvm::StringRef context);
+/// `[energy] coulomb_constant` (D[coulomb-constant]): sets the constant of
+/// `control` to the preset `name` ("MDIR", "CHARMM", or "AMBER", without
+/// regard to case), and returns false for another name.
+bool setCoulombPreset(Control &control, llvm::StringRef name);
+/// Sets the constant of `control` to a number, in kcal Å mol⁻¹ e⁻²
+/// (`kcalAngstrom`) or in kJ nm mol⁻¹ e⁻² (`!kcalAngstrom`), positive and
+/// finite.
+void setCoulombNumber(Control &control, double value, bool kcalAngstrom);
 llvm::Error resolveControlCoupling(Control &control, llvm::StringRef context);
 
 /// A control file with every keyword of M0 and its default.

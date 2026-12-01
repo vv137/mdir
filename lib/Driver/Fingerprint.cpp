@@ -268,6 +268,23 @@ mdir::driver::getRunFingerprint(StringRef controlFile, const Control &control,
   };
   addTables("physics", {"energy", "pme", "lj_pme", "constraints",
                         "restraints", "boundary", "free_energy"});
+  // The Coulomb constant as resolved (D[coulomb-constant]): a preset and
+  // the number it names are one constant, and "MDIR" is the key not given,
+  // which has no entry, so that the checkpoints written before the key
+  // continue. The file's spelling stays `written`.
+  {
+    std::string written;
+    auto found = llvm::find_if(fingerprint, [](const FingerprintEntry &e) {
+      return e.group == "physics" && e.name == "[energy] coulomb_constant";
+    });
+    if (found != fingerprint.end()) {
+      written = found->written.empty() ? found->value : found->written;
+      fingerprint.erase(found);
+    }
+    if (control.coulombSource != "MDIR")
+      add("physics", "[energy] coulomb_constant",
+          formatNumber(control.coulombControl), written);
+  }
   addTables("coupling", {"dynamics", "ensemble", "thermostat", "barostat"},
             {"steps"});
   // The closing steps that the run takes, as resolved: `work = "AUTO"`, or

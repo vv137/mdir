@@ -1971,59 +1971,22 @@ Error Reader::readCoulombConstant(const toml::table &table) {
   const toml::node *node = table.get("coulomb_constant");
   if (!node)
     return Error::success();
-  control.coulombGiven = true;
-  // The presets, in kcal Å mol⁻¹ e⁻², as the programs define them (read in
-  // their sources for compatibility, issue #1047): CHARMM 51b1,
-  // CCELEC_charmm of source/ltm/consta_ltm.F90; Amber 26,
-  // AMBER_ELECTROSTATIC = 18.2223 of constants.F90 squared, the factor by
-  // which a prmtop stores each charge (Amber.cpp divides by it).
-  constexpr double charmm = 332.0716;
-  constexpr double amberCharge = 18.2223;
-  constexpr double amber = amberCharge * amberCharge;
   const char *expected = "expected \"MDIR\", \"CHARMM\", \"AMBER\", or a "
                          "positive finite number in kcal Ang mol^-1 e^-2 for "
                          "'coulomb_constant'";
   if (node->is_string()) {
-    enum class Preset { MDIR, CHARMM, AMBER } preset = Preset::MDIR;
-    if (Error error = readChoice<Preset>(table, "coulomb_constant", preset,
-                                         {{"MDIR", Preset::MDIR},
-                                          {"CHARMM", Preset::CHARMM},
-                                          {"AMBER", Preset::AMBER}})) {
-      llvm::consumeError(std::move(error));
-      return fail(*node, std::string(expected) + ", got '" +
-                             *node->value<std::string>() + "'");
-    }
-    switch (preset) {
-    case Preset::MDIR:
-      // The header's values themselves, so that the programs are those
-      // of a run without the key.
-      control.coulombSource = "MDIR";
-      control.coulombControl = mdir::physical::coulombControl;
-      control.coulombInternal = mdir::physical::coulomb;
-      return Error::success();
-    case Preset::CHARMM:
-      control.coulombSource = "CHARMM";
-      control.coulombControl = charmm;
-      break;
-    case Preset::AMBER:
-      control.coulombSource = "AMBER";
-      control.coulombControl = amber;
-      break;
-    }
-  } else if (node->is_number()) {
-    double value = *node->value<double>();
-    if (!std::isfinite(value) || !(value > 0.0))
-      return fail(*node, expected);
-    control.coulombSource = "NUMBER";
-    control.coulombControl = value;
-  } else {
-    return fail(*node, expected);
+    std::string name = *node->value<std::string>();
+    if (!setCoulombPreset(control, name))
+      return fail(*node, std::string(expected) + ", got '" + name + "'");
+    noteChoice(*node, control.coulombSource);
+    return Error::success();
   }
-  // kcal Å -> kJ nm, the conversion by which the header derives
-  // coulombControl from coulomb.
-  control.coulombInternal =
-      control.coulombControl *
-      (mdir::physical::kilojoulesPerKilocalorie * mdir::physical::nanometersPerAngstrom);
+  if (!node->is_number())
+    return fail(*node, expected);
+  double value = *node->value<double>();
+  if (!std::isfinite(value) || !(value > 0.0))
+    return fail(*node, expected);
+  setCoulombNumber(control, value, /*kcalAngstrom=*/true);
   return Error::success();
 }
 
@@ -4253,4 +4216,47 @@ precision = "MIXED"             # SINGLE, MIXED, DOUBLE
 # force_constant    = 10.0            # kcal/mol/Å²
 # reference_scaling = "CENTER"        # or "ALL", under a barostat
 )TOML";
+}
+
+bool mdir::driver::setCoulombPreset(Control &control, StringRef name) {
+  // The presets, in kcal Å mol⁻¹ e⁻², as the programs define them (read in
+  // their sources for compatibility, issue #1047): CHARMM 51b1,
+  // CCELEC_charmm of source/ltm/consta_ltm.F90; Amber 26,
+  // AMBER_ELECTROSTATIC = 18.2223 of constants.F90 squared, the factor by
+  // which a prmtop stores each charge (Amber.cpp divides by it).
+  constexpr double charmm = 332.0716;
+  constexpr double amberCharge = 18.2223;
+  constexpr double amber = amberCharge * amberCharge;
+  if (name.equals_insensitive("MDIR")) {
+    // The header's values themselves, so that the programs are those of a
+    // run without the key.
+    control.coulombGiven = true;
+    control.coulombSource = "MDIR";
+    control.coulombControl = mdir::physical::coulombControl;
+    control.coulombInternal = mdir::physical::coulomb;
+    return true;
+  }
+  double value;
+  if (name.equals_insensitive("CHARMM"))
+    value = charmm;
+  else if (name.equals_insensitive("AMBER"))
+    value = amber;
+  else
+    return false;
+  setCoulombNumber(control, value, /*kcalAngstrom=*/true);
+  control.coulombSource = name.upper();
+  return true;
+}
+
+void mdir::driver::setCoulombNumber(Control &control, double value,
+                                    bool kcalAngstrom) {
+  // kcal Å <-> kJ nm, the conversion by which the header derives
+  // coulombControl from coulomb.
+  constexpr double factor =
+      mdir::physical::kilojoulesPerKilocalorie *
+      mdir::physical::nanometersPerAngstrom;
+  control.coulombGiven = true;
+  control.coulombSource = "NUMBER";
+  control.coulombControl = kcalAngstrom ? value : value / factor;
+  control.coulombInternal = kcalAngstrom ? value * factor : value;
 }
