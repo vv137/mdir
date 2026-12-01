@@ -8,10 +8,16 @@ device; Sections 5.4 and 5.5 treat the dispersion beyond the cutoff, by a
 correction and by the same mesh; Section 5.6 a second kernel of the splitting and the spreading. Internally the energies are in kJ/mol and the Coulomb constant is
 $f = 138.93545755023302$ kJ nm/(mol e²), derived from the SI defining
 constants [[BIPM2019]](references.md#bipm2019) and CODATA 2022 permittivity
-[[Mohr2025]](references.md#mohr2025), whatever the format of the
-input: Amber's constant is smaller by a factor 1.0000346 and CHARMM's
+[[Mohr2025]](references.md#mohr2025), by default whatever the format of
+the input: Amber's constant is smaller by a factor 1.0000346 and CHARMM's
 larger by 1.0000238, so the electrostatic terms of the same charges differ
-from those programs' by these factors (Section 9.1).
+from those programs' by these factors (Section 9.1). `[energy]
+coulomb_constant` (D[coulomb-constant], Appendix A) takes either program's
+value, $18.2223^2$ or 332.0716 kcal Å/(mol e²), or a number instead; the
+one value then multiplies every term of this section, direct and
+reciprocal, the self and excluded-pair terms, and the pairs three bonds
+apart, and with them the forces and the virial, since each is linear in
+$f$.
 
 The compiler builds each mesh stage for the chosen window, splitting and cell.
 The window determines the assignment weights and slopes, the splitting

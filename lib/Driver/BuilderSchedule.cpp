@@ -295,7 +295,7 @@ llvm::Error Builder::emitEntry() {
     config.dependent = control.dependentTerms;
     if (config.deviceBatch && control.frameBatchTunables) {
       auto parameters = makeFrameBatchParameterPlan(program,
-          *control.frameBatchTunables, control, system, coulombInternal);
+          *control.frameBatchTunables, control, system, control.coulombInternal);
       if (!parameters) return parameters.takeError();
       auto tails = makeFrameBatchTailPlan(*this, program, *control.frameBatchTunables,
           parameters->offsets);

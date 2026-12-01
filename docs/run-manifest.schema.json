@@ -594,6 +594,13 @@
               "type": "number",
               "minimum": 0
             },
+            "coulomb_constant": {
+              "type": "number",
+              "minimum": 0
+            },
+            "coulomb_constant_source": {
+              "enum": ["MDIR", "CHARMM", "AMBER", "NUMBER"]
+            },
             "trajectory_format": {
               "enum": [
                 null,
@@ -1197,6 +1204,8 @@
             "rigid_units_reason",
             "rigid_units_route",
             "pairlist_distance_angstrom",
+            "coulomb_constant",
+            "coulomb_constant_source",
             "pruned_distance_angstrom",
             "pairlist_distance_source",
             "pruned_distance_source",

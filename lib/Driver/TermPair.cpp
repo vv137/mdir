@@ -44,6 +44,8 @@ struct TopologyPairIRConfig {
   std::vector<std::string> stems;
   std::array<bool, 6> lookups{};
   bool grouped = false, coulomb = false, switched = false;
+  /// The Coulomb constant that `coulomb` names, kcal Å mol⁻¹ e⁻².
+  double coulombValue = 0.0;
   double switchFrom = 0.0;
   mdir::md::Truncation modifier = mdir::md::Truncation::None;
   size_t gatheredCount = 0, sigmaTable = 0, epsilonTable = 0,
@@ -58,6 +60,8 @@ struct BarePairIRConfig {
   ExpressionIR expression;
   std::string termName;
   bool coulomb = false, tableParameters = false, switched = false;
+  /// The Coulomb constant that `coulomb` names, kcal Å mol⁻¹ e⁻².
+  double coulombValue = 0.0;
   double switchFrom = 0.0;
   mdir::md::Truncation modifier = mdir::md::Truncation::None;
   size_t gatheredCount = 0;
@@ -136,7 +140,7 @@ static mlir::Value buildTopologyPairContribution(mlir::OpBuilder &builder, mlir:
     bindings[lookupNames[c]] = mul(raw, sigma ? angstrom : kcal);
   }
   if (config.coulomb)
-    bindings["coulomb"] = constant(coulombConstant);
+    bindings["coulomb"] = constant(config.coulombValue);
   for (const auto &entry : config.constants) {
     if (entry.argument)
       continue;
@@ -213,7 +217,7 @@ static TermIRValues buildBarePairContribution(mlir::OpBuilder &builder, mlir::Va
     for (const auto &[name, value] : config.constants)
       bindings[name] = constant(value);
     if (config.coulomb)
-      bindings["coulomb"] = constant(coulombConstant);
+      bindings["coulomb"] = constant(config.coulombValue);
     for (const auto &[name, slot] : config.tables)
       bindings[name] = mdir::md::LookupOp::create(
           builder, loc, builder.getF64Type(), values[slot],
@@ -515,6 +519,7 @@ public:
       config.grouped = grouped;
       config.stems = stems;
       config.coulomb = uses("coulomb");
+      config.coulombValue = control.coulombControl;
       const std::array<StringRef, 6> lookupNames = {
           "sigma", "epsilon", "sigma1", "sigma2", "epsilon1", "epsilon2"};
       for (size_t c = 0; c != lookupNames.size(); ++c)
@@ -621,6 +626,7 @@ public:
       config.termName = term.name;
       config.tableParameters = !termTables[index].empty();
       config.coulomb = llvm::is_contained(expression.getNames(), "coulomb");
+      config.coulombValue = control.coulombControl;
       for (const auto &entry : term.constants)
         config.constants.push_back(entry);
       TermIRValues values{state.neighborhood, state.positions, state.cell};
@@ -844,7 +850,7 @@ llvm::Error PairTermBuilder::collectPairValues(
   for (unsigned a = 0; a != count; ++a)
     for (unsigned b = 0; b != count; ++b) {
       llvm::StringMap<double> &pair = values[a][b];
-      pair["coulomb"] = coulombConstant;
+      pair["coulomb"] = control.coulombControl;
       for (auto &[name, value] : term.constants)
         pair[name] = value;
       for (const Parameter &parameter : parameters) {

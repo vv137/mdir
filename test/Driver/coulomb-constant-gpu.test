@@ -1,0 +1,87 @@
+# [energy] coulomb_constant (D[coulomb-constant]) on the GPU: on the
+# dipeptide in water with PME, every term whose name begins with "Coulomb"
+# is r = f/f0 times that of the default for "CHARMM" and "AMBER", the other
+# terms are unchanged, and the forces and the virial lie on the line
+# through the default and the run with 2 f0 (coulomb_constant.py), on each
+# neighbor structure (MATRIX, GROUPS, TOWERS) in mixed precision and on
+# MATRIX in double precision. The bounds are relative to the largest
+# magnitude of each quantity: 1e-9 in double, 2e-6 (about 30 rounding
+# errors of binary32) in mixed.
+#
+# REQUIRES: cuda, hdf5
+#
+# RUN: rm -rf %t && split-file %s %t
+# RUN: sed -i -e 's|Inputs/|%S/Inputs/|' %t/run.toml
+#
+# RUN: env MDIR=mdir PYTHON=%python sh %S/Inputs/coulomb_constant_runs.sh %t/matrix %t/run.toml
+# RUN: %python %S/Inputs/coulomb_constant.py %t/matrix 2e-6 | FileCheck %s
+# RUN: env MDIR=mdir PYTHON=%python sh %S/Inputs/coulomb_constant_runs.sh %t/groups %t/run.toml 's|"MATRIX"|"GROUPS"|'
+# RUN: %python %S/Inputs/coulomb_constant.py %t/groups 2e-6 | FileCheck %s
+# RUN: env MDIR=mdir PYTHON=%python sh %S/Inputs/coulomb_constant_runs.sh %t/towers %t/run.toml 's|"MATRIX"|"TOWERS"|'
+# RUN: %python %S/Inputs/coulomb_constant.py %t/towers 2e-6 | FileCheck %s
+# RUN: env MDIR=mdir PYTHON=%python sh %S/Inputs/coulomb_constant_runs.sh %t/double %t/run.toml 's|"MIXED"|"DOUBLE"|'
+# RUN: %python %S/Inputs/coulomb_constant.py %t/double 1e-9 | FileCheck %s
+#
+# Charges ten times larger with f0/100 define the same run: ten steps of
+# 1 fs, energies at the last only, so that the steps between take the
+# force-only routes, give the default's state to rounding: within 1e-9 of
+# the largest magnitude of each field in double precision, and within 1e-3
+# in mixed, where the binary32 rounding of the forces, different for the
+# two charge sets, grows over the steps; a path left on f0 would be off by
+# a factor of 100.
+# RUN: env MDIR=mdir PYTHON=%python sh %S/Inputs/coulomb_constant_invariance.sh %t/same-matrix %t/run.toml %S/Inputs/dipeptide/dipeptide.prmtop 's|^time_step  = 0.000001|time_step = 0.001|' 's|^steps      = 1|steps = 10|' 's|^checkpoint_interval = 1|checkpoint_interval = 10|' 's|^energy_interval = 1|energy_interval = 10|'
+# RUN: %python %S/Inputs/compare_states.py %t/same-matrix/base %t/same-matrix/ten 1e-3 | FileCheck %s --check-prefix=SAME10
+# RUN: env MDIR=mdir PYTHON=%python sh %S/Inputs/coulomb_constant_invariance.sh %t/same-towers %t/run.toml %S/Inputs/dipeptide/dipeptide.prmtop 's|^time_step  = 0.000001|time_step = 0.001|' 's|^steps      = 1|steps = 10|' 's|^checkpoint_interval = 1|checkpoint_interval = 10|' 's|^energy_interval = 1|energy_interval = 10|' 's|"MATRIX"|"TOWERS"|'
+# RUN: %python %S/Inputs/compare_states.py %t/same-towers/base %t/same-towers/ten 1e-3 | FileCheck %s --check-prefix=SAME10
+# RUN: env MDIR=mdir PYTHON=%python sh %S/Inputs/coulomb_constant_invariance.sh %t/same-double %t/run.toml %S/Inputs/dipeptide/dipeptide.prmtop 's|^time_step  = 0.000001|time_step = 0.001|' 's|^steps      = 1|steps = 10|' 's|^checkpoint_interval = 1|checkpoint_interval = 10|' 's|^energy_interval = 1|energy_interval = 10|' 's|"MIXED"|"DOUBLE"|'
+# RUN: %python %S/Inputs/compare_states.py %t/same-double/base %t/same-double/ten 1e-9 | FileCheck %s --check-prefix=SAME10
+# SAME10: states: ok
+#
+# The TOWERS run took TOWERS.
+# RUN: FileCheck %s --check-prefix=TOWERS < %t/towers/charmm.log
+# TOWERS: MDIR: TOWERS launch shape
+#
+# CHECK: CHARMM term Coulomb: {{.*}} (r = 1.0000237512)
+# CHECK: CHARMM term Coulomb 1-4: {{.*}} (r = 1.0000237512)
+# CHECK: CHARMM term Coulomb excluded: {{.*}} (r = 1.0000237512)
+# CHECK: CHARMM term Coulomb reciprocal: {{.*}} (r = 1.0000237512)
+# CHECK: CHARMM term Coulomb self: {{.*}} (r = 1.0000237512)
+# CHECK: CHARMM virial: {{.*}} ok
+# CHECK: CHARMM forces: {{.*}} ok
+# CHECK: CHARMM: ok
+# CHECK: AMBER term Coulomb: {{.*}} (r = 0.9999653808)
+# CHECK: AMBER virial: {{.*}} ok
+# CHECK: AMBER forces: {{.*}} ok
+# CHECK: AMBER: ok
+
+#--- run.toml
+[input]
+topology    = "Inputs/dipeptide/dipeptide.prmtop"
+coordinates = "Inputs/dipeptide/dipeptide.inpcrd"
+
+[output]
+checkpoint = "NAME.h5"
+checkpoint_interval = 1
+energy_interval = 1
+
+[energy]
+cutoff         = 9.0
+electrostatics = "PME"
+#CONSTANT
+
+[dynamics]
+integrator = "VELOCITY_VERLET"
+time_step  = 0.000001
+steps      = 1
+
+[ensemble]
+ensemble    = "NVE"
+temperature = 300.0
+
+[boundary]
+type = "PERIODIC"
+
+[execution]
+target             = "GPU"
+precision          = "MIXED"
+neighbor_structure = "MATRIX"

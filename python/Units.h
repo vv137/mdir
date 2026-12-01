@@ -28,6 +28,7 @@ inline constexpr Unit second{"second", "s"};
 inline constexpr Unit charge{"elementary_charge", "e"};
 inline constexpr Unit energy{"kilojoule_per_mole", "kJ/mol"};
 inline constexpr Unit force{"kilojoule_per_mole/nanometer", "kJ/mol/nm"};
+inline constexpr Unit coulomb{"kilojoule_per_mole*nanometer/elementary_charge**2", "kJ nm/mol/e^2"};
 
 inline bool isQuantity(py::handle value) {
   return py::hasattr(value, "value_in_unit_system");

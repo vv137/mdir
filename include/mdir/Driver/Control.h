@@ -8,6 +8,7 @@
 #include "mdir/Driver/Expression.h"
 #include "mdir/Driver/Topology.h"
 #include "mdir/Driver/Trajectory.h"
+#include "mdir/Support/PhysicalConstants.h"
 
 #include "llvm/ADT/StringMap.h"
 #include "llvm/ADT/StringRef.h"
@@ -712,6 +713,17 @@ struct Control {
   int64_t pmeContinuity = 0, pmeBasisTerms = 0;
   std::string pmeWindow;
   bool pmeShift = false;
+  /// `[energy] coulomb_constant` (D[coulomb-constant]): the Coulomb
+  /// constant f of every electrostatic term, in kcal Å mol⁻¹ e⁻² as the
+  /// control file writes it (`coulombControl`) and in kJ nm mol⁻¹ e⁻² as the
+  /// builder takes it (`coulombInternal`). Without the key, or with
+  /// "MDIR", both are those of the header (CODATA 2022), bit for bit;
+  /// `coulombSource` is "MDIR", "CHARMM", "AMBER", or "NUMBER", and
+  /// `coulombGiven` says whether the key was given.
+  double coulombControl = physical::coulombControl;
+  double coulombInternal = physical::coulomb;
+  std::string coulombSource = "MDIR";
+  bool coulombGiven = false;
   /// The influence function: that of Essmann et al. times a factor for
   /// each edge that the aliasing of the B-splines sets, as sander has it,
   /// or that of Essmann et al. alone, as GROMACS has it
@@ -971,6 +983,14 @@ llvm::Expected<Control> readControl(llvm::StringRef path,
 
 /// Validate and resolve cross-field options without parsing a file.
 llvm::Error validateControl(Control &control, llvm::StringRef context);
+/// `[energy] coulomb_constant` (D[coulomb-constant]): sets the constant of
+/// `control` to the preset `name` ("MDIR", "CHARMM", or "AMBER", without
+/// regard to case), and returns false for another name.
+bool setCoulombPreset(Control &control, llvm::StringRef name);
+/// Sets the constant of `control` to a number, in kcal Å mol⁻¹ e⁻²
+/// (`kcalAngstrom`) or in kJ nm mol⁻¹ e⁻² (`!kcalAngstrom`), positive and
+/// finite.
+void setCoulombNumber(Control &control, double value, bool kcalAngstrom);
 llvm::Error resolveControlCoupling(Control &control, llvm::StringRef context);
 
 /// A control file with every keyword of M0 and its default.

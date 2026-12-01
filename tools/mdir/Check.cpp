@@ -544,7 +544,7 @@ static void checkCutoffJump(const Control &control, const System &system,
   double slope = tail / (rc * rc) + 2.0 * beta *
                                         std::exp(-beta * beta * rc * rc) /
                                         (std::sqrt(M_PI) * rc);
-  double jump = mdir::physical::coulomb * product * slope;
+  double jump = control.coulombInternal * product * slope;
   constexpr double limit = 1.0; // kJ/mol/nm
   if (!(jump > limit))
     return;
@@ -630,6 +630,11 @@ static void describeRun(const Control &control, const System &system,
   }
   std::printf("cutoff:             %g Ang\n", control.cutoffDistance);
   std::printf("electrostatics:     %s\n", getElectrostatics(control));
+  // A given Coulomb constant (D[coulomb-constant]); without the key the
+  // output is that of before.
+  if (control.coulombGiven)
+    std::printf("coulomb constant:   %.12g kcal Ang/mol/e^2 (%s)\n",
+                control.coulombControl, control.coulombSource.c_str());
   // The learned potentials (D270), which the plugin loads
   // when the run starts.
   for (const Control::ModelTerm &term : control.models) {
@@ -808,6 +813,8 @@ static llvm::json::Object makeJSON(const Control &control, const System &system,
                           : control.anisotropic ? "ANISOTROPIC" : "ISOTROPIC"},
       {"cutoff_angstrom", control.cutoffDistance},
       {"electrostatics", getElectrostatics(control)},
+      {"coulomb_constant", control.coulombControl},
+      {"coulomb_constant_source", control.coulombSource},
       {"pme", nullptr},
       {"constraints", Object{{"distances", system.numConstraints},
                               {"hydrogen_bonds", control.rigidBonds},
