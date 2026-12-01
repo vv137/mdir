@@ -15,6 +15,7 @@ Changes:
   - query device model name (`mdrtTrialName`) and SM count (`MDRT_TRIAL_MULTIPROCESSOR_COUNT`) in `deviceLimits()` alongside the lowercase 32-hex device UUID and driver version;
   - extract `buildTowersShapeCacheKey()` using `towers-moving-split-timing-v4` keyed on build salt, JSON-quoted device model name, SM count, driver version, pair specialization fingerprint, cutoff bits, and candidate list (omitting UUID and box/tilt);
   - store `cache_source` (`device_name`, `device_uuid_hex`, `driver_version`, `box_nm`, `tilt_nm`, plus internal exact box/tilt hex bits) in `.shape` cache entries and emit `cache_source` with `same_device` and `same_box` booleans on `"grid cache"` hits.
+- `lib/Compiler/TowersSpecialization.cpp`: canonicalize `computeFingerprint()` by cloning `term`, `correction`, and referenced `memref.global` radial tables into a self-contained module with canonical symbol (`@g0`, `@g1`, ...) and SSA names so unrelated schedule or checkpoint IR outside the pair region cannot shift the fingerprint on continuations or step-count changes.
 - `docs/run-manifest.schema.json`: add `cache_source` under `effective.towers_shape`.
 - Tests: `test/Runtime/Inputs/trial_abi.c`, `test/Driver/TowersTrialBuffersTest.cpp`, `test/Driver/Inputs/check_towers_selector.py`.
 

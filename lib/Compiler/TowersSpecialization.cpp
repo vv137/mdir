@@ -7,10 +7,12 @@
 #include "mdir/Dialect/MD/MDOps.h"
 #include "mdir/Driver/RigidUnits.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
+#include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/Vector/IR/VectorOps.h"
 #include "mlir/IR/Diagnostics.h"
+#include "mlir/IR/IRMapping.h"
 #include "mlir/Parser/Parser.h"
 #include "mlir/Pass/PassManager.h"
 #include "mlir/Pass/PassRegistry.h"
@@ -92,30 +94,60 @@ std::string computeFingerprint(ModuleOp module, md_exec::PairForOp term,
      << int(layout.growCells) << " "
      << llvm::format_hex(llvm::bit_cast<uint64_t>(layout.adaptiveCutoff), 18)
      << "\n";
-  OpPrintingFlags flags;
-  flags.printGenericOpForm();
-  llvm::SetVector<Value> captures;
-  getUsedValuesDefinedAbove(term->getRegion(0), term->getRegion(0), captures);
-  if (correction)
-    getUsedValuesDefinedAbove(correction->getRegion(0),
-                              correction->getRegion(0), captures);
-  llvm::StringSet<> seenGlobals;
-  for (Value v : captures) {
+  // Print the specialized pair term(s) and referenced radial tables in a
+  // self-contained module with canonical symbol and SSA names so unrelated
+  // schedule or checkpoint IR outside the pair region does not shift the
+  // fingerprint (D[towers-shape-cache-key]).
+  OwningOpRef<ModuleOp> canonical(ModuleOp::create(term.getLoc()));
+  OpBuilder cb = OpBuilder::atBlockEnd(canonical->getBody());
+  IRMapping map;
+  llvm::DenseMap<StringRef, std::string> globalNames;
+  llvm::SetVector<Value> external;
+  for (md_exec::PairForOp region : {term, correction}) {
+    if (!region)
+      continue;
+    getUsedValuesDefinedAbove(region->getRegion(0), region->getRegion(0),
+                              external);
+    for (Value operand : region->getOperands())
+      external.insert(operand);
+  }
+  SmallVector<Type> argTypes;
+  SmallVector<Value> argValues;
+  SmallVector<std::pair<memref::GetGlobalOp, std::string>> globals;
+  for (Value v : external) {
     if (auto gg = v.getDefiningOp<memref::GetGlobalOp>()) {
-      if (seenGlobals.insert(gg.getName()).second) {
+      auto [it, inserted] = globalNames.try_emplace(
+          gg.getName(), "g" + std::to_string(globalNames.size()));
+      if (inserted) {
         if (auto global = module.lookupSymbol<memref::GlobalOp>(gg.getName())) {
-          global.print(os, flags);
-          os << "\n";
+          auto cloned = cast<memref::GlobalOp>(cb.clone(*global));
+          cloned.setSymName(it->second);
         }
       }
+      globals.emplace_back(gg, it->second);
+    } else {
+      argValues.push_back(v);
+      argTypes.push_back(v.getType());
     }
   }
-  term.print(os, flags);
-  os << "\n";
-  if (correction) {
-    correction.print(os, flags);
-    os << "\n";
+  auto fn = func::FuncOp::create(cb, term.getLoc(), "pair_fingerprint",
+                                 cb.getFunctionType(argTypes, {}));
+  Block *entry = fn.addEntryBlock();
+  cb.setInsertionPointToStart(entry);
+  for (auto [v, arg] : llvm::zip(argValues, entry->getArguments()))
+    map.map(v, arg);
+  for (auto &[gg, sym] : globals) {
+    Value g = memref::GetGlobalOp::create(cb, gg.getLoc(), gg.getType(), sym);
+    map.map(gg.getResult(), g);
   }
+  cb.clone(*term, map);
+  if (correction)
+    cb.clone(*correction, map);
+  func::ReturnOp::create(cb, term.getLoc());
+  OpPrintingFlags flags;
+  flags.printGenericOpForm();
+  canonical->print(os, flags);
+  os << "\n";
   return compiler::getCacheEntryName(text, "");
 }
 } // namespace

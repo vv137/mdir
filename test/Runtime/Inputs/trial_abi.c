@@ -45,6 +45,11 @@ int main(void) {
   CUcontext current;
 
   CHECK(mdrtTrialDevice(0, &device));
+  char name[256] = {0};
+  CHECK(mdrtTrialName(device, name, (int32_t)sizeof(name)));
+  require(name[0] != '\0', "non-empty device name");
+  require(mdrtTrialName(device, NULL, 16) != 0, "null name status");
+  require(mdrtTrialName(device, name, 0) != 0, "zero-length name status");
   CHECK(mdrtTrialOpen(device, 2, &trial, NULL));
   CHECK(mdrtTrialStart(trial));
   CHECK(mdrtTrialAllocate(trial, sizeof(input), input, &pointer, NULL));

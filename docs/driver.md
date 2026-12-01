@@ -564,8 +564,14 @@ report includes `winner`, `winner_cell`, `winner_index`, `timed_candidates`,
 best launches of the available splits. A split's `spread_us` is its fourth
 sample minus its second in sorted order. `below_noise` is true when the
 winning split's fourth sample reaches the runner-up split's second. A cache hit has
-`selection = "grid cache"`, sets `trial_cost_ms` to zero and keeps the
-original cost in `recorded_trial_cost_ms`. Setup compiles the shared rebuild
+`selection = "grid cache"`, sets `trial_cost_ms` to zero, keeps the
+original cost in `recorded_trial_cost_ms`, and reports `cache_source`
+(`device_name`, `device_uuid_hex`, `driver_version`, `box_nm`, `tilt_nm`,
+`same_device`, `same_box`). The `.shape` cache key matches the device model,
+SM count, CUDA driver version, lowered pair specialization fingerprint (grid
+dimensions, cell height, and cell capacity), cutoff, and feasible candidates,
+so other cards of the same model and NPT continuations on the same grid reuse
+the cached winner (D[towers-shape-cache-key]). Setup compiles the shared rebuild
 and input kernels once per pack mode, checks the grid cache from the lowered
 pair specialization fingerprint before compiling any force kernel, and lowers
 candidate force and stripe-retry GPU modules in parallel across

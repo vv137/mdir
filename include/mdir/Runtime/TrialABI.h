@@ -48,6 +48,7 @@ enum MdrtTrialStage {
   ENTRY(int32_t, Device, (int32_t ordinal, int32_t *device))                   \
   ENTRY(int32_t, Attribute, (int32_t device, int32_t attribute, int32_t *value))\
   ENTRY(int32_t, Identity, (int32_t device, char uuid[16], int32_t *version))  \
+  ENTRY(int32_t, Name, (int32_t device, char *name, int32_t length))           \
   ENTRY(int32_t, Open, (int32_t device, int32_t events, void **trial,          \
                         int32_t *stage))                                       \
   ENTRY(int32_t, Start, (void *trial))                                         \

@@ -36,7 +36,9 @@ llvm::Error refusal(llvm::StringRef reason) {
 struct Limits {
   bool supportsMma;
   std::string uuid;
+  std::string name;
   int driver;
+  int multiprocessors;
   int device, blockBytes, smBytes, reserved, threads, smThreads, blocks;
 };
 llvm::Expected<std::optional<Limits>>
@@ -63,14 +65,19 @@ deviceLimits(bool requireMma, std::optional<int64_t> ordinal) {
             {&l.reserved, MDRT_TRIAL_RESERVED_SHARED_MEMORY_PER_BLOCK},
             {&l.threads, MDRT_TRIAL_MAX_THREADS_PER_BLOCK},
             {&l.smThreads, MDRT_TRIAL_MAX_THREADS_PER_MULTIPROCESSOR},
-            {&l.blocks, MDRT_TRIAL_MAX_BLOCKS_PER_MULTIPROCESSOR}}) {
+            {&l.blocks, MDRT_TRIAL_MAX_BLOCKS_PER_MULTIPROCESSOR},
+            {&l.multiprocessors, MDRT_TRIAL_MULTIPROCESSOR_COUNT}}) {
         if (api->Attribute(device, key, field))
           return refusal("could not query CUDA launch limits");
       }
       char uuid[16];
-      if (api->Identity(device, uuid, &l.driver))
+      char name[256] = {};
+      if (api->Identity(device, uuid, &l.driver) ||
+          api->Name(device, name, sizeof(name)))
         return refusal("could not query CUDA device identity");
-      l.uuid = llvm::toHex(llvm::StringRef(uuid, sizeof(uuid)));
+      l.uuid = llvm::toHex(llvm::StringRef(uuid, sizeof(uuid)),
+                           /*LowerCase=*/true);
+      l.name = name;
       l.device = device;
       return l;
     }
@@ -375,20 +382,45 @@ timeCandidates(const Control &control, const System &system,
     report["trial_cost_ms"] = 0.0;
     return candidates.front();
   }
-  // Include the pair specialization fingerprint, the device identity, the box
-  // and the feasible proposals. Frames on the same grid can reuse the winning
-  // launch without compiling any force kernel first (D471).
-  std::string key = compiler::getCacheSalt();
-  llvm::raw_string_ostream os(key);
-  os << "\ntowers-moving-split-timing-v3 " << limits.uuid << " "
-     << limits.driver << " " << spec.fingerprint() << " " << layout.cells()
-     << " " << llvm::format_hex(llvm::bit_cast<uint64_t>(cutoff), 18);
-  for (double length : system.box)
-    os << " " << llvm::format_hex(llvm::bit_cast<uint64_t>(length), 18);
-  for (double tilt : system.tilt)
-    os << " " << llvm::format_hex(llvm::bit_cast<uint64_t>(tilt), 18);
+  // Key on the device model, SM count, driver version, pair specialization
+  // fingerprint (which includes the 3D grid, cell height, and cell capacity),
+  // cutoff, and feasible proposals—omitting per-card UUID and exact box/tilt
+  // bits so other cards of the same model and NPT continuations on the same
+  // grid reuse the winning launch (D[towers-shape-cache-key]).
+  auto doubleTripleBits = [](const double (&v)[3]) {
+    llvm::json::Array out;
+    for (double x : v)
+      out.push_back(
+          llvm::formatv("{0}", llvm::format_hex(llvm::bit_cast<uint64_t>(x), 18))
+              .str());
+    return out;
+  };
+  auto doubleTripleJson = [](const double (&v)[3]) {
+    return llvm::json::Array{v[0], v[1], v[2]};
+  };
+  auto arrayMatches = [](const llvm::json::Array *saved,
+                         const llvm::json::Array &current) {
+    if (!saved || saved->size() != current.size())
+      return false;
+    for (size_t i = 0; i < current.size(); ++i)
+      if ((*saved)[i] != current[i])
+        return false;
+    return true;
+  };
+  TowersShapeCacheKeyInputs keyInputs;
+  keyInputs.cacheSalt = compiler::getCacheSalt();
+  keyInputs.deviceName = limits.name;
+  keyInputs.multiprocessors = limits.multiprocessors;
+  keyInputs.driverVersion = limits.driver;
+  keyInputs.specFingerprint = spec.fingerprint();
+  keyInputs.cutoff = cutoff;
+  keyInputs.candidates.reserve(candidates.size());
   for (const auto &s : candidates)
-    os << "\n" << Value(fields(s, false));
+    keyInputs.candidates.push_back(
+        llvm::formatv("{0}", Value(fields(s, false))).str());
+  std::string key = buildTowersShapeCacheKey(keyInputs);
+  llvm::json::Array currentBoxBits = doubleTripleBits(system.box);
+  llvm::json::Array currentTiltBits = doubleTripleBits(system.tilt);
   std::optional<compiler::CompileCacheConfig> cache;
   if (useCache)
     cache = compiler::CompileCacheConfig::fromEnvironment();
@@ -408,11 +440,33 @@ timeCandidates(const Control &control, const System &system,
             saved->getArray("cells")) {
           compiler::touchCacheEntry(*cache->opened, "gpu", name);
           double cost = saved->getNumber("trial_cost_ms").value_or(0);
-          for (auto &kv : *saved)
+          std::optional<Object> source;
+          if (const auto *savedSource = saved->getObject("cache_source")) {
+            Object info = *savedSource;
+            bool sameDevice =
+                savedSource->getString("device_uuid_hex").value_or("") ==
+                limits.uuid;
+            bool sameBox =
+                arrayMatches(saved->getArray("cache_source_box_bits"),
+                             currentBoxBits) &&
+                arrayMatches(saved->getArray("cache_source_tilt_bits"),
+                             currentTiltBits);
+            info["same_device"] = sameDevice;
+            info["same_box"] = sameBox;
+            source = std::move(info);
+          }
+          for (auto &kv : *saved) {
+            if (kv.first == "cache_source" ||
+                kv.first == "cache_source_box_bits" ||
+                kv.first == "cache_source_tilt_bits")
+              continue;
             report[kv.first] = std::move(kv.second);
+          }
           report["selection"] = "grid cache";
           report["recorded_trial_cost_ms"] = cost;
           report["trial_cost_ms"] = 0.0;
+          if (source)
+            report["cache_source"] = std::move(*source);
           return candidates[*index];
         }
       }
@@ -548,10 +602,19 @@ timeCandidates(const Control &control, const System &system,
                                  std::chrono::steady_clock::now() - start)
                                  .count();
   if (cache && cache->opened) {
+    Object cached = summary;
+    cached["cache_source"] = Object{
+        {"device_name", limits.name},
+        {"device_uuid_hex", limits.uuid},
+        {"driver_version", limits.driver},
+        {"box_nm", doubleTripleJson(system.box)},
+        {"tilt_nm", doubleTripleJson(system.tilt)}};
+    cached["cache_source_box_bits"] = std::move(currentBoxBits);
+    cached["cache_source_tilt_bits"] = std::move(currentTiltBits);
     uint64_t bytes = 0;
     if (auto err = compiler::writeCacheEntry(
             *cache->opened, "gpu", name, key,
-            llvm::formatv("{0}", Value(Object(summary))).str(), 0, &bytes))
+            llvm::formatv("{0}", Value(std::move(cached))).str(), 0, &bytes))
       report["cache_error"] = llvm::toString(std::move(err));
     else
       compiler::noteCacheStores(*cache->opened, bytes, cache->maxBytes);
@@ -571,6 +634,19 @@ timeCandidates(const Control &control, const System &system,
 }
 #endif
 } // namespace
+
+std::string mdir::compiler::buildTowersShapeCacheKey(
+    const TowersShapeCacheKeyInputs &inputs) {
+  std::string key = inputs.cacheSalt;
+  llvm::raw_string_ostream os(key);
+  os << "\ntowers-moving-split-timing-v4"
+     << "\ndevice " << Value(inputs.deviceName) << " " << inputs.multiprocessors
+     << " " << inputs.driverVersion << "\nspec " << inputs.specFingerprint
+     << " " << llvm::format_hex(llvm::bit_cast<uint64_t>(inputs.cutoff), 18);
+  for (const auto &candidate : inputs.candidates)
+    os << "\n" << candidate;
+  return key;
+}
 
 llvm::Expected<Object>
 mdir::compiler::checkTowersShape(const Control &control, const System &system,

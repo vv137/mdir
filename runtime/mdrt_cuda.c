@@ -4819,6 +4819,13 @@ int32_t mdrtTrialIdentity(int32_t device, char uuid[16], int32_t *version) {
   return cuDriverGetVersion(version);
 }
 
+int32_t mdrtTrialName(int32_t device, char *name, int32_t length) {
+  if (!name || length <= 0)
+    return CUDA_ERROR_INVALID_VALUE;
+  name[0] = '\0';
+  return cuDeviceGetName(name, length, device);
+}
+
 int32_t mdrtTrialOpen(int32_t device, int32_t events, void **out,
                       int32_t *stage) {
   trialStage(stage, MDRT_TRIAL_RETAIN);

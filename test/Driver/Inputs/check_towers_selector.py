@@ -74,6 +74,50 @@ for height in ["HALF", "FULL"]:
     second = run(height)
     assert second["cells"] == first["cells"]
     assert second["selection"] == "grid cache" and second["effective"] == first["effective"]
+    src = second["cache_source"]
+    assert isinstance(src["device_name"], str) and src["device_name"], src
+    assert len(src["device_uuid_hex"]) == 32, src
+    assert src["driver_version"] > 0, src
+    assert src["same_device"] is True and src["same_box"] is True, src
+    assert len(src["box_nm"]) == 3 and len(src["tilt_nm"]) == 3, src
+
+# A small box change that preserves the grid, cell capacity, and candidates
+# hits the grid cache with same_box=False while recording the source box; a
+# larger box that changes the grid still misses (D[towers-shape-cache-key]).
+first_full = run("FULL", cache_name="cache-box")
+assert first_full["selection"] == "setup trial", first_full
+shape_files = list((work / "cache-box" / "gpu").glob("*.shape"))
+assert len(shape_files) == 1, shape_files
+raw_header = shape_files[0].read_bytes()
+assert b"towers-moving-split-timing-v4" in raw_header
+same_grid_box = run(
+    "FULL",
+    template.replace("34.7786, 34.7786, 34.7786", "34.9, 34.9, 34.9"),
+    cache_name="cache-box",
+)
+assert same_grid_box["grid_bins"] == first_full["grid_bins"], same_grid_box
+assert same_grid_box["launch_candidates"] == first_full["launch_candidates"]
+assert same_grid_box["selection"] == "grid cache", same_grid_box
+assert same_grid_box["effective"] == first_full["effective"]
+src_box = same_grid_box["cache_source"]
+assert src_box["same_device"] is True and src_box["same_box"] is False, src_box
+assert abs(src_box["box_nm"][0] - 3.47786) < 1e-5, src_box
+assert src_box["device_name"].encode() in raw_header
+assert src_box["device_uuid_hex"].encode() not in raw_header.split(b"\n{", 1)[0]
+different_steps = run(
+    "FULL",
+    template.replace("= 100", "= 200"),
+    cache_name="cache-box",
+)
+assert different_steps["selection"] == "grid cache", different_steps
+assert different_steps["cache_source"]["same_box"] is True, different_steps
+changed_grid_box = run(
+    "FULL",
+    template.replace("34.7786, 34.7786, 34.7786", "48.0, 34.7786, 34.7786"),
+    cache_name="cache-box",
+)
+assert changed_grid_box["grid_bins"] != first_full["grid_bins"], changed_grid_box
+assert changed_grid_box["selection"] == "setup trial", changed_grid_box
 
 auto = run()
 cells = auto["cells"]

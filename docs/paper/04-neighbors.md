@@ -1377,7 +1377,11 @@ to the fused force and virial region under pressure coupling only when every
 step evaluates the virial (D470); it compiles the shared rebuild module once
 per pack mode, checks the grid cache from the specialized pair IR before
 compiling force kernels, and lowers the candidate force and stripe-retry GPU
-modules in parallel across the compile thread pool (D471).
+modules in parallel across the compile thread pool (D471). The grid cache keys
+on the device model, SM count, driver version, pair specialization (including
+grid dimensions, cell height, and cell capacity), cutoff, and candidate list
+rather than the individual card UUID and exact box bits, recording the source
+device and box on every cache hit (D[towers-shape-cache-key]).
 
 The lateral filter keeps a target whose distance to the source column may
 be within the cutoff (D453). Measured from the bin
