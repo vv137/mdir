@@ -3,7 +3,27 @@
 #include "mdir/Driver/System.h"
 #include "llvm/Support/JSON.h"
 
+#include <string>
+#include <vector>
+
 namespace mdir::compiler {
+/// Inputs hashed into the TOWERS setup-trial `.shape` cache key
+/// (D[towers-shape-cache-key]).
+struct TowersShapeCacheKeyInputs {
+  std::string cacheSalt;
+  std::string deviceName;
+  int multiprocessors = 0;
+  int driverVersion = 0;
+  std::string specFingerprint;
+  double cutoff = 0.0;
+  std::vector<std::string> candidates;
+};
+
+/// Construct the canonical `.shape` cache key from device-model, grid/pair
+/// specialization, cutoff, and candidate properties (omitting per-card UUID
+/// and exact box/tilt bits).
+std::string buildTowersShapeCacheKey(const TowersShapeCacheKeyInputs &inputs);
+
 /// Records in `choice` whether spans are recorded, with the overrides of
 /// the environment (D448).
 void addSpansChoice(llvm::json::Object &choice, bool onDevice, bool trial);

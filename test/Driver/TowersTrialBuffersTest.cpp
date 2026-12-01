@@ -1,6 +1,7 @@
 #include "TowersSpecialization.h"
 #include "TowersTrialBuffers.h"
 #include "mdir/Compiler/Compile.h"
+#include "mdir/Compiler/TowersShape.h"
 #include "mdir/Conversion/TowersForce.h"
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
@@ -143,5 +144,43 @@ int main(int argc, char **argv) {
   if (!check(layout, term, parameters))
     return 1;
   layout.adaptiveCutoff = 1.0;
-  return !check(layout, term, parameters);
+  if (!check(layout, term, parameters))
+    return 1;
+
+  // Verify TOWERS launch-shape cache key depends on device model, SM count,
+  // driver version, pair specialization fingerprint (grid/height/capacity),
+  // cutoff, and candidates (D[towers-shape-cache-key]).
+  compiler::TowersShapeCacheKeyInputs base{
+      "salt-v1", "NVIDIA GeForce RTX 4090", 128, 13020,
+      "spec-hash-grid-5x5x11", 1.2,
+      {R"({"threads":512,"blocks_per_sm":2,"split":2})"}};
+  std::string baseKey = compiler::buildTowersShapeCacheKey(base);
+  if (baseKey != compiler::buildTowersShapeCacheKey(base)) {
+    llvm::errs() << "shape cache key is not deterministic\n";
+    return 1;
+  }
+  auto assertMiss = [&](const char *label,
+                        auto mutate) -> bool {
+    auto other = base;
+    mutate(other);
+    if (compiler::buildTowersShapeCacheKey(other) == baseKey) {
+      llvm::errs() << "shape cache key failed to distinguish " << label << '\n';
+      return false;
+    }
+    return true;
+  };
+  if (!assertMiss("device model", [](auto &k) {
+        k.deviceName = "NVIDIA GeForce RTX 5090";
+      }) ||
+      !assertMiss("SM count", [](auto &k) { k.multiprocessors = 170; }) ||
+      !assertMiss("driver version", [](auto &k) { k.driverVersion = 13040; }) ||
+      !assertMiss("grid/spec fingerprint", [](auto &k) {
+        k.specFingerprint = "spec-hash-grid-6x5x11";
+      }) ||
+      !assertMiss("cutoff", [](auto &k) { k.cutoff = 1.0; }) ||
+      !assertMiss("candidates", [](auto &k) {
+        k.candidates.push_back(R"({"threads":256,"blocks_per_sm":2,"split":2})");
+      }))
+    return 1;
+  return 0;
 }

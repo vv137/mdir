@@ -695,6 +695,41 @@
                 "below_noise": {"type": ["boolean", "null"]},
                 "trial_cost_ms": {"type": "number", "minimum": 0},
                 "recorded_trial_cost_ms": {"type": "number", "minimum": 0},
+                "cache_source": {
+                  "type": "object",
+                  "required": [
+                    "device_name",
+                    "device_uuid_hex",
+                    "driver_version",
+                    "box_nm",
+                    "tilt_nm",
+                    "same_device",
+                    "same_box"
+                  ],
+                  "properties": {
+                    "device_name": {"type": "string"},
+                    "device_uuid_hex": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "driver_version": {"type": "integer", "minimum": 1},
+                    "box_nm": {
+                      "type": "array",
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "items": {"type": "number"}
+                    },
+                    "tilt_nm": {
+                      "type": "array",
+                      "minItems": 3,
+                      "maxItems": 3,
+                      "items": {"type": "number"}
+                    },
+                    "same_device": {"type": "boolean"},
+                    "same_box": {"type": "boolean"}
+                  },
+                  "additionalProperties": false
+                },
                 "cache_error": {"type": "string"}
               }
             },
