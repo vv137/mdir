@@ -18,7 +18,13 @@ written by `scripts/validation/charmm/parity.py generate`:
 | Input | Contents | Cell | Particles |
 |---|---|---|---:|
 | `trpcage` | Trp-cage (NLYIQWLKDGGPSSGRPPPS) in CHARMM36m, its coordinates from `trpcage-peptide.txt` (304 atoms, the peptide of the M1 build); 3,977 waters on the sites of a 25 × 13 × 13 lattice farther than 3 Å from the peptide; 6 Na⁺ and 7 Cl⁻ on sites spread over the lattice | 76 × 40 × 40 Å | 12,248 |
-| `hexwater` | 1,452 waters on an 11 × 11 × 12 lattice of the cell, in CHARMM's symmetric frame (the rows of $G^{1/2}$) | hexagonal, 36, 36, 38 Å, γ = 120° | 4,356 |
+| `hexwater` | 2,197 waters on a 13 × 13 × 13 lattice of the cell, in CHARMM's symmetric frame (the rows of $G^{1/2}$) | hexagonal, 42, 42, 40 Å, γ = 120° | 6,591 |
+
+The hexagonal cell is larger than M1's (36, 36, 38 Å) so that TOWERS
+takes it: TOWERS needs at least three cutoffs (36 Å) across each pair of
+faces (D428), and M1's cell is 31.2 Å across; TOWERS refuses it ("cell
+height is unsupported for this box and cutoff"), and `hexwater`, 36.4 Å,
+covers TOWERS and its triclinic filter.
 
 The waters are TIP3 residues whose geometry is away from the minimum of
 the bonds and the angle (O–H 1.0 and 0.9425 Å, H–O–H 103.3°), so that
@@ -40,7 +46,7 @@ RTF that the validation reads.
 ## 2. The reference
 
 `run.py --phases gate` reads the generated files in CHARMM 51b1 (PME with
-κ = 0.34 Å⁻¹, order 6, grids 80 × 40 × 40 and 36 × 36 × 40, VFSWITCH 10 to
+κ = 0.34 Å⁻¹, order 6, grids 80 × 40 × 40 and 48 × 48 × 40, VFSWITCH 10 to
 12 Å) and stores each term, with all the digits CHARMM keeps (`format
 (F20.12)` and `incr`; some terms, BOND among them, are kept to nine
 digits), in `scripts/validation/charmm/parity-reference.json`, with the
@@ -105,19 +111,32 @@ twice.
 - CPU: the matrix in double and mixed precision (the groups and TOWERS
   are for a device).
 - GPU: the matrix and the groups in double and mixed precision; TOWERS in
-  mixed precision (D428 takes mixed precision only); `term_streams =
-  "TERMS"` (D449) on the groups and on TOWERS, which runs the tuples on a
-  stream of their own; the prolate split.
-- Not compared here: `step_graph` (SPANS, D448) and `coupling_step`
-  (D452). Both act on the steps of a run, and a run of no steps issues the
-  same kernels with or without them; they are left for the dynamics part
+  mixed precision (D428 takes mixed precision only), at the height AUTO
+  takes (HALF for both inputs) and at FULL (`towers_shape = { cell_height
+  = "FULL" }`, checked in the manifest); `term_streams = "TERMS"` (D449) on
+  the groups and on TOWERS, which runs the tuples on a stream of their
+  own; the prolate split on the matrix, the groups, and TOWERS.
+- The launch of TOWERS is pinned (512 threads, stripe 512, panel 320,
+  2560 records, split 2, one block per multiprocessor, the launch the setup
+  trial chose for `trpcage` on an RTX 4090). At a fixed height every
+  launch gives the same force and energy words (D457), so the pin changes
+  no number, and setup times no candidates: with the trial, each TOWERS
+  run compiled and timed 38 launches (62 to 70 s), and the GPU tests took
+  392 s instead of 78 s. The rows of `run.py --phases parity` with the
+  trial's launch agree as well.
+- Not compared as rows of their own: `step_graph` (D448) and
+  `coupling_step` (D452). The GPU rows run with `step_graph = "SPANS"`,
+  the default, which issues the kernels of `LAUNCH` in the same order and
+  gives its results bit for bit (D448, Section 2); `coupling_step` acts on
+  the sums of the thermostat and the barostat at the end of a step, which a
+  run of no steps does not take. Both are left for the dynamics part
   (#1046).
 
 ## 5. The gate
 
 `test/Driver/charmm-parity.test` (the CPU paths) and
-`test/Driver/charmm-parity-gpu.test` (`REQUIRES: cuda`, the GPU paths)
-generate the inputs, run each path, and compare it with the stored terms;
+`charmm-parity-trpcage-gpu.test` and `charmm-parity-hexwater-gpu.test`
+(`REQUIRES: cuda`, the GPU paths) generate the inputs, run each path, and compare it with the stored terms;
 each also runs two Gaussian paths without the key, which must fail. They
 take the lit feature `charmm-toppar`, set when `CHARMM_TOPPAR` names a
 directory that holds `top_all36_prot.rtf`, `par_all36m_prot.prm`, and
@@ -125,3 +144,15 @@ directory that holds `top_all36_prot.rtf`, `par_all36m_prot.prm`, and
 unsupported.
 
 No file format, default, or key of the control file changes.
+
+## 6. Results
+
+Every path is within its bound on the gate's two inputs and on the two
+systems of M1 (docs/charmm.md, Section 5.1, Tables 5.1a to 5.1d; RTX
+4090). The largest difference is 0.57 of its bound, the Lennard-Jones of
+the groups in mixed precision on `trpcage`. In double precision every term
+agrees to $2.7\times10^{-9}$ of $S$, or to MDIR's six printed decimals for
+the small bonded terms. Without the key the Gaussian rows fail in the
+direct and excluded, reciprocal, and self terms, on the CPU and the GPU.
+The CPU test takes 32 s; the three tests together take 78 s on an RTX
+4090 (`lit -j 3`).
