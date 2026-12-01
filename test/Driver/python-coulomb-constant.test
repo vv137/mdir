@@ -1,0 +1,12 @@
+# REQUIRES: python-api, hdf5
+# System.coulomb_constant of the Python model on the CPU
+# (D[coulomb-constant]): a preset, or the same constant as a number in
+# kJ nm mol^-1 e^-2, against mdir run, and the refusals.
+# RUN: rm -rf %t && mkdir -p %t
+# RUN: %mdir_python %S/Inputs/python_coulomb_constant.py %S/Inputs/dipeptide mdir %t | FileCheck %s
+# CHECK: 'CHARMM': the state at step 10 equals that of mdir run to the bit
+# CHECK: 138.938{{[0-9]*}}: the state at step 10 equals that of mdir run to the bit
+# CHECK: 'AMBER': the state at step 10 equals that of mdir run to the bit
+# CHECK: the constant changes the forces
+# CHECK: 'MDIR': the default, to the bit
+# CHECK: coulomb constant passed

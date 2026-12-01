@@ -181,6 +181,21 @@ Fingerprint mdir::model::getFingerprint(const System &s,
                                      CoulombModifier::PotentialShift
                                  ? "POTENTIAL_SHIFT"
                                  : "NONE"));
+  // The Coulomb constant as resolved, as the control file records it
+  // (D[coulomb-constant]): none for MDIR's, else its value in kcal Å
+  // mol⁻¹ e⁻².
+  {
+    driver::Control resolved;
+    if (s.coulombPreset.empty())
+      driver::setCoulombNumber(resolved, s.coulombConstant,
+                               /*kcalAngstrom=*/false);
+    else
+      driver::setCoulombPreset(resolved, s.coulombPreset);
+    if (resolved.coulombSource != "MDIR")
+      add("physics", "[energy] coulomb_constant",
+          s.coulombPreset.empty() ? number(resolved.coulombControl)
+                                  : getFingerprintNumber(resolved.coulombControl));
+  }
   if (has(given.system, "dispersion"))
     add("physics", "[energy] dispersion_correction",
         getFingerprintString(s.dispersion ==

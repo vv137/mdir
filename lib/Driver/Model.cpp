@@ -204,6 +204,13 @@ llvm::Expected<PreparedModel> mdir::model::prepare(
     return input("unknown Coulomb modifier");
   if (s.coulombModifier != CoulombModifier::None && s.electrostatics != Electrostatics::PME)
     return input("the Coulomb modifier is for PME electrostatics");
+  if (s.coulombPreset.empty()
+          ? !std::isfinite(s.coulombConstant) || !(s.coulombConstant > 0.0)
+          : !(llvm::StringRef(s.coulombPreset).equals_insensitive("MDIR") ||
+              llvm::StringRef(s.coulombPreset).equals_insensitive("CHARMM") ||
+              llvm::StringRef(s.coulombPreset).equals_insensitive("AMBER")))
+    return input("System.coulomb_constant: expected \"MDIR\", \"CHARMM\", "
+                 "\"AMBER\", or a positive finite number in kJ nm mol^-1 e^-2");
   if (s.truncation != driver::Truncation::None && s.truncation != driver::Truncation::Shift &&
       s.truncation != driver::Truncation::Switch && s.truncation != driver::Truncation::ForceSwitch &&
       s.truncation != driver::Truncation::PowerForceSwitch && s.truncation != driver::Truncation::SquaredDistanceSwitch)
@@ -329,6 +336,12 @@ llvm::Expected<PreparedModel> mdir::model::prepare(
                  "System.dispersion to DispersionCorrection.None_");
   c.pme = s.electrostatics == Electrostatics::PME;
   c.pmeShift = s.coulombModifier == CoulombModifier::PotentialShift;
+  // The Coulomb constant (D[coulomb-constant]); "MDIR" leaves the
+  // default, the header's values.
+  if (s.coulombPreset.empty())
+    driver::setCoulombNumber(c, s.coulombConstant, /*kcalAngstrom=*/false);
+  else if (!llvm::StringRef(s.coulombPreset).equals_insensitive("MDIR"))
+    driver::setCoulombPreset(c, s.coulombPreset);
   c.pmeAlpha = s.pmeAlpha * driver::units::length;
   c.pmeAlphaTolerance = s.pmeTolerance;
   c.pmeMaxSpacing = s.pmeSpacing / driver::units::length;

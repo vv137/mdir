@@ -546,6 +546,35 @@ PYBIND11_MODULE(_core, m) {
   property(system, "truncation", &model::System::truncation);
   property(system, "electrostatics", &model::System::electrostatics);
   property(system, "coulomb_modifier", &model::System::coulombModifier);
+  // [energy] coulomb_constant (D[coulomb-constant]): a preset name or a
+  // number in kJ nm mol^-1 e^-2.
+  system.def_property("coulomb_constant", [](const Input<model::System> &o) -> py::object {
+    if (o.value.coulombPreset.empty())
+      return py::float_(o.value.coulombConstant);
+    return py::str(o.value.coulombPreset);
+  }, [](Input<model::System> &o, py::object value) {
+    if (py::isinstance<py::str>(value)) {
+      std::string name = value.cast<std::string>();
+      std::string upper = llvm::StringRef(name).upper();
+      if (upper != "MDIR" && upper != "CHARMM" && upper != "AMBER")
+        throw InputError("System.coulomb_constant: expected \"MDIR\", \"CHARMM\", "
+                         "\"AMBER\", or a positive finite number in kJ nm mol^-1 e^-2; "
+                         "got '" + name + "'");
+      o.value.coulombPreset = upper;
+      o.value.coulombConstant = 0.0;
+    } else {
+      if (py::isinstance<py::bool_>(value))
+        throw py::type_error("System.coulomb_constant: expected a preset name or a real number");
+      double number = units::scalar(value, "System.coulomb_constant", units::coulomb);
+      if (!std::isfinite(number) || !(number > 0.0))
+        throw InputError("System.coulomb_constant: expected \"MDIR\", \"CHARMM\", "
+                         "\"AMBER\", or a positive finite number in kJ nm mol^-1 e^-2");
+      o.value.coulombPreset.clear();
+      o.value.coulombConstant = number;
+    }
+    o.given.insert("coulomb_constant");
+    ++o.version;
+  });
   // Setting the correction makes it explicit, as the key of the control
   // file; None restores the default (D222).
   system.def_property("dispersion", [](const Input<model::System> &o) {

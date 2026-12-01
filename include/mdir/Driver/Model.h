@@ -146,6 +146,12 @@ struct System {
   Electrostatics electrostatics = Electrostatics::Cutoff;
   /// For PME only; as the control file, none by default.
   CoulombModifier coulombModifier = CoulombModifier::None;
+  /// `[energy] coulomb_constant` (D[coulomb-constant]): a preset,
+  /// "MDIR" (the default), "CHARMM", or "AMBER", or, where
+  /// `coulombPreset` is empty, the number `coulombConstant` in
+  /// kJ nm mol⁻¹ e⁻².
+  std::string coulombPreset = "MDIR";
+  double coulombConstant = 0.0;
   /// The correction for the dispersion beyond the cutoff, as
   /// `[energy] dispersion_correction` (D209). `dispersionGiven` says
   /// whether it was set, as whether the control file gives the key
