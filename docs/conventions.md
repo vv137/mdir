@@ -181,8 +181,14 @@ kcal Å mol⁻¹ e⁻² for $f$; MDIR's SI/CODATA 2022 value is
 of a `prmtop` divided by 18.2223 and used with $f$ of CODATA gives
 electrostatic energies larger by a factor of about 1.00003461951 than
 sander gives. MDIR
-keeps its constant. A comparison with sander scales the electrostatic
+keeps its constant by default. A comparison with sander takes
+`[energy] coulomb_constant = "AMBER"` (D[coulomb-constant]), which sets
+$f = 18.2223^2$ (computed in f64, not a rounded literal) for every
+electrostatic term, so that $f q_i q_j$ is the product of the file's
+numbers up to the rounding of the divisions; or it scales the electrostatic
 terms by the ratio of the two constants, or states the difference.
+`"CHARMM"` sets CHARMM's 332.0716, and a number sets any other value
+(the control-file reference, Section A.1).
 
 ## 5. How the conventions are kept
 

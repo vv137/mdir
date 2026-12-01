@@ -85,11 +85,15 @@ phase `pair`) settle what the documentation of CHARMM does not write out:
   r², within 2.8 × 10⁻⁹. It is not the potential switch of GROMACS, a
   polynomial in r (`truncation(switch)` of ops.md, Section 4.8).
 - **The Coulomb constant is 332.0716 kcal/mol Å/e²**: unit charges 10 Å
-  apart give −33.20716 kcal/mol. MDIR keeps its own constant, derived from
-  the SI definitions and CODATA 2022 ([conventions.md](conventions.md),
-  Section 1), 332.0637 kcal/mol Å/e² to seven digits, whatever the format
-  it reads (Section 4 there): its Coulomb energies are 2.38 × 10⁻⁵ below
-  CHARMM's, as they are 3.5 × 10⁻⁵ above sander's (332.0522).
+  apart give −33.20716 kcal/mol. By default MDIR keeps its own constant,
+  derived from the SI definitions and CODATA 2022
+  ([conventions.md](conventions.md), Section 1), 332.0637 kcal/mol Å/e² to
+  seven digits, whatever the format it reads (Section 4 there): its Coulomb
+  energies are then 2.38 × 10⁻⁵ below CHARMM's, as they are 3.5 × 10⁻⁵
+  above sander's (332.0522). `[energy] coulomb_constant = "CHARMM"`
+  (D[coulomb-constant]) takes CHARMM's value (`CCELEC_charmm` of CHARMM
+  51b1, `source/ltm/consta_ltm.F90`) for every electrostatic term, and
+  `"AMBER"` takes $18.2223^2$, Amber's.
 
 ## 3. The power force switch in MDIR
 
