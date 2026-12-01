@@ -34,7 +34,11 @@ import fcntl
 import os
 import re
 
-import lit.formats
+try:
+    import lit.formats
+    _ShTest = lit.formats.ShTest
+except ImportError:  # Run as a script (main below), without lit.
+    _ShTest = object
 
 GPU_GROUP = "mdir-gpu"
 
@@ -71,7 +75,7 @@ def faults_device(path):
         return False
 
 
-class DeviceShTest(lit.formats.ShTest):
+class DeviceShTest(_ShTest):
     """lit's ShTest, with the device shared among the tests that need it and
     given alone to a test that makes a kernel fail on purpose (DEVICE-FAULTS).
 

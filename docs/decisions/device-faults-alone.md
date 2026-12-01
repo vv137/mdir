@@ -24,7 +24,10 @@ process. Each test passed when it ran alone.
 - Six loops of `barostat-rigid-gpu`'s two runs beside a loop of the
   trapping script: 259 traps; 269 of 351 runs failed. Each failed run had
   an Xid 109 for its process, and no Xid 109 named another process.
-- The same loops alone: no failure (see the PR).
+- Loops of these victims (rigid in double and mixed precision, with and
+  without `MDRT_WAIT=1`, and a larger system) alone: 0 of 286 runs failed,
+  and the device logged no Xid. Beside the trapping loop: 118 of 268 runs
+  failed, with 118 Xid 109 and 175 traps.
 - Under `MDRT_WAIT=1`, the kernel in flight at the failure was the loop
   over pairs, the longest kernel of a step, not the PME gather that the
   reports had named.
