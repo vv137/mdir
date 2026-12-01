@@ -3,7 +3,9 @@
 
     scripts/validation/charmm/run.py WORK --mdir MDIR [--charmm CHARMM]
         [--toppar DIR] [--gmx GMX] [--packmol PACKMOL]
-        [--parmed-python PYTHON] [--phases pair,build,convert,terms,hexagonal]
+        [--parmed-python PYTHON]
+        [--phases pair,build,convert,terms,hexagonal,gate,parity]
+        [--reference-out FILE] [--paths PATH,...]
 
 The topology and parameter files of CHARMM are read from DIR (default
 $CHARMM_TOPPAR); nothing of CHARMM is copied into the repository. The phases:
@@ -34,6 +36,17 @@ $CHARMM_TOPPAR); nothing of CHARMM is copied into the repository. The phases:
            steps); the energy of the coordinates as written, term by term,
            in CHARMM and in MDIR from the PSF and the CRD with the cell
            given by its lengths and angles (docs/triclinic.md).
+  gate     The reference of the parity gate (D[charmm-parity-gate]): the
+           inputs of parity.py, their PSF checked against the one CHARMM
+           generates, CHARMM's terms of them and of the systems of build
+           and hexagonal, and the baselines of the bounds from MDIR on the
+           CPU in double precision; WORK/parity-reference.json, or
+           --reference-out.
+  parity   Every path of --paths (TARGET:PRECISION:STRUCTURE[:VARIANT],
+           parity.py) on the four systems with coulomb_constant =
+           "CHARMM", against that reference. GPU paths need a device.
+           TOWERS on M1's hexagonal cell, thinner than three cutoffs, is
+           reported as not applicable.
 """
 import argparse
 import json
@@ -750,7 +763,7 @@ DEFAULT_PATHS = (
     "cpu:double:matrix:prolate", "cpu:mixed:matrix:prolate",
     "gpu:double:matrix", "gpu:mixed:matrix",
     "gpu:double:groups", "gpu:mixed:groups",
-    "gpu:mixed:towers",
+    "gpu:mixed:towers", "gpu:mixed:towers:full",
     "gpu:mixed:groups:terms", "gpu:mixed:towers:terms",
     "gpu:double:matrix:prolate", "gpu:mixed:groups:prolate",
     "gpu:mixed:towers:prolate")
@@ -935,7 +948,8 @@ def parity_phase(args, work):
                 if s in json.load(open(reference))]
         if todo:
             status |= parity.check([args.mdir, args.toppar, where] + todo +
-                                   ["--no-generate", f"--reference={reference}"])
+                                   ["--no-generate", "--not-applicable",
+                                    f"--reference={reference}"])
     if status:
         sys.exit("some paths did not agree with CHARMM")
 

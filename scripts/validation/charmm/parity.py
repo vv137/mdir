@@ -320,10 +320,12 @@ def symmetric_cell(lengths, cosines):
     return y
 
 
-def nearest(x, y, cell):
+def nearest2(x, y, cell):
+    """The square of the distance of the nearest images (no square root:
+    the choice of the sites must not depend on the mathematical library)."""
     d = [x[i] - y[i] for i in range(3)]
     d = [d[i] - cell[i] * round(d[i] / cell[i]) for i in range(3)]
-    return (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) ** 0.5
+    return d[0] * d[0] + d[1] * d[1] + d[2] * d[2]
 
 
 def trpcage(toppar, out):
@@ -347,7 +349,7 @@ def trpcage(toppar, out):
             for k in range(n[2]):
                 s = [(i + 0.5) * cell[0] / n[0], (j + 0.5) * cell[1] / n[1],
                      (k + 0.5) * cell[2] / n[2]]
-                if all(nearest(s, p, cell) >= 3.0 for p in xyz):
+                if all(nearest2(s, p, cell) >= 9.0 for p in xyz):
                     sites.append((s, i * 7 + j * 5 + k * 3))
     # The ions on sites spread over the list, the rest waters.
     stride = len(sites) // (SODIUM + CHLORIDE)
@@ -678,8 +680,15 @@ def check(argv):
         try:
             log, terms = run_mdir(mdir, work, name, text)
         except RuntimeError as error:
-            last = [l for l in str(error).splitlines() if l.strip()][-1:]
-            print(f"{path}: REFUSED: {' '.join(last)}")
+            last = " ".join([l for l in str(error).splitlines()
+                             if l.strip()][-1:])
+            if (structure.lower() == "towers" and "--not-applicable" in options
+                    and "cell height is unsupported" in last):
+                # TOWERS needs three cutoffs across each pair of faces
+                # (D428); a thinner cell is not a path of the system.
+                print(f"{path}: not applicable: {last}")
+                continue
+            print(f"{path}: REFUSED: {last}")
             wrong += 1
             continue
         errors = resolved(work, name, target, precision, structure, variant,

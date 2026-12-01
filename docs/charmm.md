@@ -259,9 +259,9 @@ The comparison above was made on the CPU in double precision and on the
 device with the groups in mixed precision. With `coulomb_constant =
 "CHARMM"` (D472) it runs on every path that MDIR offers for these systems:
 `scripts/validation/charmm/run.py --phases gate,parity`, and in the test
-suite `test/Driver/charmm-parity.test` (CPU),
-`charmm-parity-trpcage-gpu.test`, and `charmm-parity-hexwater-gpu.test`
-(GPU), which need `CHARMM_TOPPAR` and not CHARMM.
+suite `test/Driver/charmm-parity.test` (CPU) and the four
+`charmm-parity-*-gpu.test` (GPU: the matrix and the groups, and TOWERS,
+of each input), which need `CHARMM_TOPPAR` and not CHARMM.
 
 **Inputs.** The systems of M1 cannot be made again without CHARMM, so the
 gate takes two inputs that `scripts/validation/charmm/parity.py` writes
@@ -306,9 +306,13 @@ apart: CHARMM's own mesh error is larger than the shift.
 - CPU: the matrix (the groups and TOWERS are for a device).
 - GPU: the matrix and the groups in double and mixed precision.
 - TOWERS in mixed precision (the only precision it takes), at the height
-  that AUTO takes (HALF) and at FULL. The gate pins its launch, which
-  changes no force or energy word at a fixed height (D457); the rows of
-  `run.py --phases parity` took the trial's launch.
+  that AUTO takes (HALF) and at FULL, with a pinned launch (the one the
+  setup trial chose for `trpcage`), so that setup times no candidates. At
+  a fixed height every launch gives the same force and energy words
+  (D457): an earlier run of the TOWERS rows with the trial's launch gave
+  the same Lennard-Jones and direct Coulomb terms to the printed digit, and
+  reciprocal terms within $5.3\times10^{-4}$ kcal/mol, the run-to-run
+  spread of the mesh's sums on the device.
 - `term_streams = "TERMS"` (D449) on the groups and on TOWERS.
 - The prolate split (continuity 0, its defaults) on each traversal.
 

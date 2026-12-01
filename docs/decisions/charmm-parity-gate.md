@@ -64,8 +64,9 @@ whole $1/r$ of these pairs in "Coulomb 1-4".
 
 ## 3. The bounds
 
-Declared before the GPU rows were measured. For a term with CHARMM
-components $c_i$, $S = \sum_i \lvert c_i\rvert$.
+Declared before the GPU rows were measured, with one change after the
+first CPU rows, recorded here. For a term with CHARMM components $c_i$,
+$S = \sum_i \lvert c_i\rvert$.
 
 - **Double precision.** $10^{-6} S$ plus the printed quanta: half a unit
   in the ninth significant digit of each CHARMM component, and
@@ -82,7 +83,16 @@ components $c_i$, $S = \sum_i \lvert c_i\rvert$.
   f32 at the longest edge of the cell (3.8 × 10⁻⁶ Å for 76 Å, 1.9 × 10⁻⁶ Å
   for 38 Å), with two fixed patterns of signs. Positions in f32 carry this
   error whatever the frame of the run; the factor 3 is that of a rounding
-  baseline (tolerance principles, 2026-11-09).
+  baseline (tolerance principles, 2026-11-09). The first CPU rows took
+  $\delta$ at the largest coordinate of the input's frame instead, 9.5 ×
+  10⁻⁷ Å for the hexagonal water, centered at the origin of CHARMM's
+  symmetric frame. MDIR keeps positions in its own frame, within the cell
+  (up to its longest edge), where the unit in the last place is twice
+  that; the bonds of the hexagonal water on the CPU in mixed precision
+  then came within 3.211 × 10⁻³ of a bound of 3.234 × 10⁻³ kcal/mol. The
+  scale of a position was corrected to the edge of the cell, which does
+  not depend on the frame (tolerance principle 3), before any GPU row was
+  run; the reference was written again with it.
 - **The prolate split**, whose real, reciprocal, and self terms are not
   CHARMM's: the whole Coulomb energy only, with the bound of its
   precision, plus $3M$, plus $\eta S$. $M$ is the error of CHARMM's own
@@ -98,7 +108,10 @@ paths without the key as well, and they must fail in the Coulomb terms and
 only there. The prolate row cannot tell the constants apart: the shift of
 the whole Coulomb energy (0.16 kcal/mol for `trpcage`) is below CHARMM's
 own mesh error (0.49 kcal/mol). That row checks the split, not the
-constant.
+constant. This bound, about 25 times the measured difference, is
+the a-priori choice of this PR; whether to keep it, compare the prolate
+rows with a converged sum instead, or leave them out awaits a ruling in
+the pull request.
 
 ## 4. The paths
 
@@ -119,11 +132,15 @@ twice.
 - The launch of TOWERS is pinned (512 threads, stripe 512, panel 320,
   2560 records, split 2, one block per multiprocessor, the launch the setup
   trial chose for `trpcage` on an RTX 4090). At a fixed height every
-  launch gives the same force and energy words (D457), so the pin changes
-  no number, and setup times no candidates: with the trial, each TOWERS
-  run compiled and timed 38 launches (62 to 70 s), and the GPU tests took
-  392 s instead of 78 s. The rows of `run.py --phases parity` with the
-  trial's launch agree as well.
+  launch gives the same force and energy words (D457), and setup times no
+  candidates: with the trial, each TOWERS run compiled and timed 38
+  launches (62 to 70 s on a cold compile cache). The tables were measured
+  with the pin. An earlier run of the TOWERS rows with the trial's launch
+  gave the same Lennard-Jones and direct and excluded Coulomb terms to the
+  printed digit, and reciprocal terms within $5.3\times10^{-4}$ kcal/mol,
+  the run-to-run spread of the mesh's sums on the device. The pin was
+  checked on an RTX 4090 only; a device that cannot hold one such block
+  per multiprocessor would refuse it at preflight.
 - Not compared as rows of their own: `step_graph` (D448) and
   `coupling_step` (D452). The GPU rows run with `step_graph = "SPANS"`,
   the default, which issues the kernels of `LAUNCH` in the same order and
@@ -135,7 +152,7 @@ twice.
 ## 5. The gate
 
 `test/Driver/charmm-parity.test` (the CPU paths) and
-`charmm-parity-trpcage-gpu.test` and `charmm-parity-hexwater-gpu.test`
+the four `charmm-parity-*-gpu.test` (the matrix and the groups, and TOWERS, of each input)
 (`REQUIRES: cuda`, the GPU paths) generate the inputs, run each path, and compare it with the stored terms;
 each also runs two Gaussian paths without the key, which must fail. They
 take the lit feature `charmm-toppar`, set when `CHARMM_TOPPAR` names a
@@ -154,5 +171,7 @@ the groups in mixed precision on `trpcage`. In double precision every term
 agrees to $2.7\times10^{-9}$ of $S$, or to MDIR's six printed decimals for
 the small bonded terms. Without the key the Gaussian rows fail in the
 direct and excluded, reciprocal, and self terms, on the CPU and the GPU.
-The CPU test takes 32 s; the three tests together take 78 s on an RTX
-4090 (`lit -j 3`).
+On a cold compile cache, run together on an RTX 4090
+(`lit -j 5`), the CPU test takes 27 s and the four GPU tests
+42 to 63 s; before the GPU tests were split by traversal, the two of them
+took 93 and 119 s.

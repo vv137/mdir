@@ -1,0 +1,30 @@
+# The parity gate against CHARMM 51b1 on the GPU (D[charmm-parity-gate],
+# #1047, docs/charmm.md Section 5.1): TIP3 water in a hexagonal cell of CHARMM
+# (42, 42, 40 Å, γ = 120°),
+# with the inputs, the reference, and the bounds of charmm-parity.test.
+# TOWERS (mixed precision only, D428) with coulomb_constant = "CHARMM", at
+# the height that AUTO takes (HALF) and at FULL, with term_streams =
+# "TERMS", and with the prolate split; its launch is pinned (parity.py).
+# The hexagonal cell takes TOWERS through its triclinic filter.
+# A path without the key must fail in the Coulomb terms.
+#
+# REQUIRES: cuda, charmm-toppar
+# RUN: rm -rf %t && mkdir -p %t
+# RUN: %python %S/../../scripts/validation/charmm/parity.py check mdir %charmm_toppar %t \
+# RUN:   hexwater:gpu:mixed:towers \
+# RUN:   hexwater:gpu:mixed:towers:full \
+# RUN:   hexwater:gpu:mixed:towers:terms \
+# RUN:   hexwater:gpu:mixed:towers:prolate \
+# RUN:   | FileCheck %s
+# RUN: %python %S/../../scripts/validation/charmm/parity.py check mdir %charmm_toppar %t \
+# RUN:   hexwater:gpu:mixed:towers --no-generate --negative \
+# RUN:   | FileCheck %s --check-prefix=NEGATIVE
+
+# CHECK: hexwater:gpu:mixed:towers: passed
+# CHECK: hexwater:gpu:mixed:towers:full: passed
+# CHECK: hexwater:gpu:mixed:towers:terms: passed
+# CHECK: hexwater:gpu:mixed:towers:prolate: passed
+# CHECK: CHARMM parity: 4 as expected, 0 not
+
+# NEGATIVE: hexwater:gpu:mixed:towers: failed in Coulomb direct and excluded, Coulomb reciprocal, Coulomb self
+# NEGATIVE: CHARMM parity (negative): 1 as expected, 0 not

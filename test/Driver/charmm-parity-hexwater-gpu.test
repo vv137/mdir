@@ -1,40 +1,36 @@
 # The parity gate against CHARMM 51b1 on the GPU (D[charmm-parity-gate],
-# #1047, docs/charmm.md Section 5): TIP3 water in a hexagonal cell of CHARMM
-# (42, 42, 40 Å, γ = 120°; TOWERS through its triclinic filter),
+# #1047, docs/charmm.md Section 5.1): TIP3 water in a hexagonal cell of CHARMM
+# (42, 42, 40 Å, γ = 120°),
 # with the inputs, the reference, and the bounds of charmm-parity.test.
 # Each path with coulomb_constant = "CHARMM": the matrix and the groups in
-# double and mixed precision; TOWERS in mixed precision, at the height that
-# AUTO takes (HALF) and at FULL; term_streams = "TERMS" on the groups and on
-# TOWERS; the prolate split on the matrix, the groups, and TOWERS. Two paths
-# without the key must fail in the Coulomb terms.
+# double and mixed precision, term_streams = "TERMS" on the groups, and the
+# prolate split on the matrix and the groups (TOWERS is in
+# charmm-parity-hexwater-towers-gpu.test). A path without the key must fail
+# in the Coulomb terms.
 #
 # REQUIRES: cuda, charmm-toppar
 # RUN: rm -rf %t && mkdir -p %t
 # RUN: %python %S/../../scripts/validation/charmm/parity.py check mdir %charmm_toppar %t \
-# RUN:   hexwater:gpu:double:matrix hexwater:gpu:mixed:matrix \
-# RUN:   hexwater:gpu:double:groups hexwater:gpu:mixed:groups \
-# RUN:   hexwater:gpu:mixed:towers hexwater:gpu:mixed:towers:full \
-# RUN:   hexwater:gpu:mixed:groups:terms hexwater:gpu:mixed:towers:terms \
-# RUN:   hexwater:gpu:double:matrix:prolate hexwater:gpu:mixed:groups:prolate \
-# RUN:   hexwater:gpu:mixed:towers:prolate \
+# RUN:   hexwater:gpu:double:matrix \
+# RUN:   hexwater:gpu:mixed:matrix \
+# RUN:   hexwater:gpu:double:groups \
+# RUN:   hexwater:gpu:mixed:groups \
+# RUN:   hexwater:gpu:mixed:groups:terms \
+# RUN:   hexwater:gpu:double:matrix:prolate \
+# RUN:   hexwater:gpu:mixed:groups:prolate \
 # RUN:   | FileCheck %s
 # RUN: %python %S/../../scripts/validation/charmm/parity.py check mdir %charmm_toppar %t \
-# RUN:   hexwater:gpu:mixed:towers hexwater:gpu:mixed:groups --no-generate --negative \
+# RUN:   hexwater:gpu:mixed:groups --no-generate --negative \
 # RUN:   | FileCheck %s --check-prefix=NEGATIVE
 
 # CHECK: hexwater:gpu:double:matrix: passed
 # CHECK: hexwater:gpu:mixed:matrix: passed
 # CHECK: hexwater:gpu:double:groups: passed
 # CHECK: hexwater:gpu:mixed:groups: passed
-# CHECK: hexwater:gpu:mixed:towers: passed
-# CHECK: hexwater:gpu:mixed:towers:full: passed
 # CHECK: hexwater:gpu:mixed:groups:terms: passed
-# CHECK: hexwater:gpu:mixed:towers:terms: passed
 # CHECK: hexwater:gpu:double:matrix:prolate: passed
 # CHECK: hexwater:gpu:mixed:groups:prolate: passed
-# CHECK: hexwater:gpu:mixed:towers:prolate: passed
-# CHECK: CHARMM parity: 11 as expected, 0 not
+# CHECK: CHARMM parity: 7 as expected, 0 not
 
-# NEGATIVE: hexwater:gpu:mixed:towers: failed in Coulomb direct and excluded, Coulomb reciprocal, Coulomb self
 # NEGATIVE: hexwater:gpu:mixed:groups: failed in Coulomb direct and excluded, Coulomb reciprocal, Coulomb self
-# NEGATIVE: CHARMM parity (negative): 2 as expected, 0 not
+# NEGATIVE: CHARMM parity (negative): 1 as expected, 0 not
