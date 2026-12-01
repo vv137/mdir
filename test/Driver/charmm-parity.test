@@ -1,7 +1,7 @@
 # The parity gate against CHARMM 51b1 on the CPU (D[charmm-parity-gate],
-# #1047, docs/charmm.md Section 5): Trp-cage in CHARMM36m with TIP3P and
-# ions in a cell of 76 x 40 x 40 Å, and TIP3P in a hexagonal cell of CHARMM
-# (36, 36, 38 Å, γ = 120°), each term against CHARMM's, with
+# #1047, docs/charmm.md Section 5): Trp-cage in CHARMM36m with TIP3 water
+# and ions in a cell of 76 x 40 x 40 Å, and TIP3 water in a hexagonal cell
+# of CHARMM (42, 42, 40 Å, γ = 120°), each term against CHARMM's, with
 # coulomb_constant = "CHARMM", on the matrix in double and mixed precision,
 # with the Gaussian split at CHARMM's parameters (κ = 0.34 Å⁻¹, order 6)
 # and with the prolate split at its defaults.

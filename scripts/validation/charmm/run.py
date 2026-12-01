@@ -591,16 +591,16 @@ def symmetric_cell(a, b, c, alpha, beta, gamma):
     return y, inverse(y)
 
 
-def hexagonal_images():
+def hexagonal_images(cell=HEXAGONAL, grid=HEXAGONAL_GRID):
     return ("crystal define hexagonal %.1f %.1f %.1f %.1f %.1f %.1f\n"
-            % HEXAGONAL
+            % cell
             + "crystal build cutoff 16.0 noper 0\n"
             "image byres xcen 0.0 ycen 0.0 zcen 0.0 select all end\n"
             "nbonds atom vatom cdie eps 1.0 vfswitch cutnb 16.0 cutim 16.0 "
             "ctofnb 12.0 ctonnb 10.0 -\n"
             f"  ewald pmewald kappa {KAPPA} spline order {ORDER} "
-            f"fftx {HEXAGONAL_GRID[0]} ffty {HEXAGONAL_GRID[1]} "
-            f"fftz {HEXAGONAL_GRID[2]} inbfrq -1 imgfrq -1\n")
+            f"fftx {grid[0]} ffty {grid[1]} "
+            f"fftz {grid[2]} inbfrq -1 imgfrq -1\n")
 
 
 def hexagonal(args, work):
@@ -840,7 +840,8 @@ write psf card name hexwater-charmm.psf
 *"""}
     cases = {"trpcage": (w, psf["trpcage"], "trpcage.crd", images()),
              "hexwater": (w, psf["hexwater"], "hexwater.crd",
-                          hexagonal_images())}
+                          hexagonal_images(parity.HEXWATER,
+                                           parity.HEXWATER_GRID))}
     if os.path.exists(os.path.join(work, "trpcage", "system-charmm.crd")):
         cases["m1-trpcage"] = (os.path.join(work, "trpcage"),
                                "read psf card name system.psf",

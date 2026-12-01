@@ -10,17 +10,16 @@ trpcage-peptide.txt beside this script; nothing of CHARMM is in the
 repository:
 
   trpcage   Trp-cage (NLYIQWLKDGGPSSGRPPPS), its coordinates from
-            trpcage-peptide.txt, with TIP3P waters on a lattice of
+            trpcage-peptide.txt, with TIP3 waters on a lattice of
             25 x 13 x 13 sites in a cell of 76 x 40 x 40 Å, the sites
             near the peptide left empty, and 6 Na+ and 7 Cl- on lattice
-            sites (12,032 particles, neutral).
-  hexwater  TIP3P waters on a lattice of 11 x 11 x 12 sites of a
-            hexagonal cell of CHARMM, a = b = 36 Å, c = 38 Å, γ = 120°, in
-            its symmetric frame (the rows of G^(1/2) for the metric G),
-            4,356 particles.
+            sites (12,248 particles, neutral).
+  hexwater  TIP3 waters on a lattice of 13 x 13 x 13 sites of a hexagonal cell
+            of CHARMM, a = b = 42 Å, c = 40 Å, γ = 120°, in its symmetric
+            frame (the rows of G^(1/2) for the metric G), 6,591 particles.
 
 The PSF is made from the residues and patches of the RTF as CHARMM's
-`generate ... setup` makes it (first NTER, last CHARMM's CTER; angles
+`generate ... setup` makes it (first NTER, last CTER; angles
 and dihedrals of the peptide from the bonds, `AUTO ANGLES DIHE`; the
 waters and ions without), and the waters take one of the 24 rotations of
 the cube, so that the files are the same text on every machine: no
@@ -31,8 +30,10 @@ each term with the values of CHARMM 51b1 stored in parity-reference.json
 (`run.py --phases gate` writes them). A PATH is
 SYSTEM:TARGET:PRECISION:STRUCTURE[:VARIANT], for example
 trpcage:gpu:mixed:towers or hexwater:cpu:double:matrix:prolate. The
-variants: `terms` (term_streams = "TERMS") and `prolate` (the prolate
-split, continuity 0, its defaults). `--negative` runs without
+variants, joined by +: `terms` (term_streams = "TERMS"), `prolate` (the
+prolate split, continuity 0, its defaults), and `full` (TOWERS with
+towers_shape = { cell_height = "FULL" }; AUTO takes HALF for both
+inputs). `--negative` runs without
 coulomb_constant = "CHARMM" and expects every path to fail.
 """
 import json
@@ -52,11 +53,16 @@ TRPCAGE_CELL = (76.0, 40.0, 40.0)
 TRPCAGE_SITES = (25, 13, 13)
 TRPCAGE_GRID = (80, 40, 40)
 SODIUM, CHLORIDE = 6, 7
+# The hexagonal cell of the phase hexagonal of run.py (M1).
 HEXAGONAL = (36.0, 36.0, 38.0, 90.0, 90.0, 120.0)
-# The cosines of the angles above, as literals.
-HEXAGONAL_COSINES = (0.0, 0.0, -0.5)
-HEXAGONAL_SITES = (11, 11, 12)
 HEXAGONAL_GRID = (36, 36, 40)
+# The hexagonal cell of the gate: its perpendicular heights, 36.37, 36.37,
+# and 40 Å, are at least three cutoffs, which TOWERS takes (D428); those of
+# M1's cell, 31.18 Å, are not.
+HEXWATER = (42.0, 42.0, 40.0, 90.0, 90.0, 120.0)
+HEXWATER_COSINES = (0.0, 0.0, -0.5)    # of the angles above, as literals
+HEXWATER_SITES = (13, 13, 13)
+HEXWATER_GRID = (48, 48, 40)
 KAPPA, ORDER, CUTOFF, SWITCH = 0.34, 6, 12.0, 10.0
 
 # A water away from the minimum of its bonds and angle, so that they count:
@@ -365,8 +371,8 @@ def trpcage(toppar, out):
 
 def hexwater(toppar, out):
     masses, residues = read_rtf([f"{toppar}/toppar_water_ions.str"])
-    rows = symmetric_cell(HEXAGONAL[:3], HEXAGONAL_COSINES)
-    n = HEXAGONAL_SITES
+    rows = symmetric_cell(HEXWATER[:3], HEXWATER_COSINES)
+    n = HEXWATER_SITES
     xyz = []
     count = 0
     for i in range(n[0]):
@@ -437,12 +443,16 @@ precision = "{precision}"
 neighbor_structure = "{structure}"
 {extra}"""
 
+# The launch that the setup trial of TOWERS chose for `trpcage` on an RTX
+# 4090 (D432), valid for both inputs.
+TOWERS_LAUNCH = {"threads": 512, "blocks_per_sm": 1, "stripe": 512,
+                 "panel": 320, "records": 2560, "split": 2}
 FILES = ("top_all36_prot.rtf", "par_all36m_prot.prm", "toppar_water_ions.str")
 SYSTEMS = {
     # The inputs of the gate, from `generate`.
     "trpcage": {"box": TRPCAGE_CELL, "grid": TRPCAGE_GRID,
                 "psf": "trpcage.psf", "crd": "trpcage.crd"},
-    "hexwater": {"box": HEXAGONAL, "grid": HEXAGONAL_GRID,
+    "hexwater": {"box": HEXWATER, "grid": HEXWATER_GRID,
                  "psf": "hexwater.psf", "crd": "hexwater.crd"},
     # The systems of M1, built and minimized in CHARMM by run.py (phases
     # build and hexagonal), in their directories.
@@ -478,17 +488,32 @@ COULOMB_PARTS = ("Coulomb direct and excluded", "Coulomb reciprocal",
                  "Coulomb self")
 
 
+def has(variant, name):
+    """Whether a variant (names joined by +) holds a name."""
+    return name in (variant or "").split("+")
+
+
 def control(name, system, toppar, target, precision, structure,
             variant=None, constant=True, pme=None, crd=None):
     s = SYSTEMS[system]
     files = ", ".join(f'"{toppar}/{f}"' for f in FILES)
     if pme is None:
-        if variant == "prolate":
+        if has(variant, "prolate"):
             pme = 'kernel = "PROLATE"\n'
         else:
             pme = (f"beta  = {KAPPA}\norder = {ORDER}\n"
                    f"grid  = [{', '.join(str(v) for v in s['grid'])}]\n")
-    extra = 'term_streams = "TERMS"\n' if variant == "terms" else ""
+    extra = 'term_streams = "TERMS"\n' if has(variant, "terms") else ""
+    if structure.lower() == "towers":
+        # The launch of TOWERS pinned, so that setup times no candidates:
+        # at a fixed height every launch gives the same force and energy
+        # words (D457), and the trial would compile and time 38 of them.
+        # The height is AUTO's unless the variant says FULL.
+        pins = dict(TOWERS_LAUNCH)
+        if has(variant, "full"):
+            pins["cell_height"] = '"FULL"'
+        extra += ("towers_shape = { " + ", ".join(
+            f"{k} = {v}" for k, v in pins.items()) + " }\n")
     return CONTROL.format(
         name=name, psf=s["psf"], crd=crd or s["crd"], files=files,
         constant='coulomb_constant = "CHARMM"\n' if constant else "",
@@ -575,15 +600,18 @@ def resolved(work, name, target, precision, structure, variant, constant):
     effective = start["effective"]
     want = {"target": target.lower(), "precision": precision.lower(),
             "neighbor structure": structure.lower(),
-            "PME kernel": "PROLATE" if variant == "prolate" else "GAUSSIAN",
-            "term streams": "TERMS" if variant == "terms" else "SINGLE",
+            "PME kernel": "PROLATE" if has(variant, "prolate") else "GAUSSIAN",
+            "term streams": "TERMS" if has(variant, "terms") else "SINGLE",
             "Coulomb constant": "CHARMM" if constant else "MDIR"}
+    if has(variant, "full"):
+        want["TOWERS cell height"] = "FULL"
     got = {"target": str(start.get("target")).lower(),
            "precision": str(start.get("precision")).lower(),
            "neighbor structure": effective.get("neighbor_structure"),
            "PME kernel": effective.get("pme", {}).get("kernel"),
            "term streams": start["resolved_choices"]["term_streams"]["value"],
-           "Coulomb constant": effective.get("coulomb_constant_source")}
+           "Coulomb constant": effective.get("coulomb_constant_source"),
+           "TOWERS cell height": effective.get("towers_cell_height")}
     return [f"the {k} is {got[k]}, not {want[k]}" for k in want
             if got[k] != want[k]]
 
@@ -600,7 +628,7 @@ def bounds(ref, term, precision, variant):
     bound = ref["relative"] * scale + floor
     if precision == "mixed":
         bound += ref["k"] * EPS32 * scale + 3.0 * ref["baseline"].get(term, 0.0)
-    if variant == "prolate" and term == "Coulomb":
+    if has(variant, "prolate") and term == "Coulomb":
         bound += 3.0 * ref["mesh"] + ref["prolate"] * scale
     return bound
 
@@ -608,7 +636,7 @@ def bounds(ref, term, precision, variant):
 def compare(ref, terms, precision, variant):
     rows = []
     names = [t for t in TERMS if all(c in ref["charmm"] for c in TERMS[t][0])]
-    if variant == "prolate":
+    if has(variant, "prolate"):
         names = [t for t in names if t not in COULOMB_PARTS]
     for term in names:
         charmm_names, mdir_names = TERMS[term]
@@ -647,7 +675,13 @@ def check(argv):
         name = path.replace(":", "-") + ("-negative" if negative else "")
         text = control(name, system, toppar, target, precision, structure,
                        variant, constant=not negative)
-        log, terms = run_mdir(mdir, work, name, text)
+        try:
+            log, terms = run_mdir(mdir, work, name, text)
+        except RuntimeError as error:
+            last = [l for l in str(error).splitlines() if l.strip()][-1:]
+            print(f"{path}: REFUSED: {' '.join(last)}")
+            wrong += 1
+            continue
         errors = resolved(work, name, target, precision, structure, variant,
                           not negative)
         rows = compare(reference[system], terms, precision, variant)

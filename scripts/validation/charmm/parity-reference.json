@@ -38,34 +38,34 @@
  "hexwater": {
   "source": "CHARMM 51b1 and MDIR on the CPU in double precision, scripts/validation/charmm/run.py --phases gate",
   "charmm": {
-   "BOND": 1337.1637,
-   "ANGL": 39.363155033465,
+   "BOND": 2023.24287,
+   "ANGL": 59.559815157383,
    "UREY": 0.0,
    "DIHE": 0.0,
    "IMPR": 0.0,
    "CMAP": 0.0,
-   "VDW": -1353.417763553921,
-   "IMNB": -279.876920842963,
-   "ELEC": -1126.786560417412,
-   "IMEL": -160.241214458991,
-   "EWKS": 683.987729935365,
-   "EWSE": -96499.63976015055,
-   "EWEX": 94626.93677126153
+   "VDW": -1885.388585668705,
+   "IMNB": -351.084549930215,
+   "ELEC": -2134.68168681298,
+   "IMEL": -280.885847335278,
+   "EWKS": 1055.023105924191,
+   "EWSE": -146012.1959731761,
+   "EWEX": 143178.63642318346
   },
   "relative": 1e-06,
   "k": 4,
   "position_step": 1.9073486328125e-06,
   "baseline": {
-   "bonds": 0.000839,
-   "angles": 0.000165,
+   "bonds": 0.002297,
+   "angles": 0.000591,
    "dihedrals": 0.0,
-   "Lennard-Jones": 5e-06,
-   "Coulomb direct and excluded": 0.00094,
-   "Coulomb reciprocal": 0.000205,
+   "Lennard-Jones": 1e-05,
+   "Coulomb direct and excluded": 0.001232,
+   "Coulomb reciprocal": 5.3e-05,
    "Coulomb self": 0.0,
-   "Coulomb": 0.000985
+   "Coulomb": 0.001189
   },
-  "mesh": 0.1261,
+  "mesh": 0.1467,
   "prolate": 1e-05
  }
 }
