@@ -55,6 +55,51 @@ partial = check('{split=2, cell_height="FULL"}')
 assert partial["effective"]["threads"] == 512 and partial["effective"]["split"] == 2
 assert partial["source"]["threads"] == "AUTO" and partial["source"]["split"] == "control"
 
+# Partial impossible pin (multiple candidates, none feasible) must still refuse.
+check('{threads=384, blocks_per_sm=4, cell_height="FULL"}',
+      "registers per thread", template + '\nneighbor_structure = "TOWERS"')
+
+# Preflight must not refuse when the provisional blocks_per_sm=2 shape misses
+# occupancy but another candidate in launch_candidates fits (#1078).
+triclinic_dir = root.parents[1] / "test" / "Driver" / "Inputs" / "triclinic"
+triclinic = f"""[input]
+format = "GROMACS"
+topology = {json.dumps(str(triclinic_dir / "water.top"))}
+coordinates = {json.dumps(str(triclinic_dir / "dodecahedron.gro"))}
+[output]
+energy_interval = 50
+[energy]
+cutoff = 6.0
+pairlist_distance = 7.0
+electrostatics = "PME"
+[pme]
+tolerance = 1e-5
+order = 4
+[dynamics]
+integrator = "VELOCITY_VERLET"
+time_step = 0.002
+steps = 50
+[ensemble]
+ensemble = "NVT"
+temperature = 300.0
+[thermostat]
+method = "V-RESCALE"
+time_constant = 1.0
+interval = 25
+[constraints]
+rigid_water = true
+[boundary]
+type = "PERIODIC"
+[execution]
+target = "GPU"
+precision = "MIXED"
+neighbor_structure = "TOWERS"
+"""
+fallback = check('{threads=512, panel=416, stripe=416, cell_height="FULL"}',
+                 text=triclinic)
+assert fallback["selection"] == "setup trial pending", fallback
+assert fallback["register_check"]["resident_blocks"] >= fallback["effective"]["blocks_per_sm"], fallback
+
 # Feed the two explicit preflight layouts to the generated rectangular entry.
 from towers_exclusions import evaluate
 import towers_rebuild
