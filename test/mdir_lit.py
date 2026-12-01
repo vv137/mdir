@@ -75,6 +75,19 @@ def faults_device(path):
         return False
 
 
+def _open_lock(path):
+    """A file to lock, opened for reading and writing (a lock of NFS, which
+    flock(2) becomes there, needs reading for a shared lock and writing for
+    an exclusive one), and made writable by all, so that a tree whose suite
+    another user runs, through the group, can lock it too."""
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o666)
+    try:
+        os.fchmod(fd, 0o666)
+    except OSError:
+        pass  # Created by another user, who made it writable.
+    return os.fdopen(fd, "r+")
+
+
 class DeviceShTest(_ShTest):
     """lit's ShTest, with the device shared among the tests that need it and
     given alone to a test that makes a kernel fail on purpose (DEVICE-FAULTS).
@@ -107,8 +120,8 @@ class DeviceShTest(_ShTest):
             return super().execute(test, litConfig)
         alone = faults_device(path)
         os.makedirs(self.directory, exist_ok=True)
-        gate = open(os.path.join(self.directory, "device-gate.lock"), "a+")
-        device = open(os.path.join(self.directory, "device.lock"), "a+")
+        gate = _open_lock(os.path.join(self.directory, "device-gate.lock"))
+        device = _open_lock(os.path.join(self.directory, "device.lock"))
         try:
             fcntl.flock(gate, fcntl.LOCK_EX)
             fcntl.flock(device, fcntl.LOCK_EX if alone else fcntl.LOCK_SH)

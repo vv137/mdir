@@ -16,8 +16,10 @@ kernel it launched. `bonded-workunit-range-gpu.test` makes seven kernels
 trap on purpose, to check the overflow checks of the bonded words. In
 suites with 12 or 16 tests at once, `barostat-rigid-gpu.test`,
 `barostat-ff19sb-gpu.test`, and `compile-cache-search-gpu.test` failed in
-this way about once a suite. Each of those failures had an Xid 109 for its
-process. Each test passed when it ran alone.
+this way about once a suite. In four suites on a shared RTX 4090, the
+failure fell within seconds of an Xid 109, inside the trapping test's burst
+of Xid 43 (matched by time, not by pid). Each test passed when it ran
+alone.
 
 *Evidence.* RTX 4090:
 
@@ -33,8 +35,8 @@ process. Each test passed when it ran alone.
   reports had named.
 - Runs in mixed precision failed less often than those in double precision
   (11 of 41 against 61 of 94); a larger system in mixed precision, 4 of 60.
-  The longer a process's kernels, the more often it was the one on the
-  device when another failed.
+  A likely reading, not measured directly: the longer a process's kernels,
+  the more often it is the one on the device when another fails.
 
 *Lock.* Every test that needs CUDA takes a lock of the build tree's
 `test/` directory with flock(2): shared, or exclusive for a faulting test.

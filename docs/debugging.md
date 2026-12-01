@@ -163,7 +163,7 @@ host (`dmesg`) shows `Xid 43` for the process whose kernel failed and
 `Xid 109`, `CTX SWITCH TIMEOUT`, for the other process. That process
 reports `CUDA_ERROR_LAUNCH_FAILED` at its next wait and names the last
 kernel it launched, which is unrelated to the cause (#1086). Such a run
-passes when it runs alone, and `compute-sanitizer` finds nothing in it.
+passes when it runs alone.
 Look for an `Xid 109` that names the run's process before you look for a
 defect in its kernels. The test suite gives the device to a test that
 makes a kernel fail on purpose alone
