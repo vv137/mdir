@@ -22,6 +22,21 @@
 # RUN: env MDIR=mdir PYTHON=%python sh %S/Inputs/coulomb_constant_runs.sh %t/double %t/run.toml 's|"MIXED"|"DOUBLE"|'
 # RUN: %python %S/Inputs/coulomb_constant.py %t/double 1e-9 | FileCheck %s
 #
+# Charges ten times larger with f0/100 define the same run: ten steps of
+# 1 fs, energies at the last only, so that the steps between take the
+# force-only routes, give the default's state to rounding: within 1e-9 of
+# the largest magnitude of each field in double precision, and within 1e-3
+# in mixed, where the binary32 rounding of the forces, different for the
+# two charge sets, grows over the steps; a path left on f0 would be off by
+# a factor of 100.
+# RUN: env MDIR=mdir PYTHON=%python sh %S/Inputs/coulomb_constant_invariance.sh %t/same-matrix %t/run.toml %S/Inputs/dipeptide/dipeptide.prmtop 's|^time_step  = 0.000001|time_step = 0.001|' 's|^steps      = 1|steps = 10|' 's|^checkpoint_interval = 1|checkpoint_interval = 10|' 's|^energy_interval = 1|energy_interval = 10|'
+# RUN: %python %S/Inputs/compare_states.py %t/same-matrix/base %t/same-matrix/ten 1e-3 | FileCheck %s --check-prefix=SAME10
+# RUN: env MDIR=mdir PYTHON=%python sh %S/Inputs/coulomb_constant_invariance.sh %t/same-towers %t/run.toml %S/Inputs/dipeptide/dipeptide.prmtop 's|^time_step  = 0.000001|time_step = 0.001|' 's|^steps      = 1|steps = 10|' 's|^checkpoint_interval = 1|checkpoint_interval = 10|' 's|^energy_interval = 1|energy_interval = 10|' 's|"MATRIX"|"TOWERS"|'
+# RUN: %python %S/Inputs/compare_states.py %t/same-towers/base %t/same-towers/ten 1e-3 | FileCheck %s --check-prefix=SAME10
+# RUN: env MDIR=mdir PYTHON=%python sh %S/Inputs/coulomb_constant_invariance.sh %t/same-double %t/run.toml %S/Inputs/dipeptide/dipeptide.prmtop 's|^time_step  = 0.000001|time_step = 0.001|' 's|^steps      = 1|steps = 10|' 's|^checkpoint_interval = 1|checkpoint_interval = 10|' 's|^energy_interval = 1|energy_interval = 10|' 's|"MIXED"|"DOUBLE"|'
+# RUN: %python %S/Inputs/compare_states.py %t/same-double/base %t/same-double/ten 1e-9 | FileCheck %s --check-prefix=SAME10
+# SAME10: states: ok
+#
 # The TOWERS run took TOWERS.
 # RUN: FileCheck %s --check-prefix=TOWERS < %t/towers/charmm.log
 # TOWERS: MDIR: TOWERS launch shape

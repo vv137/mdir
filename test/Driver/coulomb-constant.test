@@ -5,7 +5,7 @@
 # reciprocal, self) are r = f/f0 times those of the default, the other
 # terms are unchanged, and the forces and the virial lie on the line
 # through the default and the run with 2 f0 (coulomb_constant.py). The
-# same holds for the reaction field. The default prints no line of the
+# same holds for the reaction field and a plain cutoff. The default prints no line of the
 # constant, a given key prints one, and the manifest records the constant
 # and its source.
 #
@@ -20,6 +20,8 @@
 # RUN: %python %S/Inputs/coulomb_constant.py %t/mixed 2e-6 | FileCheck %s
 # RUN: env MDIR=mdir PYTHON=%python sh %S/Inputs/coulomb_constant_runs.sh %t/field %t/run.toml 's|"PME"|"REACTION_FIELD"\nreaction_field_dielectric = 78.5|'
 # RUN: %python %S/Inputs/coulomb_constant.py %t/field 1e-9 | FileCheck %s --check-prefix=FIELD
+# RUN: env MDIR=mdir PYTHON=%python sh %S/Inputs/coulomb_constant_runs.sh %t/cutoff %t/run.toml 's|"PME"|"CUTOFF"|'
+# RUN: %python %S/Inputs/coulomb_constant.py %t/cutoff 1e-9 | FileCheck %s --check-prefix=FIELD
 #
 # CHECK: CHARMM term Coulomb: {{.*}} (r = 1.0000237512)
 # CHECK: CHARMM term Coulomb 1-4: {{.*}} (r = 1.0000237512)
@@ -34,10 +36,23 @@
 # CHECK: AMBER forces: {{.*}} ok
 # CHECK: AMBER: ok
 #
-# FIELD: CHARMM term Coulomb excluded: {{.*}} (r = 1.0000237512)
-# FIELD: CHARMM term Coulomb self: {{.*}} (r = 1.0000237512)
+# FIELD: CHARMM term Coulomb: {{.*}} (r = 1.0000237512)
+# FIELD: CHARMM term Coulomb 1-4: {{.*}} (r = 1.0000237512)
 # FIELD: CHARMM: ok
 # FIELD: AMBER: ok
+#
+# Charges ten times larger with f0/100 define the same run: ten steps of
+# 1 fs, energies at the last only, so that the steps between take the
+# force-only routes, give the default's state to rounding: within 1e-9 of
+# the largest magnitude of each field in double precision, and within 1e-3
+# in mixed, where the binary32 rounding of the forces, different for the
+# two charge sets, grows over the steps (to about 1e-4 in the forces); a
+# path left on f0 would be off by a factor of 100.
+# RUN: env MDIR=mdir PYTHON=%python sh %S/Inputs/coulomb_constant_invariance.sh %t/same %t/run.toml %S/Inputs/dipeptide/dipeptide.prmtop 's|^time_step  = 0.000001|time_step = 0.001|' 's|^steps      = 1|steps = 10|' 's|^checkpoint_interval = 1|checkpoint_interval = 10|' 's|^energy_interval = 1|energy_interval = 10|'
+# RUN: %python %S/Inputs/compare_states.py %t/same/base %t/same/ten 1e-9 | FileCheck %s --check-prefix=SAME10
+# RUN: env MDIR=mdir PYTHON=%python sh %S/Inputs/coulomb_constant_invariance.sh %t/same-mixed %t/run.toml %S/Inputs/dipeptide/dipeptide.prmtop 's|^time_step  = 0.000001|time_step = 0.001|' 's|^steps      = 1|steps = 10|' 's|^checkpoint_interval = 1|checkpoint_interval = 10|' 's|^energy_interval = 1|energy_interval = 10|' 's|"DOUBLE"|"MIXED"|'
+# RUN: %python %S/Inputs/compare_states.py %t/same-mixed/base %t/same-mixed/ten 1e-3 | FileCheck %s --check-prefix=SAME10
+# SAME10: states: ok
 #
 # The log names a given constant, and only then; the manifest records it.
 # RUN: FileCheck %s --check-prefix=LOG < %t/double/charmm.log
@@ -61,11 +76,25 @@
 # RUN: mdir checkpoint %t/named.h5 %t/double/mdir.h5 | FileCheck %s --check-prefix=SAME
 # SAME: the states are identical
 #
-# A checkpoint of one constant does not continue under another.
+# The fingerprint holds the constant as resolved: "MDIR" continues a run
+# without the key and "CHARMM" one of 332.0716, but a checkpoint of one
+# constant does not continue under another without --force.
+# RUN: cp %t/named.h5 %t/omitted.h5
+# RUN: sed -e 's|NAME|omitted|g' -e 's|^#CONSTANT||' -e 's|^steps      = 1|steps = 2|' %t/run.toml > %t/omitted.toml
+# RUN: cd %t && mdir run --continue omitted.toml 2>&1 | FileCheck %s --check-prefix=CONTINUED
+# RUN: cp %t/double/charmm.h5 %t/charmm-number.h5
+# RUN: sed -e 's|NAME|charmm-number|g' -e 's|^#CONSTANT|coulomb_constant = 332.0716|' -e 's|^steps      = 1|steps = 2|' %t/run.toml > %t/charmm-number.toml
+# RUN: cd %t && mdir run --continue charmm-number.toml 2>&1 | FileCheck %s --check-prefix=CONTINUED
+# CONTINUED: MDIR: continues the run after step 1
 # RUN: cp %t/named.h5 %t/other.h5
 # RUN: sed -e 's|NAME|other|g' -e 's|^#CONSTANT|coulomb_constant = "CHARMM"|' -e 's|^steps      = 1|steps = 2|' %t/run.toml > %t/other.toml
 # RUN: cd %t && not mdir run --continue other.toml 2>&1 | FileCheck %s --check-prefix=CONTINUE
-# CONTINUE: [energy] coulomb_constant: "MDIR" -> "CHARMM"
+# CONTINUE: [energy] coulomb_constant: (none) -> 332.0716
+# RUN: cp %t/double/charmm.h5 %t/back.h5
+# RUN: sed -e 's|NAME|back|g' -e 's|^#CONSTANT||' -e 's|^steps      = 1|steps = 2|' %t/run.toml > %t/back.toml
+# RUN: cd %t && not mdir run --continue back.toml 2>&1 | FileCheck %s --check-prefix=BACK
+# BACK: [energy] coulomb_constant: 332.0716 -> (none)
+# RUN: cd %t && mdir run --continue --force back.toml 2>&1 | FileCheck %s --check-prefix=CONTINUED
 #
 # Refusals: zero, a negative number, inf, nan, an unknown name, and a value
 # of another type.
