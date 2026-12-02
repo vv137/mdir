@@ -1357,7 +1357,13 @@ The two particle types then index a shared-memory row and column
 (D430).
 A lateral distance filter and a quantized screen with a conservative
 error margin trim candidates. The screen has matrix-instruction and
-scalar implementations. Masks encode records and
+scalar implementations. On an RTX 4090, at a fixed launch and 2 fs steps
+(three runs, D442), the scalar screen lengthened the force launch by 16 to
+22 % on the six benchmark systems from 9,989 to 1,067,095 atoms and the whole
+step by 6.5 to 9.9 % in NVT and 5.7 to 9.5 % in NPT. On two Trp-cage systems of
+6,545 and 8,602 atoms at a 12 Å cutoff, where the force launch is 89 to 95 %
+of the NVT step, the force launch grew by 33 to 35 % and the step by 26.9
+to 29.5 % in NVT and 23.5 to 28.7 % in NPT. Masks encode records and
 workers divide their candidate ranks evenly. A tower may be split between
 two blocks. Only the lower layers and later home slots meet a home target.
 Those layers come first in the column, so contiguous halves can put more work
