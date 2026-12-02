@@ -1,4 +1,4 @@
-# The parity gate against CHARMM 51b1 on the GPU (D[charmm-parity-gate],
+# The parity gate against CHARMM 51b1 on the GPU (D475,
 # #1047, docs/charmm.md Section 5.1): Trp-cage in CHARMM36m with TIP3 water and
 # ions (76 x 40 x 40 Å),
 # with the inputs, the reference, and the bounds of charmm-parity.test.

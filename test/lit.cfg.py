@@ -111,7 +111,7 @@ config.substitutions.append(
     ("%lit", sys.executable + " -c 'import lit.main; lit.main.main()'"))
 
 # The topology and parameter files of CHARMM36m, for the parity gate
-# against CHARMM 51b1 (D[charmm-parity-gate]): read where the validation
+# against CHARMM 51b1 (D475): read where the validation
 # reads them, from CHARMM_TOPPAR; nothing of CHARMM is in the repository.
 charmm_toppar = os.environ.get("CHARMM_TOPPAR", "")
 if charmm_toppar and all(

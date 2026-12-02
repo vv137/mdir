@@ -59,7 +59,7 @@ without compute-sanitizer: Sanitizer/triclinic-gpu.test
 without compute-sanitizer: Sanitizer/tuple-block-sums-gpu.test
 
 # The parity gate against CHARMM: the files of CHARMM36m in CHARMM_TOPPAR
-# (docs/environment.md, D[charmm-parity-gate]).
+# (docs/environment.md, D475).
 without charmm-toppar: Driver/charmm-parity.test
 without charmm-toppar: Driver/charmm-parity-hexwater-gpu.test
 without charmm-toppar: Driver/charmm-parity-hexwater-towers-gpu.test

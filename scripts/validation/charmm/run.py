@@ -36,7 +36,7 @@ $CHARMM_TOPPAR); nothing of CHARMM is copied into the repository. The phases:
            steps); the energy of the coordinates as written, term by term,
            in CHARMM and in MDIR from the PSF and the CRD with the cell
            given by its lengths and angles (docs/triclinic.md).
-  gate     The reference of the parity gate (D[charmm-parity-gate]): the
+  gate     The reference of the parity gate (D475): the
            inputs of parity.py, their PSF checked against the one CHARMM
            generates, CHARMM's terms of them and of the systems of build
            and hexagonal, and the baselines of the bounds from MDIR on the
@@ -752,7 +752,7 @@ precision = "DOUBLE"
 
 
 # --------------------------------------------------------------------------
-# gate and parity (D[charmm-parity-gate])
+# gate and parity (D475)
 # --------------------------------------------------------------------------
 
 # The paths of the phase parity: every traversal on each target and

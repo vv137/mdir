@@ -770,6 +770,7 @@ specification follow those made with it.
 | [D472](decisions/D472.md) | **`[energy] coulomb_constant` sets the Coulomb constant $f$ of every electrostatic term: MDIR's own by default, a preset of CHARMM or Amber, or a number.** Issue #1047, part (i); the maintainer's ruling of 2026-11-28. | 2026-12-01 |
 | [D473](decisions/D473.md) | A test whose kernel fails on purpose has the device to itself. | 2026-12-02 |
 | [D474](decisions/D474.md) | ## 1. | 2026-12-01 |
+| [D475](decisions/D475.md) | **The comparison with CHARMM 51b1 runs on every path that MDIR offers for its systems, with `coulomb_constant = "CHARMM"` (D472). | 2026-12-02 |
 <!-- end decisions-table -->
 
 

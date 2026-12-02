@@ -1,4 +1,4 @@
-# The parity gate against CHARMM 51b1 on the CPU (D[charmm-parity-gate],
+# The parity gate against CHARMM 51b1 on the CPU (D475,
 # #1047, docs/charmm.md Section 5): Trp-cage in CHARMM36m with TIP3 water
 # and ions in a cell of 76 x 40 x 40 Å, and TIP3 water in a hexagonal cell
 # of CHARMM (42, 42, 40 Å, γ = 120°), each term against CHARMM's, with
@@ -16,7 +16,7 @@
 #           f32 at the longest edge of the cell;
 # The prolate split is not compared with CHARMM: only its whole Coulomb
 # energy is comparable, and CHARMM's own mesh error exceeds the shift of the
-# constant (D[charmm-parity-gate], Section 3). The run without the constant
+# constant (D475, Section 3). The run without the constant
 # of CHARMM must fail in the Coulomb terms: the bounds tell the two
 # constants apart (2.38e-5).
 #

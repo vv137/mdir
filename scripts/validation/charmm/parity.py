@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The parity gate against CHARMM 51b1 (D[charmm-parity-gate], #1047).
+"""The parity gate against CHARMM 51b1 (D475, #1047).
 
     parity.py generate TOPPAR DIR
     parity.py check MDIR TOPPAR DIR PATH... [--negative]
@@ -33,7 +33,7 @@ trpcage:gpu:mixed:towers or hexwater:cpu:double:matrix. The variants,
 joined by +: `terms` (term_streams = "TERMS") and `full` (TOWERS with
 towers_shape = { cell_height = "FULL" }; AUTO takes HALF for both
 inputs). Every path takes the Gaussian split at CHARMM's parameters: the
-prolate split is not compared with CHARMM (D[charmm-parity-gate],
+prolate split is not compared with CHARMM (D475,
 Section 3). `--negative` runs without
 coulomb_constant = "CHARMM" and expects every path to fail.
 """
