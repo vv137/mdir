@@ -440,7 +440,15 @@ mdir::compiler::prepareTowersSpecialization(const Control &control,
   md_exec::PairForOp correction;
   if (exclusions) {
     md_exec::TupleForOp excluded;
-    for (auto tuple : term->getBlock()->getOps<md_exec::TupleForOp>()) {
+    // Canonicalization can inline single-trip schedule loops so several steps
+    // share term's block (#1024). Inspect only the exclusion corrections
+    // belonging to term's force evaluation, stopping at the next direct pair.
+    for (Operation *op = term->getNextNode(); op; op = op->getNextNode()) {
+      if (isa<md_exec::PairForOp>(op))
+        break;
+      auto tuple = dyn_cast<md_exec::TupleForOp>(op);
+      if (!tuple)
+        continue;
       auto *inc = tuple.getIncidence().getDefiningOp();
       auto name =
           inc ? inc->getAttrOfType<FlatSymbolRefAttr>("md_exec.tuple_set")
