@@ -1381,7 +1381,7 @@ modules in parallel across the compile thread pool (D471). The grid cache keys
 on the device model, SM count, driver version, pair specialization (including
 grid dimensions, cell height, and cell capacity), cutoff, and candidate list
 rather than the individual card UUID and exact box bits, recording the source
-device and box on every cache hit (D[towers-shape-cache-key]).
+device and box on every cache hit (D474).
 
 The lateral filter keeps a target whose distance to the source column may
 be within the cutoff (D453). Measured from the bin

@@ -97,7 +97,7 @@ std::string computeFingerprint(ModuleOp module, md_exec::PairForOp term,
   // Print the specialized pair term(s) and referenced radial tables in a
   // self-contained module with canonical symbol and SSA names so unrelated
   // schedule or checkpoint IR outside the pair region does not shift the
-  // fingerprint (D[towers-shape-cache-key]).
+  // fingerprint (D474).
   OwningOpRef<ModuleOp> canonical(ModuleOp::create(term.getLoc()));
   OpBuilder cb = OpBuilder::atBlockEnd(canonical->getBody());
   IRMapping map;

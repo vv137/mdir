@@ -571,7 +571,7 @@ original cost in `recorded_trial_cost_ms`, and reports `cache_source`
 SM count, CUDA driver version, lowered pair specialization fingerprint (grid
 dimensions, cell height, and cell capacity), cutoff, and feasible candidates,
 so other cards of the same model and NPT continuations on the same grid reuse
-the cached winner (D[towers-shape-cache-key]). Setup compiles the shared rebuild
+the cached winner (D474). Setup compiles the shared rebuild
 and input kernels once per pack mode, checks the grid cache from the lowered
 pair specialization fingerprint before compiling any force kernel, and lowers
 candidate force and stripe-retry GPU modules in parallel across

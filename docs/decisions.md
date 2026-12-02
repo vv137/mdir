@@ -769,6 +769,7 @@ specification follow those made with it.
 | [D471](decisions/D471.md) | ## 1. | 2026-11-30 |
 | [D472](decisions/D472.md) | **`[energy] coulomb_constant` sets the Coulomb constant $f$ of every electrostatic term: MDIR's own by default, a preset of CHARMM or Amber, or a number.** Issue #1047, part (i); the maintainer's ruling of 2026-11-28. | 2026-12-01 |
 | [D473](decisions/D473.md) | A test whose kernel fails on purpose has the device to itself. | 2026-12-02 |
+| [D474](decisions/D474.md) | ## 1. | 2026-12-01 |
 <!-- end decisions-table -->
 
 

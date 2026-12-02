@@ -83,7 +83,7 @@ for height in ["HALF", "FULL"]:
 
 # A small box change that preserves the grid, cell capacity, and candidates
 # hits the grid cache with same_box=False while recording the source box; a
-# larger box that changes the grid still misses (D[towers-shape-cache-key]).
+# larger box that changes the grid still misses (D474).
 first_full = run("FULL", cache_name="cache-box")
 assert first_full["selection"] == "setup trial", first_full
 shape_files = list((work / "cache-box" / "gpu").glob("*.shape"))

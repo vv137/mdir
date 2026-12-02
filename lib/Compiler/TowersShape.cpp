@@ -386,7 +386,7 @@ timeCandidates(const Control &control, const System &system,
   // fingerprint (which includes the 3D grid, cell height, and cell capacity),
   // cutoff, and feasible proposals—omitting per-card UUID and exact box/tilt
   // bits so other cards of the same model and NPT continuations on the same
-  // grid reuse the winning launch (D[towers-shape-cache-key]).
+  // grid reuse the winning launch (D474).
   auto doubleTripleBits = [](const double (&v)[3]) {
     llvm::json::Array out;
     for (double x : v)

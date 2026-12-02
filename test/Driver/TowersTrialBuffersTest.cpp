@@ -149,7 +149,7 @@ int main(int argc, char **argv) {
 
   // Verify TOWERS launch-shape cache key depends on device model, SM count,
   // driver version, pair specialization fingerprint (grid/height/capacity),
-  // cutoff, and candidates (D[towers-shape-cache-key]).
+  // cutoff, and candidates (D474).
   compiler::TowersShapeCacheKeyInputs base{
       "salt-v1", "NVIDIA GeForce RTX 4090", 128, 13020,
       "spec-hash-grid-5x5x11", 1.2,

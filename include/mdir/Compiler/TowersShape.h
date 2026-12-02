@@ -8,7 +8,7 @@
 
 namespace mdir::compiler {
 /// Inputs hashed into the TOWERS setup-trial `.shape` cache key
-/// (D[towers-shape-cache-key]).
+/// (D474).
 struct TowersShapeCacheKeyInputs {
   std::string cacheSalt;
   std::string deviceName;
