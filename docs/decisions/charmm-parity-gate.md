@@ -179,4 +179,6 @@ direct and excluded, reciprocal, and self terms, on the CPU and the GPU.
 On a cold compile cache, run together on an RTX 4090
 (`lit -j 5`), the CPU test takes 27 s and the four GPU tests
 42 to 63 s; before the GPU tests were split by traversal, the two of them
-took 93 and 119 s.
+took 93 and 119 s. Those times include the prolate rows; without them,
+run together in the same way, the CPU test takes 19 s and the four GPU
+tests 28 to 46 s.
