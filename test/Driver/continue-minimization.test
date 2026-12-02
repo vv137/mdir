@@ -40,6 +40,12 @@
 # 5. Downstream dynamics stage reading a converged minimization checkpoint:
 # RUN: cd %t && mdir run dyn.toml | FileCheck %s --check-prefix=DYN
 #
+# 6. Minimization --continue refuses a checkpoint written by another integrator:
+# RUN: sed -e 's/^energy_interval = 10/energy_interval = 10\ncheckpoint = "dyn.h5"\ncheckpoint_interval = 10/' %t/dyn.toml > %t/dyn-ckpt.toml
+# RUN: cd %t && mdir run dyn-ckpt.toml > /dev/null
+# RUN: sed -e 's/@CKPT@/dyn.h5/' -e 's/@STEPS@/10/' -e 's/@STEP@/0.1/' -e 's/@TOL@//' %t/min.toml > %t/wrong-int.toml
+# RUN: cd %t && not mdir run --continue wrong-int.toml 2>&1 | FileCheck %s --check-prefix=WRONG-INT
+#
 # CONV1:      MDIR: converged at step {{[1-9][0-9]*}}:
 # CKPT-CONV:  integrator: MINIMIZATION
 # CKPT-CONV:  minimization: converged
@@ -68,6 +74,8 @@
 #
 # DYN:        MDIR: begins at the positions of 'conv.h5'
 # DYN:        INFO: 10
+#
+# WRONG-INT:  mdir: 'dyn.h5' was written with the integrator VELOCITY_VERLET, and this run is a minimization
 #
 #--- min.toml
 [input]
