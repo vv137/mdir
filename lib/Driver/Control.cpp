@@ -3561,8 +3561,20 @@ StringRef mdir::driver::Control::stepGraphRefusal(size_t constraints) const {
   if (ljpme) return "GRAPH does not support dispersion PME";
   if (!constraints) return "GRAPH requires constrained steps";
   if (!numSteps) return "the schedule has no ordinary steps";
-  if (getCouplingPeriod() < 2 || energyPeriod == 1 || framePeriod == 1 || checkpointPeriod == 1)
+  // Match Builder::setSchedule(): a Trotter barostat with period > 1 closes
+  // each coupling period with two steps, otherwise one. Canonicalization
+  // inlines a single-trip ordinary step loop, leaving no scf.for loop for
+  // TowersStepGraph to capture (#1104).
+  bool trotter = barostat &&
+                 (barostatWork == BarostatWork::Trotter ||
+                  barostatWork == BarostatWork::TrotterFirstOrder);
+  int64_t closing = trotter && barostatPeriod != 1 ? 2 : 1;
+  int64_t ordinary = getCouplingPeriod() - closing;
+  if (ordinary <= 0 || energyPeriod == 1 || framePeriod == 1 ||
+      checkpointPeriod == 1)
     return "the schedule has no ordinary steps between boundaries";
+  if (ordinary < 2)
+    return "GRAPH requires at least two ordinary steps between boundaries";
   if (segments || !externalTerms.empty() || !models.empty() || !stagedModels.empty() ||
       tunables || usesTime || hasFreeEnergy)
     return "GRAPH does not support this step program";

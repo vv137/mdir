@@ -21,6 +21,17 @@ cases = [
     (base.replace('"VELOCITY_VERLET"', '"LEAPFROG"'), "velocity Verlet"),
     (base.replace('"V-RESCALE"', '"NOSE-HOOVER"'), "V-rescale"),
     (base.replace("interval = 4", "interval = 1"), "no ordinary steps"),
+    (base.replace("interval = 4", "interval = 2"), "at least two ordinary steps"),
+    (base.replace('"NVT"', '"NPT"').replace("interval = 4", "interval = 2")
+     + '\n[barostat]\nmethod = "C-RESCALE"\ninterval = 2\n', "no ordinary steps"),
+    (base.replace('"NVT"', '"NPT"').replace("steps = 20", "steps = 18")
+     .replace("energy_interval = 4", "energy_interval = 6")
+     .replace("checkpoint_interval = 4", "checkpoint_interval = 6")
+     .replace("interval = 4", "interval = 3")
+     + '\n[barostat]\nmethod = "C-RESCALE"\ninterval = 3\n', "at least two ordinary steps"),
+    (base.replace('"NVT"', '"NPT"').replace("interval = 4", "interval = 2")
+     + '\n[barostat]\nmethod = "C-RESCALE"\nwork = "EXACT"\ninterval = 2\n',
+     "at least two ordinary steps"),
 ]
 for text, reason in cases:
     for request in ("GRAPH", "AUTO"):
@@ -51,3 +62,21 @@ for coupling in ("ISOTROPIC", "SEMI_ISOTROPIC", "ANISOTROPIC"):
         assert choice["value"] == request, choice
         if request == "AUTO":
             assert choice["reason"] == "setup trial pending", choice
+
+# Three-step coupling has two ordinary steps in NVT and exact-work NPT, so
+# GRAPH remains eligible there (#1104).
+three = (base.replace("steps = 20", "steps = 18")
+         .replace("energy_interval = 4", "energy_interval = 6")
+         .replace("checkpoint_interval = 4", "checkpoint_interval = 6")
+         .replace("interval = 4", "interval = 3"))
+for deck in (
+    three,
+    three.replace('"NVT"', '"NPT"')
+    + '\n[barostat]\nmethod = "C-RESCALE"\nwork = "EXACT"\ninterval = 3\n',
+):
+    for request in ("GRAPH", "AUTO"):
+        control.write_text(deck.replace('step_graph = "GRAPH"', f'step_graph = "{request}"'))
+        proc = subprocess.run([sys.argv[2], "check", "--json", str(control)], capture_output=True, text=True)
+        assert proc.returncode == 0, (request, proc.stdout, proc.stderr)
+        choice = json.loads(proc.stdout)["run"]["step_graph"]
+        assert choice["value"] == request, choice
