@@ -65,6 +65,10 @@ struct Checkpoint {
 
   /// What is needed to continue the run as it was.
   std::string integrator;
+  /// Reason a minimization stopped early: "converged" (D219), "stalled"
+  /// (D274), or empty if it ran to its step count or for dynamics
+  /// (D[continue-converged-minimization]).
+  std::string minimizationStop;
   /// Resolved tower cell height for runs using that traversal.
   std::string towersCellHeight;
   /// The time of the velocities relative to that of the positions, in

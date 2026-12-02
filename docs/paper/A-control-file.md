@@ -527,7 +527,7 @@ before it.
 | `/particles/all/box` | `dimension` 3, `boundary` "periodic" or "none", `edges`: three, or the 3×3 matrix of a triclinic cell, a row per cell vector |
 | `/particles/all/{position,velocity,force}` | `step`, `time`, and `value` of shape (1, N, 3); the forces are those the next step begins with |
 | `/particles/all/{id,species,mass}` | The numbers of the particles from 0, their types, their masses |
-| `/parameters/mdir` | Attributes `format` (1), `state_sha256`, `integrator`, `velocity_offset` (−0.5 with leapfrog), `precision`, `timestep`, `seed`, `first_step`, `part`, `outputs_part`, `trajectory`, `frames`, `bath`, `periodic` |
+| `/parameters/mdir` | Attributes `format` (1), `state_sha256`, `integrator`, `velocity_offset` (−0.5 with leapfrog), `precision`, `timestep`, `seed`, `first_step`, `part`, `outputs_part`, `trajectory`, `frames`, `bath`, `periodic`, and optionally `minimization_stop` (`"converged"` or `"stalled"`, D[continue-converged-minimization]) |
 | `/parameters/mdir/barostat_state` | With a barostat that scales every step, nine numbers (D92, D119) |
 | `/parameters/mdir/thermostat_state` | With a Nose–Hoover chain, its positions and then its velocities (D163a) |
 | `/parameters/mdir/fingerprint/{physics,coupling,execution}` | What defined the run, a line per entry, its name and value separated by a tab (D172) |
