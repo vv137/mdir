@@ -1,0 +1,14 @@
+# TOWERS specialization accepts schedules whose canonicalized single-trip loops
+# place several force evaluations in the same block (#1024).
+# REQUIRES: cuda, towers-mma, hdf5, h5py
+# RUN: rm -rf %t && mkdir -p %t/start %t/fresh %t/launch %t/spans
+# RUN: %python -c "import pathlib, re; t = pathlib.Path(r'%S/Inputs/step-graph.toml.in').read_text(); t = t.format(inputs=r'%S/Inputs/dipeptide', mode='LAUNCH', steps=20, period=4); t = re.sub(r'^checkpoint_interval = .*$', 'checkpoint_interval = 20', t, flags=re.M); pathlib.Path(r'%t/start/control.toml').write_text(t)"
+# RUN: cd %t/start && mdir run control.toml
+# RUN: %python -c "import pathlib, re; base = pathlib.Path(r'%S/Inputs/step-graph.toml.in').read_text(); make = lambda mode, ckpt: re.sub(r'^interval = .*$', 'interval = 2', re.sub(r'^checkpoint_interval = .*$', 'checkpoint_interval = 8', base.format(inputs=r'%S/Inputs/dipeptide', mode=mode, steps=24, period=4), flags=re.M), flags=re.M).replace('[output]\n', '[output]\nenergy = \"energy.dat\"\ntrajectory = \"frames.h5md\"\ntrajectory_interval = 4\n', 1).replace('[input]', '[input]\ncheckpoint = \"' + ckpt + '\"' if ckpt else '[input]', 1); pathlib.Path(r'%t/fresh/control.toml').write_text(make('LAUNCH', '')); pathlib.Path(r'%t/launch/control.toml').write_text(make('LAUNCH', r'%t/start/state.h5')); pathlib.Path(r'%t/spans/control.toml').write_text(make('SPANS', r'%t/start/state.h5'))"
+# RUN: mdir check %t/fresh/control.toml | FileCheck %s --check-prefix=CHECK-PREFLIGHT
+# RUN: cd %t/launch && mdir run control.toml
+# RUN: cd %t/spans && mdir run control.toml
+# RUN: %h5md_python -c "import h5py, pathlib; due = [24, 28, 32, 36, 40, 44]; rows = lambda p: [int(float(l.split()[0])) for l in pathlib.Path(p).read_text().splitlines() if l.strip() and l.lstrip()[0] != '#']; assert rows(r'%t/launch/energy.dat') == due and rows(r'%t/spans/energy.dat') == due; frames = lambda p: h5py.File(p)['particles/all/position/step'][()].ravel().tolist(); assert frames(r'%t/launch/frames.h5md') == due and frames(r'%t/spans/frames.h5md') == due; step = lambda p: int(h5py.File(p)['particles/all/position/step'][()].ravel()[0]); assert step(r'%t/launch/state.h5') == 44 and step(r'%t/spans/state.h5') == 44; print('OK')" | FileCheck %s
+#
+# CHECK-PREFLIGHT: neighbors: towers, reach 10 Ang
+# CHECK: OK
