@@ -31,9 +31,7 @@
    "Coulomb reciprocal": 0.001052,
    "Coulomb self": 0.0,
    "Coulomb": 0.004712
-  },
-  "mesh": 0.4873,
-  "prolate": 1e-05
+  }
  },
  "hexwater": {
   "source": "CHARMM 51b1 and MDIR on the CPU in double precision, scripts/validation/charmm/run.py --phases gate",
@@ -64,8 +62,6 @@
    "Coulomb reciprocal": 5.3e-05,
    "Coulomb self": 0.0,
    "Coulomb": 0.001189
-  },
-  "mesh": 0.1467,
-  "prolate": 1e-05
+  }
  }
 }

@@ -29,11 +29,12 @@ random numbers and no function of the mathematical library.
 each term with the values of CHARMM 51b1 stored in parity-reference.json
 (`run.py --phases gate` writes them). A PATH is
 SYSTEM:TARGET:PRECISION:STRUCTURE[:VARIANT], for example
-trpcage:gpu:mixed:towers or hexwater:cpu:double:matrix:prolate. The
-variants, joined by +: `terms` (term_streams = "TERMS"), `prolate` (the
-prolate split, continuity 0, its defaults), and `full` (TOWERS with
+trpcage:gpu:mixed:towers or hexwater:cpu:double:matrix. The variants,
+joined by +: `terms` (term_streams = "TERMS") and `full` (TOWERS with
 towers_shape = { cell_height = "FULL" }; AUTO takes HALF for both
-inputs). `--negative` runs without
+inputs). Every path takes the Gaussian split at CHARMM's parameters: the
+prolate split is not compared with CHARMM (D[charmm-parity-gate],
+Section 3). `--negative` runs without
 coulomb_constant = "CHARMM" and expects every path to fail.
 """
 import json
@@ -486,8 +487,6 @@ TERMS = {
                 ("Coulomb", "Coulomb 1-4", "Coulomb excluded",
                  "Coulomb reciprocal", "Coulomb self")),
 }
-COULOMB_PARTS = ("Coulomb direct and excluded", "Coulomb reciprocal",
-                 "Coulomb self")
 
 
 def has(variant, name):
@@ -500,11 +499,8 @@ def control(name, system, toppar, target, precision, structure,
     s = SYSTEMS[system]
     files = ", ".join(f'"{toppar}/{f}"' for f in FILES)
     if pme is None:
-        if has(variant, "prolate"):
-            pme = 'kernel = "PROLATE"\n'
-        else:
-            pme = (f"beta  = {KAPPA}\norder = {ORDER}\n"
-                   f"grid  = [{', '.join(str(v) for v in s['grid'])}]\n")
+        pme = (f"beta  = {KAPPA}\norder = {ORDER}\n"
+               f"grid  = [{', '.join(str(v) for v in s['grid'])}]\n")
     extra = 'term_streams = "TERMS"\n' if has(variant, "terms") else ""
     if structure.lower() == "towers":
         # The launch of TOWERS pinned, so that setup times no candidates:
@@ -602,7 +598,7 @@ def resolved(work, name, target, precision, structure, variant, constant):
     effective = start["effective"]
     want = {"target": target.lower(), "precision": precision.lower(),
             "neighbor structure": structure.lower(),
-            "PME kernel": "PROLATE" if has(variant, "prolate") else "GAUSSIAN",
+            "PME kernel": "GAUSSIAN",
             "term streams": "TERMS" if has(variant, "terms") else "SINGLE",
             "Coulomb constant": "CHARMM" if constant else "MDIR"}
     if has(variant, "full"):
@@ -630,16 +626,12 @@ def bounds(ref, term, precision, variant):
     bound = ref["relative"] * scale + floor
     if precision == "mixed":
         bound += ref["k"] * EPS32 * scale + 3.0 * ref["baseline"].get(term, 0.0)
-    if has(variant, "prolate") and term == "Coulomb":
-        bound += 3.0 * ref["mesh"] + ref["prolate"] * scale
     return bound
 
 
 def compare(ref, terms, precision, variant):
     rows = []
     names = [t for t in TERMS if all(c in ref["charmm"] for c in TERMS[t][0])]
-    if has(variant, "prolate"):
-        names = [t for t in names if t not in COULOMB_PARTS]
     for term in names:
         charmm_names, mdir_names = TERMS[term]
         if (all(ref["charmm"][c] == 0.0 for c in charmm_names)

@@ -756,17 +756,13 @@ precision = "DOUBLE"
 # --------------------------------------------------------------------------
 
 # The paths of the phase parity: every traversal on each target and
-# precision that takes it, the Gaussian split at CHARMM's parameters and
-# the prolate split at its defaults.
+# precision that takes it, with the Gaussian split at CHARMM's parameters.
 DEFAULT_PATHS = (
     "cpu:double:matrix", "cpu:mixed:matrix",
-    "cpu:double:matrix:prolate", "cpu:mixed:matrix:prolate",
     "gpu:double:matrix", "gpu:mixed:matrix",
     "gpu:double:groups", "gpu:mixed:groups",
     "gpu:mixed:towers", "gpu:mixed:towers:full",
-    "gpu:mixed:groups:terms", "gpu:mixed:towers:terms",
-    "gpu:double:matrix:prolate", "gpu:mixed:groups:prolate",
-    "gpu:mixed:towers:prolate")
+    "gpu:mixed:groups:terms", "gpu:mixed:towers:terms")
 
 ENERGY_TERMS = ("BOND", "ANGL", "UREY", "DIHE", "IMPR", "CMAP", "VDW", "IMNB",
                 "ELEC", "IMEL", "EWKS", "EWSE", "EWEX")
@@ -821,8 +817,8 @@ def gate(args, work):
     """The reference of the lit gate: CHARMM's terms of the generated
     inputs (with the PSF that CHARMM generates, which must be the one that
     parity.py writes), and of the systems of M1 where they were built; the
-    baseline of rounding the positions to f32 and the error of CHARMM's
-    mesh, from MDIR on the CPU in double precision."""
+    baseline of rounding the positions to f32, from MDIR on the CPU in
+    double precision."""
     import parity
     w = os.path.join(work, "gate")
     os.makedirs(w, exist_ok=True)
@@ -877,8 +873,7 @@ write psf card name hexwater-charmm.psf
         # MDIR on the CPU in double precision: the coordinates as written,
         # twice with each coordinate moved by half a unit in the last place
         # of f32 at the longest edge of the cell, the scale of a position
-        # whatever the frame (signs from two fixed sequences), and a
-        # converged Gaussian PME.
+        # whatever the frame (signs from two fixed sequences).
         base = work if system.startswith("m1-") else w
         rows = read_crd(os.path.join(where, crd))
         edge = max(parity.SYSTEMS[system]["box"][:3])
@@ -898,10 +893,6 @@ write psf card name hexwater-charmm.psf
         runs[f"{system}-as-written"] = parity.control(
             f"{system}-as-written", system, args.toppar, "cpu", "double",
             "matrix")
-        runs[f"{system}-converged"] = parity.control(
-            f"{system}-converged", system, args.toppar, "cpu", "double",
-            "matrix", pme="tolerance   = 1e-10\nmax_spacing = 0.5\n"
-                          "order       = 8\n")
         terms = {}
         for name, text in runs.items():
             terms[name] = parity.run_mdir(args.mdir, base, name, text)[1]
@@ -915,19 +906,14 @@ write psf card name hexwater-charmm.psf
                 a = total(terms[f"{system}-as-written"], names)
                 baseline[term] = max(abs(total(terms[f"{system}-moved{s}"],
                                                names) - a) for s in (1, 2))
-        coulomb = parity.TERMS["Coulomb"][1]
-        mesh = abs(total(terms[f"{system}-as-written"], coulomb)
-                   - total(terms[f"{system}-converged"], coulomb))
         reference[system] = {
             "source": "CHARMM 51b1 and MDIR on the CPU in double precision, "
                       "scripts/validation/charmm/run.py --phases gate",
             "charmm": charmm, "relative": 1e-6, "k": 4,
             "position_step": delta,
-            "baseline": {k: float(f"{v:.3e}") for k, v in baseline.items()},
-            "mesh": float(f"{mesh:.3e}"), "prolate": 1e-5}
+            "baseline": {k: float(f"{v:.3e}") for k, v in baseline.items()}}
         print(f"{system}: CHARMM {charmm}")
         print(f"  baseline of f32 positions ({delta:.3e} A): {baseline}")
-        print(f"  CHARMM's mesh against a converged sum: {mesh:.3e} kcal/mol")
     out = args.reference_out or os.path.join(work, "parity-reference.json")
     with open(out, "w") as f:
         json.dump(reference, f, indent=1)

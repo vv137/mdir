@@ -3,8 +3,7 @@
 # and ions in a cell of 76 x 40 x 40 Å, and TIP3 water in a hexagonal cell
 # of CHARMM (42, 42, 40 Å, γ = 120°), each term against CHARMM's, with
 # coulomb_constant = "CHARMM", on the matrix in double and mixed precision,
-# with the Gaussian split at CHARMM's parameters (κ = 0.34 Å⁻¹, order 6)
-# and with the prolate split at its defaults.
+# with the Gaussian split at CHARMM's parameters (κ = 0.34 Å⁻¹, order 6).
 #
 # parity.py writes the inputs from the files of CHARMM36m in CHARMM_TOPPAR
 # and from scripts/validation/charmm/trpcage-peptide.txt; CHARMM's values,
@@ -15,19 +14,17 @@
 #   mixed   that + 4 eps32 S + 3 times the change of the term in double
 #           when each coordinate moves by half a unit in the last place of
 #           f32 at the longest edge of the cell;
-#   prolate (the whole Coulomb energy only) that + 3 times the error of
-#           CHARMM's mesh against a converged sum + 1e-5 S.
-# The run without the constant of CHARMM must fail in the terms of the
-# Coulomb energy on the Gaussian split: the bounds tell the two constants
-# apart (2.38e-5).
+# The prolate split is not compared with CHARMM: only its whole Coulomb
+# energy is comparable, and CHARMM's own mesh error exceeds the shift of the
+# constant (D[charmm-parity-gate], Section 3). The run without the constant
+# of CHARMM must fail in the Coulomb terms: the bounds tell the two
+# constants apart (2.38e-5).
 #
 # REQUIRES: charmm-toppar
 # RUN: rm -rf %t && mkdir -p %t
 # RUN: %python %S/../../scripts/validation/charmm/parity.py check mdir %charmm_toppar %t \
 # RUN:   trpcage:cpu:double:matrix trpcage:cpu:mixed:matrix \
-# RUN:   trpcage:cpu:double:matrix:prolate trpcage:cpu:mixed:matrix:prolate \
 # RUN:   hexwater:cpu:double:matrix hexwater:cpu:mixed:matrix \
-# RUN:   hexwater:cpu:double:matrix:prolate hexwater:cpu:mixed:matrix:prolate \
 # RUN:   | FileCheck %s
 # RUN: %python %S/../../scripts/validation/charmm/parity.py check mdir %charmm_toppar %t \
 # RUN:   trpcage:cpu:double:matrix hexwater:cpu:mixed:matrix --no-generate --negative \
@@ -35,13 +32,9 @@
 
 # CHECK: trpcage:cpu:double:matrix: passed
 # CHECK: trpcage:cpu:mixed:matrix: passed
-# CHECK: trpcage:cpu:double:matrix:prolate: passed
-# CHECK: trpcage:cpu:mixed:matrix:prolate: passed
 # CHECK: hexwater:cpu:double:matrix: passed
 # CHECK: hexwater:cpu:mixed:matrix: passed
-# CHECK: hexwater:cpu:double:matrix:prolate: passed
-# CHECK: hexwater:cpu:mixed:matrix:prolate: passed
-# CHECK: CHARMM parity: 8 as expected, 0 not
+# CHECK: CHARMM parity: 4 as expected, 0 not
 
 # NEGATIVE: trpcage:cpu:double:matrix: failed in Coulomb direct and excluded, Coulomb reciprocal, Coulomb self
 # NEGATIVE: hexwater:cpu:mixed:matrix: failed in Coulomb direct and excluded, Coulomb reciprocal, Coulomb self

@@ -4,7 +4,7 @@
 # with the inputs, the reference, and the bounds of charmm-parity.test.
 # TOWERS (mixed precision only, D428) with coulomb_constant = "CHARMM", at
 # the height that AUTO takes (HALF) and at FULL, with term_streams =
-# "TERMS", and with the prolate split; its launch is pinned (parity.py).
+# "TERMS"; its launch is pinned (parity.py).
 # A path without the key must fail in the Coulomb terms.
 #
 # REQUIRES: cuda, charmm-toppar
@@ -13,7 +13,6 @@
 # RUN:   trpcage:gpu:mixed:towers \
 # RUN:   trpcage:gpu:mixed:towers:full \
 # RUN:   trpcage:gpu:mixed:towers:terms \
-# RUN:   trpcage:gpu:mixed:towers:prolate \
 # RUN:   | FileCheck %s
 # RUN: %python %S/../../scripts/validation/charmm/parity.py check mdir %charmm_toppar %t \
 # RUN:   trpcage:gpu:mixed:towers --no-generate --negative \
@@ -22,8 +21,7 @@
 # CHECK: trpcage:gpu:mixed:towers: passed
 # CHECK: trpcage:gpu:mixed:towers:full: passed
 # CHECK: trpcage:gpu:mixed:towers:terms: passed
-# CHECK: trpcage:gpu:mixed:towers:prolate: passed
-# CHECK: CHARMM parity: 4 as expected, 0 not
+# CHECK: CHARMM parity: 3 as expected, 0 not
 
 # NEGATIVE: trpcage:gpu:mixed:towers: failed in Coulomb direct and excluded, Coulomb reciprocal, Coulomb self
 # NEGATIVE: CHARMM parity (negative): 1 as expected, 0 not

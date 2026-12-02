@@ -3,8 +3,8 @@
 # ions (76 x 40 x 40 Å),
 # with the inputs, the reference, and the bounds of charmm-parity.test.
 # Each path with coulomb_constant = "CHARMM": the matrix and the groups in
-# double and mixed precision, term_streams = "TERMS" on the groups, and the
-# prolate split on the matrix and the groups (TOWERS is in
+# double and mixed precision, and term_streams = "TERMS" on the groups
+# (TOWERS is in
 # charmm-parity-trpcage-towers-gpu.test). A path without the key must fail
 # in the Coulomb terms.
 #
@@ -16,8 +16,6 @@
 # RUN:   trpcage:gpu:double:groups \
 # RUN:   trpcage:gpu:mixed:groups \
 # RUN:   trpcage:gpu:mixed:groups:terms \
-# RUN:   trpcage:gpu:double:matrix:prolate \
-# RUN:   trpcage:gpu:mixed:groups:prolate \
 # RUN:   | FileCheck %s
 # RUN: %python %S/../../scripts/validation/charmm/parity.py check mdir %charmm_toppar %t \
 # RUN:   trpcage:gpu:mixed:groups --no-generate --negative \
@@ -28,9 +26,7 @@
 # CHECK: trpcage:gpu:double:groups: passed
 # CHECK: trpcage:gpu:mixed:groups: passed
 # CHECK: trpcage:gpu:mixed:groups:terms: passed
-# CHECK: trpcage:gpu:double:matrix:prolate: passed
-# CHECK: trpcage:gpu:mixed:groups:prolate: passed
-# CHECK: CHARMM parity: 7 as expected, 0 not
+# CHECK: CHARMM parity: 5 as expected, 0 not
 
 # NEGATIVE: trpcage:gpu:mixed:groups: failed in Coulomb direct and excluded, Coulomb reciprocal, Coulomb self
 # NEGATIVE: CHARMM parity (negative): 1 as expected, 0 not

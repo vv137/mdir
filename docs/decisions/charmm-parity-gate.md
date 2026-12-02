@@ -93,25 +93,30 @@ $S = \sum_i \lvert c_i\rvert$.
   scale of a position was corrected to the edge of the cell, which does
   not depend on the frame (tolerance principle 3), before any GPU row was
   run; the reference was written again with it.
-- **The prolate split**, whose real, reciprocal, and self terms are not
-  CHARMM's: the whole Coulomb energy only, with the bound of its
-  precision, plus $3M$, plus $\eta S$. $M$ is the error of CHARMM's own
-  mesh, the difference of MDIR's Gaussian sum at CHARMM's parameters from a
-  converged one (tolerance $10^{-10}$, spacing 0.5 Å, order 8) on the CPU in
-  double; $\eta = 10^{-5}$ is the default tolerance of the prolate split,
-  continuity 0, its six-point prolate window, and its grid from its
-  aliasing estimate (D266).
 
 The constants of MDIR and CHARMM differ by $2.38\times10^{-5}$ of each
 Coulomb component, above every Gaussian bound: the gate runs the Gaussian
 paths without the key as well, and they must fail in the Coulomb terms and
-only there. The prolate row cannot tell the constants apart: the shift of
-the whole Coulomb energy (0.16 kcal/mol for `trpcage`) is below CHARMM's
-own mesh error (0.49 kcal/mol). That row checks the split, not the
-constant. This bound, about 25 times the measured difference, is
-the a-priori choice of this PR; whether to keep it, compare the prolate
-rows with a converged sum instead, or leave them out awaits a ruling in
-the pull request.
+only there.
+
+**The prolate split is not in the gate** (the maintainer's ruling on the
+pull request, 2026-12-02, option 3 of three). Its real, reciprocal, and
+self terms are not CHARMM's, so only the whole Coulomb energy is
+comparable. A bound for that comparison has to hold CHARMM's own mesh
+error, the difference of MDIR's Gaussian sum at CHARMM's parameters from a
+converged one (tolerance $10^{-10}$, spacing 0.5 Å, order 8, on the CPU in
+double): 0.49, 0.15, 0.047, and 0.016 kcal/mol on the four systems. The
+bound first proposed, that error three times plus $\eta S$ ($\eta =
+10^{-5}$, the default tolerance of the split), was 7.4 to 7.6 kcal/mol on
+`trpcage`, about 25 times the measured difference (0.24 to 0.29
+kcal/mol), and above the shift of the whole energy by the constant (0.16
+kcal/mol): the rows could tell neither the constants apart nor a defect of
+the split short of a gross one. The other options were to compare the
+prolate rows with a converged sum, which needs an error model of the
+prolate energy that D266 and D440 do not state, or to keep the loose
+bound. The split keeps its own tests against the converged sum; the
+measured differences stay in docs/charmm.md, Section 5.1, as a record,
+with no bound claimed.
 
 ## 4. The paths
 
@@ -128,7 +133,7 @@ twice.
   takes (HALF for both inputs) and at FULL (`towers_shape = { cell_height
   = "FULL" }`, checked in the manifest); `term_streams = "TERMS"` (D449) on
   the groups and on TOWERS, which runs the tuples on a stream of their
-  own; the prolate split on the matrix, the groups, and TOWERS.
+  own. Every path takes the Gaussian split at CHARMM's parameters.
 - The launch of TOWERS is pinned (512 threads, stripe 512, panel 320,
   2560 records, split 2, one block per multiprocessor, the launch the setup
   trial chose for `trpcage` on an RTX 4090). At a fixed height every

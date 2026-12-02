@@ -292,15 +292,10 @@ components $c_i$, $S = \sum_i \lvert c_i\rvert$:
 - mixed: that, plus $4\,\varepsilon_{32} S$, plus three times the change
   of the term in double when every coordinate moves by half a unit in the
   last place of f32 at the longest edge of the cell;
-- prolate split: the whole Coulomb energy only, with that bound, plus
-  three times the error of CHARMM's own mesh against a converged sum
-  (0.49, 0.15, 0.047, and 0.016 kcal/mol for the four systems), plus
-  $10^{-5} S$.
 
 Without the key, the Gaussian rows fail in the direct and excluded,
 reciprocal, and self terms: the constants differ by $2.38\times10^{-5}$ of
-each, more than every bound. The prolate rows cannot tell the constants
-apart: CHARMM's own mesh error is larger than the shift.
+each, more than every bound.
 
 **Paths.**
 - CPU: the matrix (the groups and TOWERS are for a device).
@@ -314,7 +309,6 @@ apart: CHARMM's own mesh error is larger than the shift.
   reciprocal terms within $5.3\times10^{-4}$ kcal/mol, the run-to-run
   spread of the mesh's sums on the device.
 - `term_streams = "TERMS"` (D449) on the groups and on TOWERS.
-- The prolate split (continuity 0, its defaults) on each traversal.
 
 The GPU rows run with `step_graph = "SPANS"`, the default, which gives
 the results of `LAUNCH` bit for bit (D448); `coupling_step` (D452) acts on
@@ -335,8 +329,6 @@ this decision.
 | | | CHARMM, kcal/mol | 3686.220020 | 179.072130 | 4.367951 | 183.561754 | 1.246850 | 4.079922 | -2312.041176 | 256777.749750 | 3377.373302 | -267017.560761 | -6862.437709 |
 | CPU | double | MATRIX | 4.0e-6 (3.7e-3) | 4.2e-7 (1.8e-4) | -2.3e-7 (4.9e-6) | -2.7e-7 (1.8e-4) | 6.0e-8 (1.8e-6) | 3.9e-7 (4.6e-6) | -3.2e-7 (2.3e-3) | -3.0e-6 (2.7e-1) | -3.0e-7 (3.4e-3) | 1.7e-7 (2.7e-1) | -3.2e-6 (5.4e-1) |
 | CPU | mixed | MATRIX | -7.5e-3 (5.9e-2) | -8.3e-4 (3.1e-3) | -8.2e-6 (9.6e-4) | 6.0e-5 (5.7e-4) | -1.6e-5 (2.6e-4) | -8.6e-6 (1.7e-3) | 1.7e-3 (4.7e-3) | 3.6e-3 (4.0e-1) | 3.7e-3 (8.1e-3) | 1.7e-7 (3.9e-1) | 7.3e-3 (8.1e-1) |
-| CPU | double | MATRIX, prolate | 4.0e-6 (3.7e-3) | 4.2e-7 (1.8e-4) | -2.3e-7 (4.9e-6) | -2.7e-7 (1.8e-4) | 6.0e-8 (1.8e-6) | 3.9e-7 (4.6e-6) | -3.2e-7 (2.3e-3) |  |  |  | 2.6e-1 (7.4e0) |
-| CPU | mixed | MATRIX, prolate | -7.5e-3 (5.9e-2) | -8.3e-4 (3.1e-3) | -8.2e-6 (9.6e-4) | 6.0e-5 (5.7e-4) | -1.6e-5 (2.6e-4) | -8.6e-6 (1.7e-3) | 1.7e-3 (4.7e-3) |  |  |  | 2.9e-1 (7.6e0) |
 | GPU | double | MATRIX | 4.0e-6 (3.7e-3) | 4.2e-7 (1.8e-4) | -2.3e-7 (4.9e-6) | -2.7e-7 (1.8e-4) | 6.0e-8 (1.8e-6) | 3.9e-7 (4.6e-6) | -3.2e-7 (2.3e-3) | -3.0e-6 (2.7e-1) | -3.0e-7 (3.4e-3) | 1.7e-7 (2.7e-1) | -3.2e-6 (5.4e-1) |
 | GPU | mixed | MATRIX | -7.7e-3 (5.9e-2) | -7.1e-4 (3.1e-3) | -7.2e-6 (9.6e-4) | 5.8e-5 (5.7e-4) | -1.6e-5 (2.6e-4) | -9.6e-6 (1.7e-3) | 1.8e-3 (4.7e-3) | 1.2e-2 (4.0e-1) | -3.1e-3 (8.1e-3) | 1.7e-7 (3.9e-1) | 8.5e-3 (8.1e-1) |
 | GPU | double | GROUPS | 4.0e-6 (3.7e-3) | 4.2e-7 (1.8e-4) | -2.3e-7 (4.9e-6) | -2.7e-7 (1.8e-4) | 6.0e-8 (1.8e-6) | 3.9e-7 (4.6e-6) | -3.2e-7 (2.3e-3) | -3.0e-6 (2.7e-1) | -3.0e-7 (3.4e-3) | 1.7e-7 (2.7e-1) | -3.2e-6 (5.4e-1) |
@@ -345,9 +337,6 @@ this decision.
 | GPU | mixed | TOWERS, FULL height | -7.7e-3 (5.9e-2) | -7.1e-4 (3.1e-3) | -7.2e-6 (9.6e-4) | 5.8e-5 (5.7e-4) | -1.6e-5 (2.6e-4) | -9.6e-6 (1.7e-3) | -2.4e-4 (4.7e-3) | -3.2e-4 (4.0e-1) | -3.0e-3 (8.1e-3) | 1.7e-7 (3.9e-1) | -3.3e-3 (8.1e-1) |
 | GPU | mixed | GROUPS, TERMS streams | -7.7e-3 (5.9e-2) | -7.1e-4 (3.1e-3) | -7.2e-6 (9.6e-4) | 5.8e-5 (5.7e-4) | -1.6e-5 (2.6e-4) | -9.6e-6 (1.7e-3) | 2.7e-3 (4.7e-3) | 9.0e-3 (4.0e-1) | -3.1e-3 (8.1e-3) | 1.7e-7 (3.9e-1) | 5.9e-3 (8.1e-1) |
 | GPU | mixed | TOWERS, TERMS streams | -7.7e-3 (5.9e-2) | -7.1e-4 (3.1e-3) | -7.2e-6 (9.6e-4) | 5.8e-5 (5.7e-4) | -1.6e-5 (2.6e-4) | -9.6e-6 (1.7e-3) | -4.8e-4 (4.7e-3) | 1.0e-3 (4.0e-1) | -3.2e-3 (8.1e-3) | 1.7e-7 (3.9e-1) | -2.2e-3 (8.1e-1) |
-| GPU | double | MATRIX, prolate | 4.0e-6 (3.7e-3) | 4.2e-7 (1.8e-4) | -2.3e-7 (4.9e-6) | -2.7e-7 (1.8e-4) | 6.0e-8 (1.8e-6) | 3.9e-7 (4.6e-6) | -3.2e-7 (2.3e-3) |  |  |  | 2.6e-1 (7.4e0) |
-| GPU | mixed | GROUPS, prolate | -7.7e-3 (5.9e-2) | -7.1e-4 (3.1e-3) | -7.2e-6 (9.6e-4) | 5.8e-5 (5.7e-4) | -1.6e-5 (2.6e-4) | -9.6e-6 (1.7e-3) | 2.7e-3 (4.7e-3) |  |  |  | 2.5e-1 (7.6e0) |
-| GPU | mixed | TOWERS, prolate | -7.7e-3 (5.9e-2) | -7.1e-4 (3.1e-3) | -7.2e-6 (9.6e-4) | 5.8e-5 (5.7e-4) | -1.6e-5 (2.6e-4) | -9.6e-6 (1.7e-3) | -4.8e-4 (4.7e-3) |  |  |  | 2.4e-1 (7.6e0) |
 
 *Table 5.1b. hexwater (gate).*
 
@@ -356,8 +345,6 @@ this decision.
 | | | CHARMM, kcal/mol | 2023.242870 | 59.559815 | -2236.473136 | 140763.068889 | 1055.023106 | -146012.195973 | -4194.103978 |
 | CPU | double | MATRIX | 2.0e-6 (2.0e-3) | -1.6e-7 (6.0e-5) | -4.0e-7 (2.2e-3) | 2.0e-6 (1.5e-1) | 7.6e-8 (1.1e-3) | 1.8e-7 (1.5e-1) | 2.2e-6 (2.9e-1) |
 | CPU | mixed | MATRIX | 1.7e-3 (9.9e-3) | 1.2e-4 (1.9e-3) | 9.3e-4 (3.3e-3) | 1.1e-3 (2.2e-1) | 2.3e-4 (1.7e-3) | 1.8e-7 (2.2e-1) | 1.3e-3 (4.4e-1) |
-| CPU | double | MATRIX, prolate | 2.0e-6 (2.0e-3) | -1.6e-7 (6.0e-5) | -4.0e-7 (2.2e-3) |  |  |  | 5.1e-2 (3.7e0) |
-| CPU | mixed | MATRIX, prolate | 1.7e-3 (9.9e-3) | 1.2e-4 (1.9e-3) | 9.3e-4 (3.3e-3) |  |  |  | 4.8e-2 (3.8e0) |
 | GPU | double | MATRIX | 2.0e-6 (2.0e-3) | -1.6e-7 (6.0e-5) | -4.0e-7 (2.2e-3) | 2.0e-6 (1.5e-1) | 7.6e-8 (1.1e-3) | 1.8e-7 (1.5e-1) | 2.2e-6 (2.9e-1) |
 | GPU | mixed | MATRIX | 1.2e-3 (9.9e-3) | 1.1e-5 (1.9e-3) | 9.0e-4 (3.3e-3) | 6.4e-3 (2.2e-1) | 2.0e-4 (1.7e-3) | 1.8e-7 (2.2e-1) | 6.6e-3 (4.4e-1) |
 | GPU | double | GROUPS | 2.0e-6 (2.0e-3) | -1.6e-7 (6.0e-5) | -4.0e-7 (2.2e-3) | 2.0e-6 (1.5e-1) | 7.6e-8 (1.1e-3) | 1.8e-7 (1.5e-1) | 2.2e-6 (2.9e-1) |
@@ -366,9 +353,6 @@ this decision.
 | GPU | mixed | TOWERS, FULL height | 1.2e-3 (9.9e-3) | 1.1e-5 (1.9e-3) | 8.6e-5 (3.3e-3) | 6.8e-3 (2.2e-1) | 1.8e-4 (1.7e-3) | 1.8e-7 (2.2e-1) | 6.9e-3 (4.4e-1) |
 | GPU | mixed | GROUPS, TERMS streams | 1.2e-3 (9.9e-3) | 1.1e-5 (1.9e-3) | 8.1e-4 (3.3e-3) | 4.8e-3 (2.2e-1) | 2.4e-4 (1.7e-3) | 1.8e-7 (2.2e-1) | 5.0e-3 (4.4e-1) |
 | GPU | mixed | TOWERS, TERMS streams | 1.2e-3 (9.9e-3) | 1.1e-5 (1.9e-3) | -2.0e-4 (3.3e-3) | 5.7e-3 (2.2e-1) | 2.1e-4 (1.7e-3) | 1.8e-7 (2.2e-1) | 5.9e-3 (4.4e-1) |
-| GPU | double | MATRIX, prolate | 2.0e-6 (2.0e-3) | -1.6e-7 (6.0e-5) | -4.0e-7 (2.2e-3) |  |  |  | 5.1e-2 (3.7e0) |
-| GPU | mixed | GROUPS, prolate | 1.2e-3 (9.9e-3) | 1.1e-5 (1.9e-3) | 8.1e-4 (3.3e-3) |  |  |  | 3.0e-2 (3.8e0) |
-| GPU | mixed | TOWERS, prolate | 1.2e-3 (9.9e-3) | 1.1e-5 (1.9e-3) | -2.0e-4 (3.3e-3) |  |  |  | 4.3e-2 (3.8e0) |
 
 *Table 5.1c. Trp-cage of M1 (phase build).*
 
@@ -377,8 +361,6 @@ this decision.
 | | | CHARMM, kcal/mol | 1839.518270 | 1296.684026 | 4.367951 | 183.561754 | 1.246850 | 4.079922 | 7920.937170 | 200060.942537 | 208.243034 | -261900.155622 | -61630.970051 |
 | CPU | double | MATRIX | 3.0e-6 (1.8e-3) | 1.8e-7 (1.3e-3) | -2.3e-7 (4.9e-6) | -2.7e-7 (1.8e-4) | 6.0e-8 (1.8e-6) | 3.9e-7 (4.6e-6) | -5.2e-7 (7.9e-3) | 2.7e-7 (3.1e-1) | -2.3e-7 (2.1e-4) | 3.8e-7 (2.6e-1) | 4.2e-7 (5.7e-1) |
 | CPU | mixed | MATRIX | -3.2e-3 (6.1e-2) | 5.4e-5 (2.4e-2) | -8.2e-6 (9.6e-4) | 6.0e-5 (5.7e-4) | -1.6e-5 (2.6e-4) | -8.6e-6 (1.7e-3) | 2.6e-3 (1.5e-2) | -1.1e-2 (5.5e-1) | 1.9e-5 (1.1e-3) | 3.8e-7 (3.9e-1) | -1.1e-2 (9.3e-1) |
-| CPU | double | MATRIX, prolate | 3.0e-6 (1.8e-3) | 1.8e-7 (1.3e-3) | -2.3e-7 (4.9e-6) | -2.7e-7 (1.8e-4) | 6.0e-8 (1.8e-6) | 3.9e-7 (4.6e-6) | -5.2e-7 (7.9e-3) |  |  |  | 4.7e-2 (6.4e0) |
-| CPU | mixed | MATRIX, prolate | -3.2e-3 (6.1e-2) | 5.4e-5 (2.4e-2) | -8.2e-6 (9.6e-4) | 6.0e-5 (5.7e-4) | -1.6e-5 (2.6e-4) | -8.6e-6 (1.7e-3) | 2.6e-3 (1.5e-2) |  |  |  | 4.3e-2 (6.8e0) |
 | GPU | double | MATRIX | 3.0e-6 (1.8e-3) | 1.8e-7 (1.3e-3) | -2.3e-7 (4.9e-6) | -2.7e-7 (1.8e-4) | 6.0e-8 (1.8e-6) | 3.9e-7 (4.6e-6) | -5.2e-7 (7.9e-3) | 2.7e-7 (3.1e-1) | -2.3e-7 (2.1e-4) | 3.8e-7 (2.6e-1) | 4.2e-7 (5.7e-1) |
 | GPU | mixed | MATRIX | -4.2e-3 (6.1e-2) | -2.9e-4 (2.4e-2) | -7.2e-6 (9.6e-4) | 5.8e-5 (5.7e-4) | -1.6e-5 (2.6e-4) | -9.6e-6 (1.7e-3) | 2.6e-3 (1.5e-2) | -3.1e-3 (5.5e-1) | 1.3e-4 (1.1e-3) | 3.8e-7 (3.9e-1) | -3.0e-3 (9.3e-1) |
 | GPU | double | GROUPS | 3.0e-6 (1.8e-3) | 1.8e-7 (1.3e-3) | -2.3e-7 (4.9e-6) | -2.7e-7 (1.8e-4) | 6.0e-8 (1.8e-6) | 3.9e-7 (4.6e-6) | -5.2e-7 (7.9e-3) | 2.7e-7 (3.1e-1) | -2.3e-7 (2.1e-4) | 3.8e-7 (2.6e-1) | 4.2e-7 (5.7e-1) |
@@ -387,9 +369,6 @@ this decision.
 | GPU | mixed | TOWERS, FULL height | -4.2e-3 (6.1e-2) | -2.9e-4 (2.4e-2) | -7.2e-6 (9.6e-4) | 5.8e-5 (5.7e-4) | -1.6e-5 (2.6e-4) | -9.6e-6 (1.7e-3) | -2.2e-3 (1.5e-2) | -2.7e-3 (5.5e-1) | 1.4e-4 (1.1e-3) | 3.8e-7 (3.9e-1) | -2.6e-3 (9.3e-1) |
 | GPU | mixed | GROUPS, TERMS streams | -4.2e-3 (6.1e-2) | -2.9e-4 (2.4e-2) | -7.2e-6 (9.6e-4) | 5.8e-5 (5.7e-4) | -1.6e-5 (2.6e-4) | -9.6e-6 (1.7e-3) | 2.5e-3 (1.5e-2) | -3.5e-3 (5.5e-1) | 1.4e-4 (1.1e-3) | 3.8e-7 (3.9e-1) | -3.4e-3 (9.3e-1) |
 | GPU | mixed | TOWERS, TERMS streams | -4.2e-3 (6.1e-2) | -2.9e-4 (2.4e-2) | -7.2e-6 (9.6e-4) | 5.8e-5 (5.7e-4) | -1.6e-5 (2.6e-4) | -9.6e-6 (1.7e-3) | -2.2e-3 (1.5e-2) | -3.0e-3 (5.5e-1) | 1.3e-4 (1.1e-3) | 3.8e-7 (3.9e-1) | -2.9e-3 (9.3e-1) |
-| GPU | double | MATRIX, prolate | 3.0e-6 (1.8e-3) | 1.8e-7 (1.3e-3) | -2.3e-7 (4.9e-6) | -2.7e-7 (1.8e-4) | 6.0e-8 (1.8e-6) | 3.9e-7 (4.6e-6) | -5.2e-7 (7.9e-3) |  |  |  | 4.7e-2 (6.4e0) |
-| GPU | mixed | GROUPS, prolate | -4.2e-3 (6.1e-2) | -2.9e-4 (2.4e-2) | -7.2e-6 (9.6e-4) | 5.8e-5 (5.7e-4) | -1.6e-5 (2.6e-4) | -9.6e-6 (1.7e-3) | 2.5e-3 (1.5e-2) |  |  |  | 4.3e-2 (6.8e0) |
-| GPU | mixed | TOWERS, prolate | -4.2e-3 (6.1e-2) | -2.9e-4 (2.4e-2) | -7.2e-6 (9.6e-4) | 5.8e-5 (5.7e-4) | -1.6e-5 (2.6e-4) | -9.6e-6 (1.7e-3) | -2.2e-3 (1.5e-2) |  |  |  | 4.3e-2 (6.8e0) |
 
 *Table 5.1d. Hexagonal water of M1 (phase hexagonal).*
 
@@ -398,17 +377,13 @@ this decision.
 | | | CHARMM, kcal/mol | 610.697355 | 438.459435 | 2690.762693 | 73263.392914 | 112.306860 | -94173.546515 | -20797.846741 |
 | CPU | double | MATRIX | 0.0e0 (6.1e-4) | 3.3e-7 (4.4e-4) | -4.7e-7 (2.7e-3) | -2.2e-7 (1.1e-1) | -2.8e-7 (1.1e-4) | 2.4e-7 (9.4e-2) | -2.5e-7 (2.1e-1) |
 | CPU | mixed | MATRIX | -7.0e-4 (4.5e-3) | 2.0e-4 (2.1e-3) | 7.0e-4 (4.8e-3) | -4.3e-3 (1.7e-1) | 2.9e-5 (4.5e-4) | 2.4e-7 (1.4e-1) | -4.3e-3 (3.1e-1) |
-| CPU | double | MATRIX, prolate | 0.0e0 (6.1e-4) | 3.3e-7 (4.4e-4) | -4.7e-7 (2.7e-3) |  |  |  | 1.7e-2 (2.3e0) |
-| CPU | mixed | MATRIX, prolate | -7.0e-4 (4.5e-3) | 2.0e-4 (2.1e-3) | 7.0e-4 (4.8e-3) |  |  |  | 1.4e-2 (2.4e0) |
 | GPU | double | MATRIX | 0.0e0 (6.1e-4) | 3.3e-7 (4.4e-4) | -4.7e-7 (2.7e-3) | -2.2e-7 (1.1e-1) | -2.8e-7 (1.1e-4) | 2.4e-7 (9.4e-2) | -2.5e-7 (2.1e-1) |
 | GPU | mixed | MATRIX | -1.1e-3 (4.5e-3) | 1.3e-4 (2.1e-3) | 7.8e-4 (4.8e-3) | -1.1e-3 (1.7e-1) | 8.1e-5 (4.5e-4) | 2.4e-7 (1.4e-1) | -1.0e-3 (3.1e-1) |
 | GPU | double | GROUPS | 0.0e0 (6.1e-4) | 3.3e-7 (4.4e-4) | -4.7e-7 (2.7e-3) | -2.2e-7 (1.1e-1) | -2.8e-7 (1.1e-4) | 2.4e-7 (9.4e-2) | -2.5e-7 (2.1e-1) |
 | GPU | mixed | GROUPS | -1.1e-3 (4.5e-3) | 1.3e-4 (2.1e-3) | 1.4e-3 (4.8e-3) | -2.3e-3 (1.7e-1) | 8.3e-5 (4.5e-4) | 2.4e-7 (1.4e-1) | -2.2e-3 (3.1e-1) |
 | GPU | mixed | GROUPS, TERMS streams | -1.1e-3 (4.5e-3) | 1.3e-4 (2.1e-3) | 1.4e-3 (4.8e-3) | -2.3e-3 (1.7e-1) | 9.6e-5 (4.5e-4) | 2.4e-7 (1.4e-1) | -2.2e-3 (3.1e-1) |
-| GPU | double | MATRIX, prolate | 0.0e0 (6.1e-4) | 3.3e-7 (4.4e-4) | -4.7e-7 (2.7e-3) |  |  |  | 1.7e-2 (2.3e0) |
-| GPU | mixed | GROUPS, prolate | -1.1e-3 (4.5e-3) | 1.3e-4 (2.1e-3) | 1.4e-3 (4.8e-3) |  |  |  | 1.4e-2 (2.4e0) |
 
-TOWERS does not run on the hexagonal cell of M1 (Table 5.2d), whose
+TOWERS does not run on the hexagonal cell of M1 (Table 5.1d), whose
 perpendicular height of 31.2 Å is below three cutoffs; `hexwater` covers
 TOWERS and its triclinic filter instead. In double precision every term
 agrees to $2.7\times10^{-9}$ of $S$, except the small bonded terms, which
@@ -417,10 +392,42 @@ kcal/mol). In mixed precision the largest relative difference is
 $1.3\times10^{-5}$, the impropers of Trp-cage ($1.6\times10^{-5}$ of 1.25
 kcal/mol), and the largest absolute one with the Gaussian split
 0.012 kcal/mol, the direct and excluded Coulomb terms of `trpcage` on the
-matrix of the GPU ($4.5\times10^{-8}$ of $S$); the prolate split differs
-from CHARMM's whole Coulomb energy by at most 0.29 kcal/mol, less than
-CHARMM's own mesh error of 0.49 kcal/mol on that system. The bonds of the flexible waters follow the rounding of the
-positions to f32 that the baseline measures.
+matrix of the GPU ($4.5\times10^{-8}$ of $S$). The bonds of the flexible
+waters follow the rounding of the positions to f32 that the baseline
+measures.
+
+**The prolate split, outside the gate.** The prolate split (`kernel =
+"PROLATE"`, continuity 0, its defaults) is not compared with CHARMM
+(D[charmm-parity-gate], Section 3): its real, reciprocal, and self terms
+are not CHARMM's, and of the whole Coulomb energy CHARMM's own mesh error,
+against a converged Gaussian sum (tolerance $10^{-10}$, spacing 0.5 Å,
+order 8, MDIR on the CPU in double precision), is 0.49, 0.15, 0.047, and
+0.016 kcal/mol on the four systems, more than the shift of the constant.
+The split keeps its own tests against the converged sum. For the record,
+the whole Coulomb energy of the prolate split minus CHARMM's, measured
+with the rows above (no bound is claimed):
+
+| System | Device | Precision | Traversal | MDIR − CHARMM, kcal/mol |
+|---|---|---|---|---:|
+| `trpcage` | CPU | double | MATRIX | 2.6e-1 |
+| `trpcage` | CPU | mixed | MATRIX | 2.9e-1 |
+| `trpcage` | GPU | double | MATRIX | 2.6e-1 |
+| `trpcage` | GPU | mixed | GROUPS | 2.5e-1 |
+| `trpcage` | GPU | mixed | TOWERS | 2.4e-1 |
+| `hexwater` | CPU | double | MATRIX | 5.1e-2 |
+| `hexwater` | CPU | mixed | MATRIX | 4.8e-2 |
+| `hexwater` | GPU | double | MATRIX | 5.1e-2 |
+| `hexwater` | GPU | mixed | GROUPS | 3.0e-2 |
+| `hexwater` | GPU | mixed | TOWERS | 4.3e-2 |
+| Trp-cage of M1 | CPU | double | MATRIX | 4.7e-2 |
+| Trp-cage of M1 | CPU | mixed | MATRIX | 4.3e-2 |
+| Trp-cage of M1 | GPU | double | MATRIX | 4.7e-2 |
+| Trp-cage of M1 | GPU | mixed | GROUPS | 4.3e-2 |
+| Trp-cage of M1 | GPU | mixed | TOWERS | 4.3e-2 |
+| hexagonal water of M1 | CPU | double | MATRIX | 1.7e-2 |
+| hexagonal water of M1 | CPU | mixed | MATRIX | 1.4e-2 |
+| hexagonal water of M1 | GPU | double | MATRIX | 1.7e-2 |
+| hexagonal water of M1 | GPU | mixed | GROUPS | 1.4e-2 |
 
 ## 6. Not yet
 
@@ -479,4 +486,4 @@ in cost between switched and unswitched Hamiltonians.
 
 ## 9. The state of the work
 
-From the roadmap (#603). Done (2026-10-02, D121, [charmm.md](charmm.md)): from a topology of GROMACS, Urey–Bradley angles (function 5), harmonic impropers (function 2), and `lennard_jones_modifier = "POWER_FORCE_SWITCH"`, CHARMM's VFSWITCH [[Steinbach1994]](references.md#steinbach1994), which is not the force switch of GROMACS; NBFIX and the special 1-4 parameters were in place. Trp-cage in CHARMM36m agrees with CHARMM 51b1 to its printed digits in the bonded terms and to 2.2e-7 in the Lennard-Jones; charmm27.ff with GROMACS within 4.3e-6. Done (2026-10-02, D122): the files of CHARMM themselves, a PSF of the XPLOR kind, its CRD, and the files of topology, parameters, and streams; Lennard-Jones within 5e-10 of CHARMM on Trp-cage, two POPC of CHARMM36 to the printed digits (MDIR keeps the Coulomb constant of CODATA, 2.38e-5 below CHARMM's). Done (2026-12-02, D[charmm-parity-gate], Section 5.1): with `coulomb_constant = "CHARMM"` (D472), every term of Trp-cage and of hexagonal water, those of M1 and two inputs generated by `scripts/validation/charmm/parity.py`, against CHARMM 51b1 on every path: the matrix on the CPU, the matrix and the groups on the GPU in double and mixed precision, TOWERS in mixed precision at both heights (on a hexagonal cell it takes; it refuses M1's), `term_streams = "TERMS"`, and the prolate split; the largest difference is 0.57 of its bound. The gate is `test/Driver/charmm-parity.test` and the two `charmm-parity-*-gpu.test`, which need `CHARMM_TOPPAR`, not CHARMM. Left: the other systems of #1047 (DHFR, a truncated octahedron, B-DNA, glucose, KSCN, a POPC bilayer) and the Amber presets (part iii), and the step graph and the coupling step in dynamics (#1046).
+From the roadmap (#603). Done (2026-10-02, D121, [charmm.md](charmm.md)): from a topology of GROMACS, Urey–Bradley angles (function 5), harmonic impropers (function 2), and `lennard_jones_modifier = "POWER_FORCE_SWITCH"`, CHARMM's VFSWITCH [[Steinbach1994]](references.md#steinbach1994), which is not the force switch of GROMACS; NBFIX and the special 1-4 parameters were in place. Trp-cage in CHARMM36m agrees with CHARMM 51b1 to its printed digits in the bonded terms and to 2.2e-7 in the Lennard-Jones; charmm27.ff with GROMACS within 4.3e-6. Done (2026-10-02, D122): the files of CHARMM themselves, a PSF of the XPLOR kind, its CRD, and the files of topology, parameters, and streams; Lennard-Jones within 5e-10 of CHARMM on Trp-cage, two POPC of CHARMM36 to the printed digits (MDIR keeps the Coulomb constant of CODATA, 2.38e-5 below CHARMM's). Done (2026-12-02, D[charmm-parity-gate], Section 5.1): with `coulomb_constant = "CHARMM"` (D472), every term of Trp-cage and of hexagonal water, those of M1 and two inputs generated by `scripts/validation/charmm/parity.py`, against CHARMM 51b1 on every path: the matrix on the CPU, the matrix and the groups on the GPU in double and mixed precision, TOWERS in mixed precision at both heights (on a hexagonal cell it takes; it refuses M1's), `term_streams = "TERMS"`; the largest difference is 0.57 of its bound. The gate is `test/Driver/charmm-parity.test` and the two `charmm-parity-*-gpu.test`, which need `CHARMM_TOPPAR`, not CHARMM. Left: the other systems of #1047 (DHFR, a truncated octahedron, B-DNA, glucose, KSCN, a POPC bilayer) and the Amber presets (part iii), and the step graph and the coupling step in dynamics (#1046).
