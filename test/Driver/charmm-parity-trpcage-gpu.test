@@ -1,0 +1,32 @@
+# The parity gate against CHARMM 51b1 on the GPU (D[charmm-parity-gate],
+# #1047, docs/charmm.md Section 5.1): Trp-cage in CHARMM36m with TIP3 water and
+# ions (76 x 40 x 40 Å),
+# with the inputs, the reference, and the bounds of charmm-parity.test.
+# Each path with coulomb_constant = "CHARMM": the matrix and the groups in
+# double and mixed precision, and term_streams = "TERMS" on the groups
+# (TOWERS is in
+# charmm-parity-trpcage-towers-gpu.test). A path without the key must fail
+# in the Coulomb terms.
+#
+# REQUIRES: cuda, charmm-toppar
+# RUN: rm -rf %t && mkdir -p %t
+# RUN: %python %S/../../scripts/validation/charmm/parity.py check mdir %charmm_toppar %t \
+# RUN:   trpcage:gpu:double:matrix \
+# RUN:   trpcage:gpu:mixed:matrix \
+# RUN:   trpcage:gpu:double:groups \
+# RUN:   trpcage:gpu:mixed:groups \
+# RUN:   trpcage:gpu:mixed:groups:terms \
+# RUN:   | FileCheck %s
+# RUN: %python %S/../../scripts/validation/charmm/parity.py check mdir %charmm_toppar %t \
+# RUN:   trpcage:gpu:mixed:groups --no-generate --negative \
+# RUN:   | FileCheck %s --check-prefix=NEGATIVE
+
+# CHECK: trpcage:gpu:double:matrix: passed
+# CHECK: trpcage:gpu:mixed:matrix: passed
+# CHECK: trpcage:gpu:double:groups: passed
+# CHECK: trpcage:gpu:mixed:groups: passed
+# CHECK: trpcage:gpu:mixed:groups:terms: passed
+# CHECK: CHARMM parity: 5 as expected, 0 not
+
+# NEGATIVE: trpcage:gpu:mixed:groups: failed in Coulomb direct and excluded, Coulomb reciprocal, Coulomb self
+# NEGATIVE: CHARMM parity (negative): 1 as expected, 0 not

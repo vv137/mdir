@@ -58,6 +58,14 @@ without compute-sanitizer: Sanitizer/term-streams-gpu.test
 without compute-sanitizer: Sanitizer/triclinic-gpu.test
 without compute-sanitizer: Sanitizer/tuple-block-sums-gpu.test
 
+# The parity gate against CHARMM: the files of CHARMM36m in CHARMM_TOPPAR
+# (docs/environment.md, D[charmm-parity-gate]).
+without charmm-toppar: Driver/charmm-parity.test
+without charmm-toppar: Driver/charmm-parity-hexwater-gpu.test
+without charmm-toppar: Driver/charmm-parity-hexwater-towers-gpu.test
+without charmm-toppar: Driver/charmm-parity-trpcage-gpu.test
+without charmm-toppar: Driver/charmm-parity-trpcage-towers-gpu.test
+
 # The plugin of learned potentials (-DMDIR_ENABLE_METATOMIC=ON) and what its
 # tests need besides (docs/metatomic-ml1.md, docs/ml4-baselines.md).
 without metatomic: Driver/model-term-aoti-gpu.test

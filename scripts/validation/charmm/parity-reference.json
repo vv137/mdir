@@ -1,0 +1,67 @@
+{
+ "trpcage": {
+  "source": "CHARMM 51b1 and MDIR on the CPU in double precision, scripts/validation/charmm/run.py --phases gate",
+  "charmm": {
+   "BOND": 3686.22002,
+   "ANGL": 179.072129581764,
+   "UREY": 4.367951230079,
+   "DIHE": 183.561754266485,
+   "IMPR": 1.246849939887,
+   "CMAP": 4.079921609473,
+   "VDW": -1872.932057957133,
+   "IMNB": -439.109117718774,
+   "ELEC": -4096.690455276614,
+   "IMEL": 169.100564464205,
+   "EWKS": 3377.373302298425,
+   "EWSE": -267017.56076117035,
+   "EWEX": 260705.33964085014
+  },
+  "relative": 1e-06,
+  "k": 4,
+  "position_step": 3.814697265625e-06,
+  "baseline": {
+   "bonds": 0.01797,
+   "angles": 0.000936,
+   "Urey-Bradley": 0.000318,
+   "dihedrals": 9.8e-05,
+   "impropers": 8.6e-05,
+   "CMAP": 0.000573,
+   "Lennard-Jones": 0.00044,
+   "Coulomb direct and excluded": 0.003702,
+   "Coulomb reciprocal": 0.001052,
+   "Coulomb self": 0.0,
+   "Coulomb": 0.004712
+  }
+ },
+ "hexwater": {
+  "source": "CHARMM 51b1 and MDIR on the CPU in double precision, scripts/validation/charmm/run.py --phases gate",
+  "charmm": {
+   "BOND": 2023.24287,
+   "ANGL": 59.559815157383,
+   "UREY": 0.0,
+   "DIHE": 0.0,
+   "IMPR": 0.0,
+   "CMAP": 0.0,
+   "VDW": -1885.388585668705,
+   "IMNB": -351.084549930215,
+   "ELEC": -2134.68168681298,
+   "IMEL": -280.885847335278,
+   "EWKS": 1055.023105924191,
+   "EWSE": -146012.1959731761,
+   "EWEX": 143178.63642318346
+  },
+  "relative": 1e-06,
+  "k": 4,
+  "position_step": 1.9073486328125e-06,
+  "baseline": {
+   "bonds": 0.002297,
+   "angles": 0.000591,
+   "dihedrals": 0.0,
+   "Lennard-Jones": 1e-05,
+   "Coulomb direct and excluded": 0.001232,
+   "Coulomb reciprocal": 5.3e-05,
+   "Coulomb self": 0.0,
+   "Coulomb": 0.001189
+  }
+ }
+}
