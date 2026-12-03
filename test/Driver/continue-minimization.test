@@ -1,0 +1,153 @@
+# `mdir run --continue` on a minimization that stopped early
+# (D[continue-converged-minimization], #1034):
+# - converged before `steps` -> complete (exit 0),
+# - converged at step 0 -> complete (exit 0, does not re-run),
+# - stalled below the step floor (D274) -> complete (exit 0),
+# - reached `steps` without stopping -> complete (exit 0), and raising `steps`
+#   refuses naming minimization without citing `checkpoint_interval`,
+# - a downstream dynamics stage still reads `[input] checkpoint` normally.
+#
+# REQUIRES: hdf5
+#
+# RUN: rm -rf %t && mkdir -p %t && split-file %s %t
+#
+# 1. Early convergence (step > 0, < steps):
+# RUN: sed -e 's/@CKPT@/conv.h5/' -e 's/@STEPS@/2000/' -e 's/@STEP@/0.1/' -e 's/@TOL@/force_tolerance = 0.01/' %t/min.toml > %t/conv.toml
+# RUN: cd %t && mdir run --continue conv.toml | FileCheck %s --check-prefix=CONV1
+# RUN: cd %t && mdir checkpoint conv.h5 | FileCheck %s --check-prefix=CKPT-CONV
+# RUN: cd %t && mdir run --continue conv.toml | FileCheck %s --check-prefix=CONV2
+#
+# 2. Step-0 convergence (step == 0):
+# RUN: sed -e 's/@CKPT@/zero.h5/' -e 's/@STEPS@/2000/' -e 's/@STEP@/0.1/' -e 's/@TOL@/force_tolerance = 100.0/' %t/min.toml > %t/zero.toml
+# RUN: cd %t && mdir run --continue zero.toml | FileCheck %s --check-prefix=ZERO1
+# RUN: cd %t && mdir checkpoint zero.h5 | FileCheck %s --check-prefix=CKPT-ZERO
+# RUN: cd %t && mdir run --continue zero.toml | FileCheck %s --check-prefix=ZERO2
+#
+# 3. Stalled below the step floor (D274):
+# RUN: sed -e 's/@CKPT@/stall.h5/' -e 's/@STEPS@/2000/' -e 's/@STEP@/0.1/' -e 's/@TOL@//' %t/min.toml > %t/stall.toml
+# RUN: cd %t && mdir run --continue stall.toml | FileCheck %s --check-prefix=STALL1
+# RUN: cd %t && mdir checkpoint stall.h5 | FileCheck %s --check-prefix=CKPT-STALL
+# RUN: cd %t && mdir run --continue stall.toml | FileCheck %s --check-prefix=STALL2
+#
+# 4. Full steps without stopping early, then raising `steps`:
+# RUN: sed -e 's/@CKPT@/full.h5/' -e 's/@STEPS@/10/' -e 's/@STEP@/1e-12/' -e 's/@TOL@//' %t/min.toml > %t/full.toml
+# RUN: cd %t && mdir run --continue full.toml | FileCheck %s --check-prefix=FULL1
+# RUN: cd %t && mdir checkpoint full.h5 | FileCheck %s --check-prefix=CKPT-FULL
+# RUN: cd %t && mdir run --continue full.toml | FileCheck %s --check-prefix=FULL2
+# RUN: sed -e 's/^steps *= 10/steps = 20/' %t/full.toml > %t/more.toml
+# RUN: cd %t && not mdir run --continue more.toml 2>&1 | FileCheck %s --check-prefix=MORE
+#
+# 5. Downstream dynamics stage reading a converged minimization checkpoint:
+# RUN: cd %t && mdir run dyn.toml | FileCheck %s --check-prefix=DYN
+#
+# 6. Minimization --continue refuses a checkpoint written by another integrator:
+# RUN: sed -e 's/^energy_interval = 10/energy_interval = 10\ncheckpoint = "dyn.h5"\ncheckpoint_interval = 10/' %t/dyn.toml > %t/dyn-ckpt.toml
+# RUN: cd %t && mdir run dyn-ckpt.toml > /dev/null
+# RUN: sed -e 's/@CKPT@/dyn.h5/' -e 's/@STEPS@/10/' -e 's/@STEP@/0.1/' -e 's/@TOL@//' %t/min.toml > %t/wrong-int.toml
+# RUN: cd %t && not mdir run --continue wrong-int.toml 2>&1 | FileCheck %s --check-prefix=WRONG-INT
+#
+# CONV1:      MDIR: converged at step {{[1-9][0-9]*}}:
+# CKPT-CONV:  integrator: MINIMIZATION
+# CKPT-CONV:  minimization: converged
+# CONV2:      MDIR: the run is complete: 'conv.h5' holds step {{[1-9][0-9]*}} (the minimization converged), and the run began at step 0 and takes at most 2000 steps
+# CONV2-NOT:  INFO:
+#
+# ZERO1:      MDIR: converged at step 0:
+# CKPT-ZERO:  step: 0
+# CKPT-ZERO:  integrator: MINIMIZATION
+# CKPT-ZERO:  minimization: converged
+# ZERO2:      MDIR: the run is complete: 'zero.h5' holds step 0 (the minimization converged), and the run began at step 0 and takes at most 2000 steps
+# ZERO2-NOT:  INFO:
+#
+# STALL1:     MDIR: stopped at step {{[0-9]+}}: the step has shrunk
+# CKPT-STALL: integrator: MINIMIZATION
+# CKPT-STALL: minimization: stalled
+# STALL2:     MDIR: the run is complete: 'stall.h5' holds step {{[0-9]+}} (the step shrank below its floor), and the run began at step 0 and takes at most 2000 steps
+# STALL2-NOT: INFO:
+#
+# FULL1:      INFO: 10
+# CKPT-FULL:  integrator: MINIMIZATION
+# CKPT-FULL-NOT: minimization:
+# FULL2:      MDIR: the run is complete: 'full.h5' holds step 10, and the run began at step 0 and takes 10 steps
+# MORE:       mdir: 'full.h5' holds step 10 of a minimization of 20 steps and does not record that it converged or stopped; a minimization writes its checkpoint only at the end and cannot be resumed with --continue
+# MORE-NOT:   checkpoint_interval
+#
+# DYN:        MDIR: begins at the positions of 'conv.h5'
+# DYN:        INFO: 10
+#
+# WRONG-INT:  mdir: 'dyn.h5' was written with the integrator VELOCITY_VERLET, and this run is a minimization
+#
+#--- min.toml
+[input]
+topology    = "argon.top"
+coordinates = "argon.gro"
+
+[energy]
+cutoff            = 9.0
+pairlist_distance = 10.0
+
+[minimize]
+method       = "STEEPEST_DESCENT"
+steps        = @STEPS@
+initial_step = @STEP@
+@TOL@
+
+[output]
+energy_interval = 10
+checkpoint      = "@CKPT@"
+
+[boundary]
+type = "PERIODIC"
+
+[execution]
+target    = "CPU"
+threads   = 1
+precision = "DOUBLE"
+#--- dyn.toml
+[input]
+topology    = "argon.top"
+coordinates = "argon.gro"
+checkpoint  = "conv.h5"
+
+[energy]
+cutoff            = 9.0
+pairlist_distance = 10.0
+
+[dynamics]
+integrator = "VELOCITY_VERLET"
+time_step  = 0.002
+steps      = 10
+
+[ensemble]
+ensemble    = "NVE"
+temperature = 100.0
+
+[output]
+energy_interval = 10
+
+[boundary]
+type = "PERIODIC"
+
+[execution]
+target    = "CPU"
+threads   = 1
+precision = "DOUBLE"
+#--- argon.top
+[ defaults ]
+1 2 no 1.0 1.0
+[ atomtypes ]
+AR 18 39.948 0.0 A 0.34 0.996
+[ moleculetype ]
+AR 1
+[ atoms ]
+1 AR 1 AR AR 1 0.0 39.948
+[ system ]
+Two argon atoms
+[ molecules ]
+AR 2
+#--- argon.gro
+Two argon atoms
+    2
+    1AR      AR    1   1.000   1.000   1.000
+    2AR      AR    2   1.400   1.000   1.000
+   3.00000   3.00000   3.00000

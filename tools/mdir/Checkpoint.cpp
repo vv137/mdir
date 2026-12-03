@@ -77,6 +77,8 @@ int mdir::tool::describeCheckpoints(llvm::ArrayRef<std::string> files,
                   first->tilt[0], first->tilt[1], first->tilt[2]);
     std::printf("forces:          %s\n", first->forces.empty() ? "no" : "yes");
     std::printf("integrator:      %s\n", first->integrator.c_str());
+    if (!first->minimizationStop.empty())
+      std::printf("minimization:    %s\n", first->minimizationStop.c_str());
     std::printf("velocity offset: %g time steps\n", first->velocityOffset);
     std::printf("precision:       %s\n", first->precision.c_str());
     std::printf("time step:       %g ps\n", first->timestep);

@@ -161,6 +161,8 @@ std::string hashState(const Checkpoint &state) {
   numbers(state.thermostatState);
   if (!state.forcedContinuations.empty())
     text(state.forcedContinuations);
+  if (!state.minimizationStop.empty())
+    text(state.minimizationStop);
   for (const char *group : fingerprintGroups)
     text(getFingerprintText(state.fingerprint, group));
   std::array<uint8_t, 32> digest = hash.final();
@@ -610,6 +612,9 @@ llvm::Error mdir::driver::writeCheckpoint(const std::string &path,
       if (!checkpoint.forcedContinuations.empty())
         writer.writeText(mdir, "forced_continuations",
                          checkpoint.forcedContinuations);
+      if (!checkpoint.minimizationStop.empty())
+        writer.writeText(mdir, "minimization_stop",
+                         checkpoint.minimizationStop);
       // The states of [free_energy] and the one of the run (D161).
       if (!checkpoint.freeEnergy.empty()) {
         writer.writeText(mdir, "free_energy", checkpoint.freeEnergy);
@@ -818,6 +823,9 @@ mdir::driver::readCheckpoint(const std::string &path) {
   if (reader.hasAttribute("/parameters/mdir", "forced_continuations"))
     reader.readText("/parameters/mdir", "forced_continuations",
                     checkpoint.forcedContinuations);
+  if (reader.hasAttribute("/parameters/mdir", "minimization_stop"))
+    reader.readText("/parameters/mdir", "minimization_stop",
+                    checkpoint.minimizationStop);
   // The state of the last scaling of a barostat that scales every step
   // (D92, D119): nine numbers.
   if (reader.has("/parameters/mdir/master_cell"))

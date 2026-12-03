@@ -535,6 +535,24 @@ static int runControlImpl(StringRef controlFile, Emit emit,
                     "' holds the checkpoint before it, if there is one");
       own = std::move(*read);
       int64_t end = own->firstStep + total;
+      if (control->minimize) {
+        if (own->integrator != "MINIMIZATION")
+          return fail("'" + path + "' was written with the integrator " +
+                      own->integrator + ", and this run is a minimization");
+        if (own->minimizationStop == "converged" ||
+            own->minimizationStop == "stalled") {
+          StringRef reason = own->minimizationStop == "stalled"
+                                 ? "the step shrank below its floor"
+                                 : "the minimization converged";
+          output.log.print(
+              "MDIR: the run is complete: '%s' holds step %lld (%s), and "
+              "the run began at step %lld and takes at most %lld steps\n",
+              path.c_str(), static_cast<long long>(own->step), reason.data(),
+              static_cast<long long>(own->firstStep),
+              static_cast<long long>(total));
+          return 0;
+        }
+      }
       if (own->step >= end) {
         output.log.print(
                      "MDIR: the run is complete: '%s' holds step %lld, and "
@@ -544,6 +562,16 @@ static int runControlImpl(StringRef controlFile, Emit emit,
                      static_cast<long long>(total));
         return 0;
       }
+      if (control->minimize)
+        return fail(llvm::formatv(
+                        "'{0}' holds step {1} of a minimization of {2} steps "
+                        "and does not record that it converged or stopped; "
+                        "a minimization writes its checkpoint only at the end "
+                        "and cannot be resumed with --continue. Remove '{0}' "
+                        "to run it again, or begin a new minimization from it "
+                        "as 'checkpoint' of [input]",
+                        path, own->step, total)
+                        .str());
       // The physics and the coupling of the run are compared with those of
       // the checkpoint once the system is read (D172).
       // What remains must hold whole intervals of each output and of the

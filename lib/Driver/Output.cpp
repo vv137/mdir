@@ -1976,6 +1976,12 @@ static void writeState(int64_t step, void *positions, void *velocities,
   checkpoint.frames = output.hasTrajectory ? output.trajectory->getNumFrames()
                                            : 0;
   checkpoint.bath = output.bath;
+  if (output.stalledStep >= 0)
+    checkpoint.minimizationStop = "stalled";
+  else if (output.convergedStep >= 0)
+    checkpoint.minimizationStop = "converged";
+  else
+    checkpoint.minimizationStop.clear();
   // The snapshot that the thread writes: the state, which the program
   // overwrites after this call, moved; the rest, which later calls of the
   // host change (the cell, the bath, the states of the coupling), copied.
