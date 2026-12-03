@@ -771,6 +771,7 @@ specification follow those made with it.
 | [D473](decisions/D473.md) | A test whose kernel fails on purpose has the device to itself. | 2026-12-02 |
 | [D474](decisions/D474.md) | ## 1. | 2026-12-01 |
 | [D475](decisions/D475.md) | **The comparison with CHARMM 51b1 runs on every path that MDIR offers for its systems, with `coulomb_constant = "CHARMM"` (D472). | 2026-12-02 |
+| [D476](decisions/D476.md) | ## 1. | 2026-12-02 |
 <!-- end decisions-table -->
 
 

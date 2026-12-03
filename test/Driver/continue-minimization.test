@@ -1,5 +1,5 @@
 # `mdir run --continue` on a minimization that stopped early
-# (D[continue-converged-minimization], #1034):
+# (D476, #1034):
 # - converged before `steps` -> complete (exit 0),
 # - converged at step 0 -> complete (exit 0, does not re-run),
 # - stalled below the step floor (D274) -> complete (exit 0),
