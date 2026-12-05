@@ -325,6 +325,53 @@ mdir::compiler::TowersSpecialization::compileForces(
   return results;
 }
 
+llvm::Expected<md_exec::TupleForOp>
+mdir::compiler::findTowersExclusionCorrection(md_exec::PairForOp term) {
+  auto overExcluded = [](md_exec::TupleForOp tuple) {
+    auto *inc = tuple.getIncidence().getDefiningOp();
+    auto name = inc
+                    ? inc->getAttrOfType<FlatSymbolRefAttr>("md_exec.tuple_set")
+                    : FlatSymbolRefAttr();
+    return name && name.getValue() == "excluded";
+  };
+  md_exec::TupleForOp excluded;
+  // Canonicalization can inline single-trip schedule loops so several steps
+  // share term's block (#1024). Inspect only the exclusion corrections
+  // belonging to term's force evaluation, stopping at the next direct pair.
+  for (Operation *op = term->getNextNode(); op; op = op->getNextNode()) {
+    if (isa<md_exec::PairForOp>(op))
+      break;
+    auto tuple = dyn_cast<md_exec::TupleForOp>(op);
+    if (!tuple || !overExcluded(tuple) || !tuple.getReduce().empty())
+      continue;
+    if (excluded)
+      return llvm::createStringError(
+          "multiple physical corrections for the excluded set");
+    excluded = tuple;
+  }
+  if (excluded)
+    return excluded;
+  // The direct pair region evaluates excluded pairs like any other, and the
+  // exclusion pass of the force kernel subtracts that direct term before it
+  // adds the correction. A program without any loop over the excluded set
+  // (no Ewald, reaction-field or dispersion-Ewald share of the excluded
+  // pairs, e.g. electrostatics = "CUTOFF") thus has an exact zero
+  // correction. A program with such a loop that is not in term's force
+  // evaluation would be timed and register-checked without its correction.
+  bool elsewhere = false;
+  term->getParentOfType<ModuleOp>().walk([&](md_exec::TupleForOp tuple) {
+    elsewhere = overExcluded(tuple);
+    return elsewhere ? WalkResult::interrupt() : WalkResult::advance();
+  });
+  if (elsewhere)
+    return llvm::createStringError(
+        "the physical correction of the excluded set is missing from the "
+        "force evaluation of the direct pair region (no force-only "
+        "md_exec.tuple_for over @excluded before the next md_exec.pair_for); "
+        "the program has one elsewhere");
+  return md_exec::TupleForOp();
+}
+
 llvm::Expected<mdir::compiler::TowersSpecialization>
 mdir::compiler::prepareTowersSpecialization(const Control &control,
                                             const System &system,
@@ -439,26 +486,10 @@ mdir::compiler::prepareTowersSpecialization(const Control &control,
   specialize(term.getOutsMutable());
   md_exec::PairForOp correction;
   if (exclusions) {
-    md_exec::TupleForOp excluded;
-    // Canonicalization can inline single-trip schedule loops so several steps
-    // share term's block (#1024). Inspect only the exclusion corrections
-    // belonging to term's force evaluation, stopping at the next direct pair.
-    for (Operation *op = term->getNextNode(); op; op = op->getNextNode()) {
-      if (isa<md_exec::PairForOp>(op))
-        break;
-      auto tuple = dyn_cast<md_exec::TupleForOp>(op);
-      if (!tuple)
-        continue;
-      auto *inc = tuple.getIncidence().getDefiningOp();
-      auto name =
-          inc ? inc->getAttrOfType<FlatSymbolRefAttr>("md_exec.tuple_set")
-              : FlatSymbolRefAttr();
-      if (name && name.getValue() == "excluded" && tuple.getReduce().empty()) {
-        if (excluded)
-          return fail("multiple physical corrections for the excluded set");
-        excluded = tuple;
-      }
-    }
+    auto found = findTowersExclusionCorrection(term);
+    if (!found)
+      return fail(llvm::toString(found.takeError()));
+    md_exec::TupleForOp excluded = *found;
     correction = cast<md_exec::PairForOp>(builder.clone(*term));
     Block &body = correction.getKernel().front();
     for (auto &op : llvm::make_early_inc_range(llvm::reverse(body)))
@@ -488,6 +519,8 @@ mdir::compiler::prepareTowersSpecialization(const Control &control,
         builder.clone(op, map);
       force = map.lookup(old.getTerminator()->getOperand(0));
     } else {
+      // No loop over the excluded set in the program: the correction is
+      // exactly zero (findTowersExclusionCorrection).
       auto vector = body.getArgument(1).getType();
       force = arith::ConstantOp::create(builder, term.getLoc(), vector,
                                         builder.getZeroAttr(vector));
