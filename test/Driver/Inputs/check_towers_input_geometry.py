@@ -64,7 +64,26 @@ def run(name, mode, steps, source, checkpoint=None, barostat=True, cutoff=8.0, t
                 "step": int(np.asarray(group["position/step"][()]).ravel()[-1])}
 
 
-def compare(whole, again, resumed, label):
+# The cell edges are binary32 on the device and are read here in nm (2.5 to
+# 3 nm; one ulp of an edge in [2, 4) nm is 2^-22 nm = 2.4e-7 nm). A continued
+# run reaches step 200 by a trajectory a few roundings away from the
+# uninterrupted one (positions differ by up to about 2e-5 relative), so the
+# barostat, which scales the cell every 10 steps, takes scaling factors that
+# differ in their last bits, and the edges differ by a few ulps: 1.19e-6 nm
+# (5 ulps) while two uninterrupted runs agreed exactly (#1110), and up to
+# 2.4e-6 nm (10 ulps) in later runs. The floor of the cell bound is
+# 32 binary32 epsilons of the largest edge, 1.1e-5 nm at 2.97 nm (about 47
+# ulps, 3.8e-6 relative, under the floor of 1e-5 of the positions): 4.6 times
+# the largest difference seen. The barostat moves the edges by 2.2e-4 to
+# 2.4e-4 nm per step on average over steps 100 to 200, 20 times the floor,
+# and by about 2e-3 nm per scaling; compare checks that the floor stays below
+# a tenth of the mean change per step, so a cell not restored or a scaling
+# missed still fails.
+EPS32 = 2.0 ** -23
+CELL_EPSILONS = 32
+
+
+def compare(whole, again, resumed, first, label):
     assert whole["step"] == resumed["step"] == 200, (label, whole["step"], resumed["step"])
     for key in ("position", "velocity"):
         spread = float(np.linalg.norm(whole[key] - again[key]) / np.linalg.norm(whole[key]))
@@ -74,7 +93,13 @@ def compare(whole, again, resumed, label):
         assert error <= bound, (label, key, error, bound)
     cell = np.abs(whole["edges"] - resumed["edges"]).max()
     spread = np.abs(whole["edges"] - again["edges"]).max()
-    assert cell <= max(10 * spread, 1e-6), (label, cell, spread)
+    floor = CELL_EPSILONS * EPS32 * np.abs(whole["edges"]).max()
+    step = np.abs(whole["edges"] - first["edges"]).max() / 100
+    bound = max(10 * spread, floor)
+    print(f"{label} cell: continued {cell:.3e} nm, spread {spread:.3e}, floor {floor:.3e},"
+          f" mean change per step {step:.3e}")
+    assert floor < step / 10, (label, floor, step)
+    assert cell <= bound, (label, cell, spread, bound)
 
 
 def volume(state):
@@ -124,5 +149,5 @@ for label, source, mode, options in cases:
         y = [y_height(s) for s in (first, start)]
         print(f"{label}: y face height at steps 100 and 200 {y[0]:.4f}, {y[1]:.4f} nm")
         assert 3 * 0.735 < y[1] < 4 * 0.735, y
-    compare(start, again, resumed, label)
+    compare(start, again, resumed, first, label)
 print("towers input geometry: ok")
