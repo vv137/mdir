@@ -73,6 +73,7 @@ tools = [
     "mdir-towers-height-test",
     "mdir-towers-trial-inputs-test",
     "mdir-towers-trial-buffers-test",
+    "mdir-towers-exclusion-correction-test",
     "mdir-compile-test",
     "mdir-jit-memory-test",
     "mdir-compile-cache-test",

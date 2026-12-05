@@ -181,6 +181,16 @@ independently quantized correction. Wide recovery tests membership before
 evaluating a direct pair, so even a canceled term too large for signed
 64-bit conversion cannot invalidate the physical result.
 
+The setup trial of a run builds that second region from the run's program:
+the force-only loop over the set `excluded` between the timed direct pair
+region and the next one (#1024). A program with no loop over `excluded`
+(no Ewald, reaction-field or dispersion-Ewald share of the excluded pairs,
+e.g. `electrostatics = "CUTOFF"`) has a zero correction, which is exact:
+the exclusion threads still subtract the direct term. A program that has
+such a loop elsewhere but not in that range is refused ("the physical
+correction of the excluded set is missing from the force evaluation of the
+direct pair region"), rather than timed and checked without it (#1107).
+
 D455 used an exact exclusion window in each pressure target record and
 reduced its binary64 pair virial once per block.
 

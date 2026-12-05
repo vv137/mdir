@@ -91,6 +91,11 @@ llvm_update_compile_flags(mdir-towers-trial-buffers-test)
 target_link_libraries(mdir-towers-trial-buffers-test PRIVATE MDIRCompiler MLIRParser)
 target_include_directories(mdir-towers-trial-buffers-test PRIVATE ${PROJECT_SOURCE_DIR}/lib/Compiler)
 
+add_llvm_executable(mdir-towers-exclusion-correction-test Driver/TowersExclusionCorrectionTest.cpp)
+llvm_update_compile_flags(mdir-towers-exclusion-correction-test)
+target_link_libraries(mdir-towers-exclusion-correction-test PRIVATE MDIRCompiler MLIRParser)
+target_include_directories(mdir-towers-exclusion-correction-test PRIVATE ${PROJECT_SOURCE_DIR}/lib/Compiler)
+
 add_llvm_executable(mdir-device-policy-test Driver/DevicePolicyTest.cpp)
 llvm_update_compile_flags(mdir-device-policy-test)
 target_link_libraries(mdir-device-policy-test PRIVATE MDIRMDExec)
@@ -126,6 +131,7 @@ set(MDIR_TEST_DEPENDS
   mdir-towers-height-test
   mdir-towers-trial-inputs-test
   mdir-towers-trial-buffers-test
+  mdir-towers-exclusion-correction-test
   mdir
   mdir-opt
   mdrt
