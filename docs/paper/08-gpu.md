@@ -509,7 +509,9 @@ after a warm replay (D463).
 
 **Ordinary TOWERS steps (D439).** For constrained mixed-precision velocity
 Verlet with Gaussian PME and V-rescale, the ordinary steps between
-schedule boundaries can share one graph launch. The runtime unrolls up
+schedule boundaries can share one graph launch, where a coupling period
+holds at least two of them besides its one closing step (two closing
+steps under a barostat of Trotter type). The runtime unrolls up
 to 16 steps per graph launch. Each phase
 reads accepted particle and force banks and writes proposals through a device
 pointer table. The drift checks and force certificate guard subsequent

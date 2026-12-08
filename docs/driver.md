@@ -404,8 +404,12 @@ with the counts of the spans. `MDRT_SPANS=0` turns them off for a
 comparison (docs/environment.md). `"GRAPH"` uses CUDA graph replay for
 constrained mixed-precision TOWERS dynamics with velocity Verlet,
 Gaussian PME and V-rescale, at a fixed cell or under stochastic cell
-rescaling. The kernels of a chunk read cell-dependent arguments from a
-device mirror, which the host updates before the chunk if its bytes
+rescaling. Each coupling period must leave at least two ordinary steps
+before its closing steps: one closing step, or two under a barostat of
+Trotter type with an interval above one (the `step` loop of
+`Builder::setSchedule()`); a single ordinary step is inlined by
+canonicalization and leaves no loop to replay (#1104). The kernels of a
+chunk read cell-dependent arguments from a device mirror, which the host updates before the chunk if its bytes
 changed (D450). Its observations fall on the steps of `"LAUNCH"`, counted
 from the start step, also when a checkpoint is continued at a step that is
 not a multiple of an interval (#1014). On eligible inputs with at least 408,609 particles, `"AUTO"`
