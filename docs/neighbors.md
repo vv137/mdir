@@ -182,14 +182,22 @@ evaluating a direct pair, so even a canceled term too large for signed
 64-bit conversion cannot invalidate the physical result.
 
 The setup trial of a run builds that second region from the run's program:
-the force-only loop over the set `excluded` between the timed direct pair
-region and the next one (#1024). A program with no loop over `excluded`
+the loop over the set `excluded` that writes the forces of the timed direct
+pair region's evaluation, between that region and the next one (#1024).
+Beside a force-only direct region it reduces nothing. Where every step
+evaluates the virial, the timed region is the fused virial one (D470), and
+its loop over `excluded` reduces the virial too, and the energy on an
+energy step; the trial takes its force alone (#1113). A Trotter barostat
+with `interval = 2` is such a program: each coupling period is only its two
+closing steps. A program with no loop over `excluded`
 (no Ewald, reaction-field or dispersion-Ewald share of the excluded pairs,
 e.g. `electrostatics = "CUTOFF"`) has a zero correction, which is exact:
 the exclusion threads still subtract the direct term. A program that has
-such a loop elsewhere but not in that range is refused ("the physical
+such loops but none of that kind in that range is refused ("the physical
 correction of the excluded set is missing from the force evaluation of the
-direct pair region"), rather than timed and checked without it (#1107).
+direct pair region"; the message lists the program's loops over `excluded`
+by what they reduce and whether they lie in that range), rather than timed
+and checked without it (#1107).
 
 D455 used an exact exclusion window in each pressure target record and
 reduced its binary64 pair virial once per block.

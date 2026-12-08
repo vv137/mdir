@@ -1,0 +1,20 @@
+# A Trotter C-rescale barostat with interval = 2 (thermostat and barostat)
+# has no ordinary step: each coupling period is its two closing steps, and
+# every step evaluates the virial. The TOWERS setup takes the fused virial
+# direct region (D470) and its exclusion correction, which reduces the
+# virial as well (#1113). The preflight of `mdir check` accepts the deck
+# under every step graph that takes it, and a run with the shape chosen by
+# the setup trial (a cache of its own, so that no earlier winner is taken)
+# times the kernel with that correction.
+# REQUIRES: cuda, towers-mma, hdf5
+# RUN: rm -rf %t && mkdir -p %t/SPANS %t/LAUNCH %t/AUTO %t/trial
+# RUN: %python -c "import pathlib, re; base = pathlib.Path(r'%S/Inputs/step-graph.toml.in').read_text(); make = lambda mode: re.sub(r'^interval = .*$', 'interval = 2', base.format(inputs=r'%S/Inputs/dipeptide', mode=mode, steps=24, period=4), flags=re.M).replace('ensemble    = \"NVT\"', 'ensemble    = \"NPT\"') + '\n[barostat]\nmethod = \"C-RESCALE\"\ninterval = 2\n'; [pathlib.Path(r'%t', mode, 'control.toml').write_text(make(mode)) for mode in ('SPANS', 'LAUNCH', 'AUTO')]; pathlib.Path(r'%t/trial/control.toml').write_text(re.sub(r'^towers_shape = .*$', 'towers_shape = \"AUTO\"', make('SPANS'), flags=re.M))"
+# RUN: mdir check %t/SPANS/control.toml | FileCheck %s
+# RUN: mdir check %t/LAUNCH/control.toml | FileCheck %s
+# RUN: mdir check %t/AUTO/control.toml | FileCheck %s
+# RUN: cd %t/trial && env MDIR_COMPILE_CACHE_DIR=%t/trial/cache mdir run control.toml 2>&1 | FileCheck %s --check-prefix=TRIAL
+#
+# CHECK: neighbors: towers, reach 10 Ang
+# TRIAL: "force_kernel":"towers_force_virial"
+# TRIAL-SAME: "selection":"setup trial"
+# TRIAL: MDIR: the conserved energy changed by

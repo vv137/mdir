@@ -334,15 +334,39 @@ mdir::compiler::findTowersExclusionCorrection(md_exec::PairForOp term) {
                     : FlatSymbolRefAttr();
     return name && name.getValue() == "excluded";
   };
+  auto reducesVirial = [](TypeRange types) {
+    return llvm::any_of(types, [](Type type) {
+      auto v = dyn_cast<VectorType>(type);
+      return v && v.getElementType().isF64() &&
+             (v.getNumElements() == 3 || v.getNumElements() == 9);
+    });
+  };
+  // The correction is the loop over the excluded set that writes the forces
+  // of term's evaluation. Beside a force-only term it reduces nothing; a
+  // loop there that reduces belongs to an energy evaluation (#1107). Beside
+  // a fused virial term, the direct region taken when every step evaluates
+  // the virial (D470; e.g. a Trotter barostat whose period is only its two
+  // closing steps, #1113), it reduces the virial too, and the energy on an
+  // energy step. The kernel takes its force alone in either case.
+  bool virialTerm = reducesVirial(term.getResultTypes());
+  auto belongs = [&](md_exec::TupleForOp tuple) {
+    return !tuple.getOuts().empty() &&
+           (tuple.getReduce().empty() ||
+            (virialTerm && reducesVirial(tuple.getResultTypes())));
+  };
   md_exec::TupleForOp excluded;
   // Canonicalization can inline single-trip schedule loops so several steps
   // share term's block (#1024). Inspect only the exclusion corrections
   // belonging to term's force evaluation, stopping at the next direct pair.
+  llvm::SmallPtrSet<Operation *, 4> range;
   for (Operation *op = term->getNextNode(); op; op = op->getNextNode()) {
     if (isa<md_exec::PairForOp>(op))
       break;
     auto tuple = dyn_cast<md_exec::TupleForOp>(op);
-    if (!tuple || !overExcluded(tuple) || !tuple.getReduce().empty())
+    if (!tuple || !overExcluded(tuple))
+      continue;
+    range.insert(tuple);
+    if (!belongs(tuple))
       continue;
     if (excluded)
       return llvm::createStringError(
@@ -358,18 +382,38 @@ mdir::compiler::findTowersExclusionCorrection(md_exec::PairForOp term) {
   // pairs, e.g. electrostatics = "CUTOFF") thus has an exact zero
   // correction. A program with such a loop that is not in term's force
   // evaluation would be timed and register-checked without its correction.
-  bool elsewhere = false;
+  SmallVector<std::string> found;
   term->getParentOfType<ModuleOp>().walk([&](md_exec::TupleForOp tuple) {
-    elsewhere = overExcluded(tuple);
-    return elsewhere ? WalkResult::interrupt() : WalkResult::advance();
+    if (!overExcluded(tuple))
+      return;
+    std::string kind;
+    llvm::raw_string_ostream os(kind);
+    if (tuple.getReduce().empty())
+      os << "a force-only loop";
+    else {
+      os << "a loop reducing ";
+      llvm::interleaveComma(tuple.getResultTypes(), os);
+    }
+    os << (range.contains(tuple) ? " in that range"
+                                 : " outside that range");
+    found.push_back(kind);
   });
-  if (elsewhere)
-    return llvm::createStringError(
-        "the physical correction of the excluded set is missing from the "
-        "force evaluation of the direct pair region (no force-only "
-        "md_exec.tuple_for over @excluded before the next md_exec.pair_for); "
-        "the program has one elsewhere");
-  return md_exec::TupleForOp();
+  if (found.empty())
+    return md_exec::TupleForOp();
+  std::string list;
+  for (auto [i, kind] : llvm::enumerate(found)) {
+    if (i == 4) {
+      list += "; and " + std::to_string(found.size() - i) + " more";
+      break;
+    }
+    list += (i ? "; " : "") + kind;
+  }
+  return llvm::createStringError(
+      "the physical correction of the excluded set is missing from the "
+      "force evaluation of the direct pair region (no %s md_exec.tuple_for "
+      "over @excluded before the next md_exec.pair_for); the program's "
+      "loops over @excluded are: %s",
+      virialTerm ? "force-only or virial-reducing" : "force-only", list.c_str());
 }
 
 llvm::Expected<mdir::compiler::TowersSpecialization>
@@ -399,6 +443,9 @@ mdir::compiler::prepareTowersSpecialization(const Control &control,
   ScopedDiagnosticHandler handler(
       &context, [&](Diagnostic &d) { diagnostic += d.str() + "\n"; });
   auto fail = [&](StringRef why) {
+    if (diagnostic.empty())
+      return llvm::createStringError(llvm::inconvertibleErrorCode(),
+                                     "towers_shape: %s", why.str().c_str());
     return llvm::createStringError(llvm::inconvertibleErrorCode(),
                                    "towers_shape: %s: %s", why.str().c_str(),
                                    diagnostic.c_str());

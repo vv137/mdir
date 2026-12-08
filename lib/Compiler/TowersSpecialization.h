@@ -33,12 +33,14 @@ struct TowersSpecialization {
                 bool includeRetries) const;
 };
 
-/// The physical correction of the excluded pairs (a force-only
-/// `md_exec.tuple_for` over the tuple set `excluded`) of the force evaluation
+/// The physical correction of the excluded pairs (an `md_exec.tuple_for`
+/// over the tuple set `excluded` that writes forces) of the force evaluation
 /// of the direct pair region `term`: the one between `term` and the next
-/// `md_exec.pair_for` of its block. A null op when the module has no loop
-/// over `excluded` at all, whose correction is zero; an error when it has
-/// one elsewhere, or when there are several in that range (#1107).
+/// `md_exec.pair_for` of its block that reduces nothing, or, beside a `term`
+/// that reduces the virial, reduces the virial as well (#1113). A null op
+/// when the module has no loop over `excluded` at all, whose correction is
+/// zero; an error that lists the module's loops over `excluded` when none of
+/// them is that correction, or when there are several in that range (#1107).
 llvm::Expected<md_exec::TupleForOp>
 findTowersExclusionCorrection(md_exec::PairForOp term);
 
