@@ -12,6 +12,26 @@ pme = base[base.index("[pme]"):base.index("[dynamics]")]
 # Observe every step of the prolate run so TOWERS needs no force-only
 # kernel. The cutoff case exercises the same refusal with ordinary steps.
 prolate = base.replace(pme, '[pme]\nkernel = "PROLATE"\ngrid = [32,32,32]\n')
+NONE = "the schedule has no ordinary steps between boundaries"
+ONE = "GRAPH requires at least two ordinary steps between boundaries"
+
+
+def deck(period):
+    """The NVT deck with every interval a multiple of `period` steps."""
+    return template.format(inputs=inputs / "dipeptide", steps=period * 6,
+                           period=period * 2, mode="GRAPH").replace(
+        f"interval = {period * 2}\n\n[constraints]",
+        f"interval = {period}\n\n[constraints]")
+
+
+def npt(period, work=None):
+    """`deck(period)` at constant pressure, the barostat at the same interval."""
+    barostat = f'\n[barostat]\nmethod = "C-RESCALE"\ninterval = {period}\n'
+    if work:
+        barostat += f'work = "{work}"\n'
+    return deck(period).replace('"NVT"', '"NPT"') + barostat
+
+
 cases = [
     (base.replace('"TOWERS"', '"MATRIX"'), "requires TOWERS"),
     (base.replace('"TOWERS"', '"GROUPS"'), "requires TOWERS"),
@@ -20,18 +40,20 @@ cases = [
     (base.replace(pme, "").replace('"PME"', '"CUTOFF"'), "Gaussian PME"),
     (base.replace('"VELOCITY_VERLET"', '"LEAPFROG"'), "velocity Verlet"),
     (base.replace('"V-RESCALE"', '"NOSE-HOOVER"'), "V-rescale"),
-    (base.replace("interval = 4", "interval = 1"), "no ordinary steps"),
-    (base.replace("interval = 4", "interval = 2"), "at least two ordinary steps"),
-    (base.replace('"NVT"', '"NPT"').replace("interval = 4", "interval = 2")
-     + '\n[barostat]\nmethod = "C-RESCALE"\ninterval = 2\n', "no ordinary steps"),
-    (base.replace('"NVT"', '"NPT"').replace("steps = 20", "steps = 18")
-     .replace("energy_interval = 4", "energy_interval = 6")
-     .replace("checkpoint_interval = 4", "checkpoint_interval = 6")
-     .replace("interval = 4", "interval = 3")
-     + '\n[barostat]\nmethod = "C-RESCALE"\ninterval = 3\n', "at least two ordinary steps"),
-    (base.replace('"NVT"', '"NPT"').replace("interval = 4", "interval = 2")
-     + '\n[barostat]\nmethod = "C-RESCALE"\nwork = "EXACT"\ninterval = 2\n',
-     "at least two ordinary steps"),
+    (base.replace("interval = 4", "interval = 1"), NONE),
+    (base.replace("interval = 4", "interval = 2"), ONE),
+    # A barostat of Trotter type with an interval above one closes each
+    # period with two steps, others with one (Builder::setSchedule, #1104).
+    # The work AUTO resolves before the refusal (D469); this system takes
+    # TROTTER.
+    (npt(2), NONE),
+    (npt(2, "TROTTER"), NONE),
+    (npt(2, "TROTTER_FIRST_ORDER"), NONE),
+    (npt(3), ONE),
+    (npt(3, "TROTTER"), ONE),
+    (npt(3, "TROTTER_FIRST_ORDER"), ONE),
+    (npt(2, "EXACT"), ONE),
+    (npt(2, "FIRST_ORDER"), ONE),
 ]
 for text, reason in cases:
     for request in ("GRAPH", "AUTO"):
@@ -53,9 +75,9 @@ for text, reason in cases:
 # A barostat is in scope (D450): GRAPH is kept and AUTO is
 # left to its trial, in every coupling of the cell.
 for coupling in ("ISOTROPIC", "SEMI_ISOTROPIC", "ANISOTROPIC"):
-    npt = base.replace('"NVT"', '"NPT"') + f'\n[barostat]\nmethod = "C-RESCALE"\ncoupling = "{coupling}"\n'
+    coupled = base.replace('"NVT"', '"NPT"') + f'\n[barostat]\nmethod = "C-RESCALE"\ncoupling = "{coupling}"\n'
     for request in ("GRAPH", "AUTO"):
-        control.write_text(npt.replace('step_graph = "GRAPH"', f'step_graph = "{request}"'))
+        control.write_text(coupled.replace('step_graph = "GRAPH"', f'step_graph = "{request}"'))
         proc = subprocess.run([sys.argv[2], "check", "--json", str(control)], capture_output=True, text=True)
         assert proc.returncode == 0, (coupling, request, proc.stdout, proc.stderr)
         choice = json.loads(proc.stdout)["run"]["step_graph"]
@@ -63,19 +85,19 @@ for coupling in ("ISOTROPIC", "SEMI_ISOTROPIC", "ANISOTROPIC"):
         if request == "AUTO":
             assert choice["reason"] == "setup trial pending", choice
 
-# Three-step coupling has two ordinary steps in NVT and exact-work NPT, so
-# GRAPH remains eligible there (#1104).
-three = (base.replace("steps = 20", "steps = 18")
-         .replace("energy_interval = 4", "energy_interval = 6")
-         .replace("checkpoint_interval = 4", "checkpoint_interval = 6")
-         .replace("interval = 4", "interval = 3"))
-for deck in (
-    three,
-    three.replace('"NVT"', '"NPT"')
-    + '\n[barostat]\nmethod = "C-RESCALE"\nwork = "EXACT"\ninterval = 3\n',
+# Two ordinary steps remain eligible: a coupling of three steps in NVT and
+# with a barostat that closes with one step, and of four steps with one of
+# Trotter type (#1104).
+for text in (
+    deck(3),
+    npt(3, "EXACT"),
+    npt(3, "FIRST_ORDER"),
+    npt(4),
+    npt(4, "TROTTER"),
+    npt(4, "TROTTER_FIRST_ORDER"),
 ):
     for request in ("GRAPH", "AUTO"):
-        control.write_text(deck.replace('step_graph = "GRAPH"', f'step_graph = "{request}"'))
+        control.write_text(text.replace('step_graph = "GRAPH"', f'step_graph = "{request}"'))
         proc = subprocess.run([sys.argv[2], "check", "--json", str(control)], capture_output=True, text=True)
         assert proc.returncode == 0, (request, proc.stdout, proc.stderr)
         choice = json.loads(proc.stdout)["run"]["step_graph"]
