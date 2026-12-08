@@ -1,0 +1,3 @@
+### Fixed
+
+- **TOWERS takes the exclusion correction of a fused virial region** (#1113). A TOWERS run in which every step evaluates the virial, such as a Trotter C-rescale barostat with thermostat and barostat `interval = 2` (each coupling period is only its two closing steps), was refused by `mdir check` and `mdir run` since #1107 under every `step_graph`, because the setup took only a force-only loop over the excluded pairs as the correction of its direct pair region. Beside a fused virial region it now takes the loop that also reduces the virial. The refusal that remains lists the program's loops over the excluded pairs instead of ending with an empty list ([docs/neighbors.md](docs/neighbors.md)).
