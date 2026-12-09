@@ -14,7 +14,7 @@
 # RUN: %mdir_python %S/../../scripts/validation/gromacs/potential-switch.py check %t double --mdir mdir | FileCheck %s
 # RUN: %mdir_python %S/../../scripts/validation/gromacs/potential-switch.py generate %t/mixed --target cpu --precision mixed
 # RUN: cd %t/mixed && mdir run run.toml > run.log
-# RUN: %mdir_python %S/../../scripts/validation/gromacs/potential-switch.py check %t mixed --mdir mdir --rounding nm | FileCheck %s
+# RUN: %mdir_python %S/../../scripts/validation/gromacs/potential-switch.py check %t mixed --mdir mdir --precision mixed | FileCheck %s
 # RUN: cp -r %t/double %t/squared && sed -i 's/"POTENTIAL_SWITCH"/"SQUARED_DISTANCE_SWITCH"/' %t/squared/run.toml
 # RUN: cd %t/squared && mdir run run.toml > run.log
 # RUN: not %mdir_python %S/../../scripts/validation/gromacs/potential-switch.py check %t squared --mdir mdir 2>&1 | FileCheck %s --check-prefix=SQUARED

@@ -108,7 +108,8 @@ r alone leaves the range of `f32`, and differentiation gives the forces.
 `FORCE_SWITCH` stays the polynomial of GROMACS, and `POTENTIAL_SHIFT`
 subtracts the value at the cutoff of each power; with a topology, each
 modifies the Lennard-Jones only, not the direct sum of PME. A switch
-(`FORCE_SWITCH`, `POWER_FORCE_SWITCH`, `SQUARED_DISTANCE_SWITCH`) takes
+(`FORCE_SWITCH`, `POWER_FORCE_SWITCH`, `SQUARED_DISTANCE_SWITCH`,
+`POTENTIAL_SWITCH`) takes
 `dispersion_correction = "NONE"`; `POTENTIAL_SHIFT` may take the
 correction, which then adds the estimate of what the shift takes within
 the cutoff (D210; [the control file](paper/A-control-file.md)).

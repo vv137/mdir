@@ -403,8 +403,9 @@ differentiation of the kernel gives, and the virial is the same derivative
 under a strain of the cell; no term is added and subtracted. The 1-4 pairs keep their plain
 Lennard-Jones and Coulomb is unchanged, as in GROMACS. The correction for
 the dispersion is refused, as for $S_2$: it assumes $u$ unmodified below
-$r_c$, while the switch removes $\int_{r_s}^{r_c} r^2 u(1 - S)\,dr$ per
-unit density from every pair. On a fluid of 640 particles with 9,819
+$r_c$, while at a uniform density the switch removes
+$\frac{N^2}{2V}\,4\pi\int_{r_s}^{r_c} r^2 u(r)\,[1 - S(t)]\,dr$ from
+the energy of $N$ particles of one type in the volume $V$. On a fluid of 640 particles with 9,819
 pairs inside the window, the LJ (SR) energy agrees with a rerun of GROMACS
 2026.3 to $8\times10^{-8}$ of $-902.342$ kJ/mol, and the forces with an
 independent evaluation within the bound of binary32 arithmetic

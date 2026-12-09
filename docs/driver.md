@@ -1372,10 +1372,10 @@ system prepared for GROMACS says about its Lennard-Jones
 |---|---|
 | `rvdw` | `cutoff` (Å) |
 | `rvdw-switch` | `switch_distance` (Å) |
-| `vdw-modifier = Potential-shift` | `lennard_jones_modifier = "POTENTIAL_SHIFT"` |
+| `vdw-modifier = Potential-shift`, which is also what grompp 2026.3 takes when the mdp gives no `vdw-modifier` | `lennard_jones_modifier = "POTENTIAL_SHIFT"` |
 | `vdw-modifier = Force-switch` | `lennard_jones_modifier = "FORCE_SWITCH"` |
 | `vdw-modifier = Potential-switch`, or `vdw-type = switch` (grompp takes it for `Cut-off` with `Potential-switch`) | `lennard_jones_modifier = "POTENTIAL_SWITCH"` |
-| `vdw-modifier = None`, or `vdw-type = Cut-off` alone | `lennard_jones_modifier = "NONE"` |
+| `vdw-modifier = None` | `lennard_jones_modifier = "NONE"`, the default of the control file |
 | `DispCorr = EnerPres` | `dispersion_correction = "ENERGY_PRESSURE"` (with a plain cutoff or the shift only) |
 
 A topology of Amber is read in either format (D133): with `%FLAG` lines,

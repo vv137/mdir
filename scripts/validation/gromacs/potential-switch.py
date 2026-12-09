@@ -23,11 +23,13 @@ r_c = 1.2 nm, no charges.
                        LABEL is a GROMACS rerun (DIR/LABEL/ener.edr read
                        through `gmx energy -dp`, DIR/LABEL/traj.trr) or an
                        MDIR run (DIR/LABEL/run.log and state.h5, read
-                       through `mdir checkpoint`). --rounding nm takes
+                       through `mdir checkpoint`); --precision mixed for
+                       the bounds of binary32 in check. --rounding nm takes
                        the reference at the positions rounded to binary32
-                       in nm, as both engines hold them in mixed
-                       precision; --against OTHER compares LABEL with the
-                       label OTHER instead.
+                       in nm (a diagnostic of which positions an engine
+                       holds; the bound covers the rounding);
+                       --against OTHER compares LABEL with the label OTHER
+                       instead.
 
 The reference is an independent double-precision evaluation of
 4 eps ((s/r)^12 - (s/r)^6) S(r), S the expanded quintic of the GROMACS
@@ -252,13 +254,13 @@ def reference(rounding=None):
             u, du = lennard_jones(rij, sigma, epsilon)
             s, ds = switch(rij)
             energy_sr += u * s
-            energy_bound += 8 * abs(u * s) + 2 * L * abs(du * s + u * ds)
+            energy_bound += 8 * abs(u * s) + 4 * L * abs(du * s + u * ds)
             f = -(du * s + u * ds) * d[k] / rij  # on j
             forces[j] += f
             forces[i] -= f
             d2u, d2s = curvatures(rij, sigma, epsilon)
             slope = d2u * s + 2 * du * ds + u * d2s
-            magnitude[[i, j]] += 8 * abs(du * s + u * ds) + 2 * L * abs(slope)
+            magnitude[[i, j]] += 8 * abs(du * s + u * ds) + 4 * L * abs(slope)
     for c in chains:
         i, j = c, c + 3
         d = pos[j] - pos[i]
@@ -270,7 +272,7 @@ def reference(rounding=None):
         forces[j] -= du * d / rij
         forces[i] += du * d / rij
         d2u, _ = curvatures(rij, sigma, FUDGE_LJ * epsilon)
-        magnitude[[i, j]] += 8 * abs(du) + 2 * L * abs(d2u)
+        magnitude[[i, j]] += 8 * abs(du) + 4 * L * abs(d2u)
     # The energy of mixed precision is accumulated in binary64; its terms
     # carry the binary32 rounding of each pair as the forces do.
     return energy_sr, energy_14, forces, magnitude, counts, energy_bound
@@ -362,9 +364,13 @@ def compare(directory, label, gmx, mdir, rounding):
     e_sr, e_14, observed, source = results(directory / label, gmx, mdir)
     error = np.abs(observed - forces)
     # The bound of binary32 arithmetic on each particle: eps32 times
-    # sum_j (8 |f_ij| + 2 L |df_ij/dr|), the rounding of the sum of its pair
-    # forces and that of each distance, taken from coordinates up to the
-    # cell edge L (positions rounded to binary32 are in the reference).
+    # sum_j (8 |f_ij| + 4 L |df_ij/dr|). The first term is the rounding of
+    # the sum of its pair forces; the second that of each distance: the
+    # positions rounded to binary32 (half an ulp, at most L eps32 / 2, in
+    # each of three components of two particles, below 2 L eps32 in r)
+    # and the arithmetic of the displacement and its length (another
+    # 2 L eps32). The reference takes the positions of the .gro file as
+    # they are, whatever an engine rounds them to.
     bound = 2.0**-24 * magnitude
     ratio = float(np.max(error / bound[:, None]))
     print(f"{label} ({source}): LJ (SR) {e_sr:.6f} against {sr:.6f} kJ/mol, "
@@ -381,12 +387,12 @@ def compare(directory, label, gmx, mdir, rounding):
                 observed_14=e_14)
 
 
-def check(directory, label, mdir, rounding):
+def check(directory, label, mdir, precision):
     """Asserts the bounds for `mdir run` in DIR/LABEL, for lit."""
-    found = compare(directory, label, None, mdir, rounding)
+    found = compare(directory, label, None, mdir, None)
     # The log prints kcal/mol to 6 decimals: 0.5e-6 kcal/mol.
     printed = 0.5e-6 * 4.184
-    if rounding:  # mixed precision: binary32 bounds
+    if precision == "mixed":  # binary32 bounds
         energy = found["energy_bound"] + printed
         assert found["ratio"] < 1.0, found
     else:  # double: the printed digits and 1e-12 of the largest force
@@ -398,7 +404,7 @@ def check(directory, label, mdir, rounding):
     # gromacs-type.mdp, identical): within its binary32 bound of the
     # reference, as MDIR is within its own, so the two differ by at most
     # the sum of the bounds.
-    _, _, _, _, _, gromacs_bound = reference("nm")
+    _, _, _, _, _, gromacs_bound = reference()
     gromacs_bound *= 2.0**-24
     for name, observed, value in (("LJ (SR)", found["observed_sr"], GROMACS_SR),
                                   ("LJ-14", found["observed_14"], GROMACS_14)):
@@ -436,7 +442,7 @@ def main():
               f"below r_s {counts[0]}, inside the window {counts[1]}, "
               f"beyond r_c (to r_c + 0.3 nm) {counts[2]}")
     elif args.command == "check":
-        check(args.directory, args.label, args.mdir, args.rounding)
+        check(args.directory, args.label, args.mdir, args.precision)
     else:
         if not args.label:
             sys.exit("compare needs a LABEL")

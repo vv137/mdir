@@ -19,14 +19,18 @@
 # refused with a topology, and names the new value.
 # RUN: sed '/^lennard_jones_modifier/d' %t/double/run.toml > %t/double/no-modifier.toml
 # RUN: not mdir check %t/double/no-modifier.toml 2>&1 | FileCheck %s --check-prefix=MODIFIER
-# A pair term beside the topology takes the same switch, truncation(switch).
+# A pair term beside the topology takes the same switch, truncation(switch):
+# the Lennard-Jones written as a pair term in the parameters of the
+# topology gives the energy of the topology's switched Lennard-Jones
+# (unswitched it would be -0.156726 kcal/mol).
 # RUN: cp %t/double/run.toml %t/double/pair.toml
-# RUN: printf '\n[[energy.pair]]\nname = "extra"\nexpression = "-1/r^6"\ndispersion_correction = "NONE"\n' >> %t/double/pair.toml
-# RUN: mdir check %t/double/pair.toml 2>&1 | FileCheck %s --check-prefix=PAIR
+# RUN: printf '\n[[energy.pair]]\nname = "lj_again"\nexpression = "4*epsilon*((sigma/r)^12 - (sigma/r)^6)"\ndispersion_correction = "NONE"\n' >> %t/double/pair.toml
+# RUN: cd %t/double && mdir run pair.toml | FileCheck %s --check-prefix=PAIR
 # CHECK: potential switch: energy, forces, virial, boundaries, unswitched 1-4 pairs, continuity, and finite differences passed
 # WIDTH: a potential switch needs a 'switch_distance' that is less than 'cutoff'
 # DISPERSION: the correction for the dispersion needs a plain cutoff
 # LJPME: 'lennard_jones = "PME"' takes 'lennard_jones_modifier = "NONE"' or "POTENTIAL_SHIFT"
 # TOPOLOGY: 'lennard_jones_modifier = "POTENTIAL_SWITCH"' is for the Lennard-Jones of a topology
 # MODIFIER: a run from a topology switches its Lennard-Jones only with a 'lennard_jones_modifier' ("FORCE_SWITCH", "POWER_FORCE_SWITCH", "SQUARED_DISTANCE_SWITCH", or "POTENTIAL_SWITCH")
-# PAIR-NOT: error
+# PAIR: MDIR: Lennard-Jones -0.152437
+# PAIR: MDIR: lj_again -0.152437
