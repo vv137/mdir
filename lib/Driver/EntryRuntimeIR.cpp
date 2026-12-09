@@ -91,6 +91,8 @@ void mdir::driver::builder::emitRuntimeDeclarations(mlir::OpBuilder &builder,
     declare("mdrtBussiFactor", signature(2, 4), {f64});
   if (config.bath)
     declare("mdrtAddBath", {f64}, {}, true);
+  if (config.traceCoupling)
+    declare("mdrtTraceCoupling", {i64, i64}, {}, true);
   if (config.barostat) {
     declare("mdrtBarostatStrain", signature(2, 6), {f64});
     declare("mdrtBarostatStrainArea", signature(2, 8), {f64});

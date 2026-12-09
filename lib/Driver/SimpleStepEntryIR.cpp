@@ -76,6 +76,10 @@ llvm::Expected<func::FuncOp> mdir::driver::builder::buildSimpleStepEntry(
   if (config.everyStep && (!config.trotter || !config.countsAfterScaling))
     return llvm::createStringError(llvm::inconvertibleErrorCode(),
         "native period-one Trotter requires pressure state after scaling");
+  if (config.events && (config.segments || config.everyStep || !config.couplingIntervals))
+    return llvm::createStringError(llvm::inconvertibleErrorCode(),
+        "couplings of different intervals need the loops of a run, with a barostat that "
+        "does not scale the cell every step");
   bool measuredCoupling = measured && config.rescales && config.couplingIntervals.has_value();
   unsigned couplingResults = (config.trotter ? 4 + 2 * unsigned(config.countsAfterScaling) : config.barostat ? 6 : 3) +
       unsigned(config.leapfrog && (config.barostat || measuredCoupling)) + unsigned(measuredCoupling);
@@ -520,7 +524,151 @@ llvm::Expected<func::FuncOp> mdir::driver::builder::buildSimpleStepEntry(
       return {next, completed, nextCell, work, volume, next.getResult(halfSlot),
           virial ? next.getResult(4 + unsigned(energy)) : Value{}, strain};
     };
+    // Couplings whose intervals differ (D[independent-coupling-intervals]):
+    // at the end of a closing step, those whose interval divides the steps
+    // taken since the start of the run act one after another, in the order
+    // of `couple` below: the removal of the motion of the center of mass,
+    // the thermostat on the kinetic energy that the removal left, and the
+    // barostat from the pressure of the step. One whose interval is the
+    // period acts at every closing; another acts in a loop of one trip or
+    // none, so the program holds one site of each.
+    auto coupleApart = [&](OpBuilder &inside, const EntryFieldsIR &current, Value completed,
+        Value optimal, Value energy, Value diagonal, Value groups, const TrotterIR *trotter) -> EntryFieldsIR {
+      const auto &events = *config.events;
+      auto conditional = [&](OpBuilder &b, StringRef scope, int64_t interval, int64_t kind,
+          SmallVector<Value> carried,
+          llvm::function_ref<SmallVector<Value>(OpBuilder &, ValueRange)> body) -> SmallVector<Value> {
+        auto act = [&](OpBuilder &at, ValueRange values) {
+          if (events.trace) {
+            Value which = arith::ConstantIntOp::create(at, loc, kind, 64);
+            func::CallOp::create(at, loc, "mdrtTraceCoupling", TypeRange{}, ValueRange{which, completed});
+          }
+          return body(at, values);
+        };
+        if (interval == events.period) return act(b, carried);
+        Value since = arith::SubIOp::create(b, loc, completed, arguments.start);
+        Value length = arith::ConstantIntOp::create(b, loc, interval, 64);
+        Value remainder = arith::RemSIOp::create(b, loc, since, length);
+        Value none = arith::ConstantIntOp::create(b, loc, 0, 64);
+        Value due = arith::CmpIOp::create(b, loc, arith::CmpIPredicate::eq, remainder, none);
+        Value wide = arith::ExtUIOp::create(b, loc, b.getI64Type(), due);
+        Value trips = arith::IndexCastOp::create(b, loc, b.getIndexType(), wide);
+        auto loop = buildEntryLoop(b, scope, zero, trips, one, carried,
+            [&](OpBuilder &at, Value, ValueRange values) -> llvm::Expected<SmallVector<Value>> {
+          return act(at, values);
+        });
+        return SmallVector<Value>(llvm::cantFail(std::move(loop))->getResults());
+      };
+      // A loop updates the fields it carries in place, so what reads the
+      // state at the end of the step comes before the first: the pressure
+      // of the barostat.
+      Value pressureKinetic;
+      if (config.barostat && !trotter) {
+        auto rigid = buildEntryGroups(buildEntryPotentialFields(current), config.constraints);
+        pressureKinetic = buildGroupKinetic(inside,
+            {current.positions, current.velocities, current.forces, cell, current.masses,
+             arguments.interval, pressureMass, rigid}).half;
+      }
+      auto result = current;
+      Value removed = arith::ConstantOp::create(inside, loc, inside.getF64FloatAttr(0.0));
+      if (config.removesMotion) {
+        auto values = conditional(inside, "center of mass removal", events.com, 0,
+            {result.velocities, removed}, [&](OpBuilder &b, ValueRange in) {
+          auto center = buildCenterMotion(b, {in[0], current.masses, coupling.totalMass, coupling.half});
+          Value velocities = buildCoupledVelocities(b, in[0], center.velocity, {}, {}, center.energy);
+          return SmallVector<Value>{velocities, center.energy};
+        });
+        result.velocities = values[0];
+        removed = values[1];
+      }
+      if (config.rescales) {
+        auto values = conditional(inside, "thermostat", events.thermostat, 1,
+            {result.velocities}, [&](OpBuilder &b, ValueRange in) {
+          Value kinetic = buildKineticEnergy(b, in[0], current.masses);
+          Value controlled;
+          if (optimal) controlled = arith::SubFOp::create(b, loc, optimal, removed);
+          auto thermal = buildThermostat(b,
+              {kinetic, {}, controlled, completed, arguments.seed, target, freedom, decay},
+              config.noseHoover);
+          return SmallVector<Value>{buildCoupledVelocities(b, in[0], {}, thermal.factor, {}, thermal.heat)};
+        });
+        result.velocities = values[0];
+      }
+      if (!config.barostat) return result;
+      auto values = conditional(inside, "barostat", events.barostat, 2, pack(result, false),
+          [&](OpBuilder &b, ValueRange in) {
+        auto now = bind(result, in, false);
+        Value none = arith::ConstantOp::create(b, loc, b.getF64FloatAttr(0.0));
+        if (trotter) {
+          // Every closing step of the period is the barostat's (Control).
+          Value work;
+          if (config.countsAfterScaling)
+            work = buildMeanVirialWork(b,
+                {arguments.startValues[*config.barostatConstant], trotter->volume, barostat.third,
+                 trotter->groupsAfter, trotter->workBefore, barostat.halfVector, trotter->strain.logScale});
+          else work = buildVirialWork(b, trotter->workBefore, trotter->strain.logScale);
+          Value bath = buildTrotterBath(b, trotter->strain.inverse, barostat.unitVector,
+              trotter->kineticHalf, work, none);
+          func::CallOp::create(b, loc, "mdrtAddBath", TypeRange{}, ValueRange{bath});
+          return pack(now, false);
+        }
+        // The body reads the fields that its loop carries, not the values
+        // outside it.
+        auto parameters = buildEntryPotentialFields(now);
+        auto rigid = buildEntryGroups(parameters, config.constraints);
+        std::array<Value, 3> beta{barostat.compressibility, {}, {}};
+        Value half, tension;
+        if (config.strainCoupling == StrainCoupling::Anisotropic) beta = barostat.axisCompressibility;
+        else if (config.strainCoupling == StrainCoupling::SemiIsotropic) {
+          beta[2] = barostat.zCompressibility;
+          half = coupling.half;
+          tension = barostat.tension;
+        }
+        auto strain = buildBarostatStrain(b,
+            {pressureKinetic, groups, boxMemory, edgeIndices,
+             arguments.startValues[*config.barostatConstant], barostat.third, barostat.bar,
+             barostat.unitVector, arguments.seed, completed, barostat.pressure, barostat.thermal,
+             barostat.rate, beta, half, tension, config.binary32Cell}, config.strainCoupling);
+        // The kinetic energy of the velocities that the scaling takes: those
+        // that the removal and the thermostat of this step left.
+        Value axes = buildKineticVector(b, now.velocities, current.masses);
+        Value oneMinus = buildOneMinusScale(b, barostat.unitVector, strain.scale);
+        Value change = buildKineticScaleChange(b, strain.inverse, barostat.unitVector, axes);
+        Value bath = none;
+        if (!config.exactBarostat) {
+          Value work = buildFirstOrderVirialWork(b, groups, strain.constantTrace, barostat.third, oneMinus);
+          bath = buildBathAfterWork(b, work, change, none);
+        }
+        now.positions = buildGroupScaling(b,
+            {now.positions, strain.scale, oneMinus, cell, current.masses, rigid, strain.shear});
+        if (config.exactBarostat) {
+          Value newCell = buildCell(b, strain.edges);
+          Value newScale;
+          if (reference) newScale = buildReferenceScale(b, strain.edges, reference);
+          Value trialSiteCell = config.binary32Cell ? newCell : entryCell;
+          now.positions = buildEntrySites(b, {now.positions, trialSiteCell, parameters, {}}, config.sites);
+          Value time;
+          if (config.timed) {
+            Value currentStep = memref::LoadOp::create(b, loc, stepMemory, zero);
+            time = buildSimulationTime(b, currentStep, arguments.interval);
+          }
+          auto evaluated = buildEntryEvaluation(b,
+              {now.positions, newCell, parameters, time}, {true, true, false}, config.sites, complete, newScale, trialSiteCell);
+          now.forces = evaluated.physical.forces;
+          bath = buildExactBath(b,
+              {ValueRange(strain.edges).take_front(3), barostat.unit, strain.volume,
+               arguments.startValues[*config.barostatEnergyConstant], evaluated.physical.energy,
+               energy, change, none});
+        }
+        now.velocities = buildCoupledVelocities(b, now.velocities, {}, {}, strain.inverse, bath);
+        return pack(now, false);
+      });
+      (void)diagonal;
+      return bind(result, values, false);
+    };
     auto couple = [&](OpBuilder &inside, const EntryFieldsIR &current, Value completed, Value optimal, Value energy = {}, Value diagonal = {}, Value groups = {}, const TrotterIR *trotter = nullptr) {
+      if (config.events)
+        return coupleApart(inside, current, completed, optimal, energy, diagonal, groups, trotter);
       CenterMotionInputs motion;
       if (config.removesMotion)
         motion = {current.velocities, current.masses, coupling.totalMass, coupling.half};

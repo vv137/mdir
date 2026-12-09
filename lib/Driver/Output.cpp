@@ -1022,6 +1022,14 @@ void _mlir_ciface_mdrtWriteTunableGradientField(int64_t index, void *values,
 
 void _mlir_ciface_mdrtAddBath(double energy) { current->bath += energy; }
 
+void _mlir_ciface_mdrtTraceCoupling(int64_t kind, int64_t step) {
+  static const char *const names[] = {"center_of_mass", "thermostat",
+                                      "barostat"};
+  current->log.print("MDIR: coupling %s at step %lld\n",
+                     names[kind >= 0 && kind < 3 ? kind : 0],
+                     static_cast<long long>(step));
+}
+
 // The bath of a coupling step on the device (D452): the
 // device adds to its own copy, which starts from this value, and the host
 // takes the copy back before every row, checkpoint and return.
@@ -1129,7 +1137,7 @@ void Output::setChain(const Control &control, const System &system) {
   chainKT = kT;
   chainFreedom = system.getDegreesOfFreedom();
   chainTime =
-      static_cast<double>(control.getCouplingPeriod()) * control.timestep;
+      static_cast<double>(control.thermostatPeriod) * control.timestep;
   // The action of the chain over the period is split into equal parts of
   // at most τ / 50: with one part, a period of 10 steps of 4 fs and
   // τ = 0.5 ps, a liquid far from the temperature of the bath drove the

@@ -2723,8 +2723,9 @@ llvm::Error mdir::driver::resolveControlCoupling(Control &control, StringRef pat
       return llvm::createStringError(
           llvm::inconvertibleErrorCode(),
           "%s: 'center_of_mass_interval' differs from 'interval' in "
-          "[thermostat]; in M1 the motion of the center of mass is removed "
-          "when the barostat acts, or never",
+          "[thermostat]; under Langevin dynamics 'interval' paces the "
+          "removal of the motion of the center of mass and the barostat, "
+          "which take it",
           path.str().c_str());
   } else if (control.thermostat) {
     if (thermostat < 0)
@@ -2733,23 +2734,18 @@ llvm::Error mdir::driver::resolveControlCoupling(Control &control, StringRef pat
       return llvm::createStringError(llvm::inconvertibleErrorCode(),
                                      "%s: 'interval' in [thermostat] is 0",
                                      path.str().c_str());
+    // The removal may take an interval of its own
+    // (D[independent-coupling-intervals]).
     if (com < 0)
       com = thermostat;
-    if (com != 0 && com != thermostat)
-      return llvm::createStringError(
-          llvm::inconvertibleErrorCode(),
-          "%s: 'center_of_mass_interval' differs from 'interval' in "
-          "[thermostat]; in M1 the "
-          "motion of the center of mass is removed when the thermostat acts, "
-          "or never",
-          path.str().c_str());
   } else {
     thermostat = 0;
     if (com < 0)
       com = 0;
   }
 
-  // The barostat acts when the thermostat does (D72).
+  // The barostat acts when the thermostat does (D72), unless it is given
+  // an interval of its own (D[independent-coupling-intervals]).
   int64_t &barostat = control.barostatPeriod;
   if (!control.barostat && barostat > 0)
     return llvm::createStringError(
@@ -2760,18 +2756,23 @@ llvm::Error mdir::driver::resolveControlCoupling(Control &control, StringRef pat
     barostat = 0;
   else if (barostat < 0)
     barostat = thermostat;
-  else if (barostat != thermostat)
+  else if (barostat != thermostat && control.isLangevin())
     return llvm::createStringError(
         llvm::inconvertibleErrorCode(),
-        "%s: 'interval' in [barostat] differs from that in [thermostat]; in "
-        "M1 the barostat acts when the thermostat does",
+        "%s: 'interval' in [barostat] differs from that in [thermostat]; "
+        "under Langevin dynamics 'interval' paces the removal of the motion "
+        "of the center of mass and the barostat, which take it",
         path.str().c_str());
 
   // Coupling acts at the end of the step that completes a period, so the
-  // periods of output and the number of steps are multiples of it.
+  // periods of output and the number of steps are multiples of it. Where
+  // the intervals differ, the period is their greatest common divisor, and
+  // at its closing steps act those whose interval divides the steps taken
+  // since the start of the run (D[independent-coupling-intervals]).
   int64_t period = control.getCouplingPeriod();
   if (period == 0)
     return Error::success();
+  bool differ = control.couplingIntervalsDiffer();
   for (auto [name, value] :
        {std::pair<StringRef, int64_t>{"steps", control.numSteps},
         {"energy_interval", control.energyPeriod},
@@ -2780,9 +2781,50 @@ llvm::Error mdir::driver::resolveControlCoupling(Control &control, StringRef pat
     if (value % period != 0)
       return llvm::createStringError(
           llvm::inconvertibleErrorCode(),
-          "%s: '%s' is not a multiple of the interval of coupling, %lld "
-          "steps ('center_of_mass_interval' or 'interval' in [thermostat])",
+          differ ? "%s: '%s' is not a multiple of %lld steps, the greatest "
+                   "common divisor of the intervals of coupling ('interval' "
+                   "in [thermostat] and [barostat], "
+                   "'center_of_mass_interval')"
+                 : "%s: '%s' is not a multiple of the interval of coupling, "
+                   "%lld steps ('center_of_mass_interval' or 'interval' in "
+                   "[thermostat])",
           path.str().c_str(), name.str().c_str(), (long long)period);
+  if (!differ)
+    return Error::success();
+  if (control.pythonSimulation)
+    return llvm::createStringError(
+        llvm::inconvertibleErrorCode(),
+        "%s: 'center_of_mass_interval' differs from 'interval' in "
+        "[thermostat]; a simulation of the Python interface removes the "
+        "motion of the center of mass when the thermostat acts, or never",
+        path.str().c_str());
+  // A run continued from a checkpoint counts the couplings from its own
+  // first step: on the steps of the run that did not stop only if the
+  // checkpoints fall where the pattern of the couplings repeats.
+  int64_t cycle = control.getCouplingCycle();
+  if (control.checkpointPeriod % cycle != 0)
+    return llvm::createStringError(
+        llvm::inconvertibleErrorCode(),
+        "%s: 'checkpoint_interval' is not a multiple of %lld steps, the "
+        "least common multiple of the intervals of coupling, after which "
+        "they repeat; a run continued from a checkpoint would couple on "
+        "other steps",
+        path.str().c_str(), (long long)cycle);
+  // The Trotter closing steps (D92) end every period of the schedule, so
+  // the barostat acts at each: its interval is the period, and above 1
+  // (a scaling in every step keeps the pressure of the step before).
+  bool trotter = control.barostatWork == BarostatWork::Trotter ||
+                 control.barostatWork == BarostatWork::TrotterFirstOrder;
+  if (control.barostat && trotter && (barostat != period || period == 1))
+    return llvm::createStringError(
+        llvm::inconvertibleErrorCode(),
+        "%s: 'work = \"%s\"' closes every period of the coupling with "
+        "the barostat; where the intervals of coupling differ, the "
+        "interval of [barostat] must divide the others and be above 1, or "
+        "give 'work = \"EXACT\"' or \"FIRST_ORDER\"",
+        path.str().c_str(),
+        control.barostatWork == BarostatWork::Trotter ? "TROTTER"
+                                                       : "TROTTER_FIRST_ORDER");
   return Error::success();
 }
 

@@ -167,14 +167,11 @@ double median(std::vector<double> values) {
   return n % 2 ? values[n / 2] : 0.5 * (values[n / 2 - 1] + values[n / 2]);
 }
 
-/// The steps that a part of a trial run must hold whole: the periods of
-/// the coupling and of the barostat.
+/// The steps that a part of a trial run must hold whole: the intervals of
+/// the couplings, the thermostat, the barostat, and the removal of the
+/// motion of the center of mass (D[independent-coupling-intervals]).
 int64_t getStepUnit(const Control &control) {
-  int64_t unit = 1;
-  for (int64_t period : {control.getCouplingPeriod(), control.barostatPeriod})
-    if (period > 0)
-      unit = std::lcm(unit, period);
-  return unit;
+  return std::max<int64_t>(1, control.getCouplingCycle());
 }
 
 int64_t roundUp(int64_t steps, int64_t unit) {
@@ -196,6 +193,18 @@ compiler::SkinTrial measure(const Control &control, const System &system,
   prepared.control.prunedDistanceGiven = inner != 0.0;
   prepared.control.pairlistDistanceAuto = false;
   prepared.control.prunedDistanceAuto = false;
+  // A trial runs in parts, which take every coupling at each closing step:
+  // where the intervals differ, all take the period of the closing steps,
+  // so that the trial has the ordinary steps of the run
+  // (D[independent-coupling-intervals]).
+  if (control.couplingIntervalsDiffer()) {
+    int64_t period = control.getCouplingPeriod();
+    for (int64_t *interval : {&prepared.control.thermostatPeriod,
+                              &prepared.control.barostatPeriod,
+                              &prepared.control.comPeriod})
+      if (*interval > 0)
+        *interval = period;
+  }
   prepared.system = system;
   model::Execution &execution = prepared.execution;
   execution.target = control.target;

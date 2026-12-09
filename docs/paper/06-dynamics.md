@@ -783,8 +783,8 @@ $H'$ drifts by $1.9\times10^{-4}\,k_BT_0$ per particle per ns.
 ## 6.4 The barostat
 
 Stochastic cell rescaling [[Bernetti2020]](references.md#bernetti2020) couples the cell to a
-pressure $P_0$ every $N_P$ steps; $N_P = N_T$, and a barostat requires the
-thermostat. The scaling moves each group $g$ that the constraints keep
+pressure $P_0$ every $N_P$ steps, $N_P = N_T$ by default, and a barostat
+requires the thermostat. The intervals may differ (below, *Intervals of the couplings*). The scaling moves each group $g$ that the constraints keep
 rigid by its center $\mathbf X_g$, and every other particle alone, so the
 pressure conjugate to it is that of the groups
 (D264, [[Jung2020]](references.md#jung2020)). The
@@ -1125,6 +1125,46 @@ the removal of the motion of the center of mass and the thermostat. With
 $N_P = 1$ the pressure is that of the previous step, kept in memory and
 in checkpoints. Leapfrog with a barostat couples $\mathbf v_{n+1}$ and
 stores $\mathbf v' - h\mathbf a'$.
+
+**Intervals of the couplings** (D[independent-coupling-intervals], #1075).
+$N_T$, $N_P$, and the interval $N_C$ of the removal of the motion of the
+center of mass may differ. The schedule then closes a period every
+$N_g = \gcd(N_T, N_P, N_C)$ steps, over those that are not 0, and at the
+end of the closing step that completes step $n$ of the run, counted from
+its first step, the couplings whose interval divides $n$ act in the order
+above: the removal, whose $K_\text{cm}$ goes to the bath; the thermostat,
+on the kinetic energy that the removal of this step left, $K_T -
+K_\text{cm}$ with $K_\text{cm} = 0$ where there was no removal; the
+barostat, from the pressure of the state at the end of the step (without
+the motion of the center of mass whenever $N_C > 0$), on the velocities
+that the other two left. With $N_T = N_P = N_C$ these are the operations
+of before in the same order, and the program is the same.
+
+Each coupling keeps its own interval in its constants: the thermostat
+solves the equation of [[Bussi2007]](references.md#bussi2007) over $N_T\Delta t$,
+$c = e^{-N_T\Delta t/\tau_T}$, and the barostat takes $f = \beta_T
+N_P\Delta t/\tau_P$. Why a schedule of different intervals samples the
+same ensemble: each coupling is a map $\mathcal C$ of the state, random or
+not, whose action leaves the stationary density of the ensemble invariant
+to the order of the integrator, $\int \rho(\mathbf z)\,
+p_{\mathcal C}(\mathbf z\to\mathbf z')\,d\mathbf z = \rho(\mathbf z')$:
+the factor $\alpha$ of the thermostat draws $K'$ from the distribution of
+the kinetic energy at $T_0$ given $K_t$ and the decay $c$ of its interval,
+the removal of the motion of the center of mass projects onto the
+subspace of zero momentum, on which the $N_f$ that the log counts are
+defined, and the strain of the barostat is the step of a Langevin equation
+for $\ln V$ whose stationary density is $\propto V^Ne^{-(P_0V+F)/k_BT}$
+over its interval. A composition of maps that each leave $\rho$ invariant
+leaves it invariant, whatever their order and the steps at which each
+acts. The schedule changes the correlation times, not the ensemble; the
+conserved energy adds what each coupling takes or gives. The Trotter
+closing steps scale within the drift of the step after the one whose
+pressure gives the strain (D92); they end every period of the schedule,
+so they require $N_P = N_g > 1$, and `AUTO` takes `EXACT` where
+$N_P \ne N_g$. A run continued from a checkpoint counts $n$ from its own
+first step, so `checkpoint_interval` is a multiple of
+$N_L = \mathrm{lcm}(N_T, N_P, N_C)$ as well. The measurements are in the
+decision.
 
 **Restraints.** A positional restraint $k\lVert\mathbf x - \mathbf
 x^\text{ref}\rVert^2$ depends on where its reference is when the cell
