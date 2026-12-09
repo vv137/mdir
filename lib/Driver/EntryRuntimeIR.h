@@ -11,6 +11,9 @@ struct RuntimeDeclarationConfig {
   bool minimize, stopsMinimization, solvent, constraintStops;
   bool rescales, noseHoover, bath, barostat, barostatState, checkpoints;
   bool writesForces;
+  /// The report of the steps at which each coupling acts, a hook of the
+  /// tests (MDIR_COUPLING_TRACE, D[independent-coupling-intervals]).
+  bool traceCoupling = false;
 };
 
 // The part boundary resorts all three physical buffers in place.

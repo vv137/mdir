@@ -167,14 +167,11 @@ double median(std::vector<double> values) {
   return n % 2 ? values[n / 2] : 0.5 * (values[n / 2 - 1] + values[n / 2]);
 }
 
-/// The steps that a part of a trial run must hold whole: the periods of
-/// the coupling and of the barostat.
+/// The steps that a part of a trial run must hold whole: the intervals of
+/// the couplings, the thermostat, the barostat, and the removal of the
+/// motion of the center of mass (D[independent-coupling-intervals]).
 int64_t getStepUnit(const Control &control) {
-  int64_t unit = 1;
-  for (int64_t period : {control.getCouplingPeriod(), control.barostatPeriod})
-    if (period > 0)
-      unit = std::lcm(unit, period);
-  return unit;
+  return std::max<int64_t>(1, control.getCouplingCycle());
 }
 
 int64_t roundUp(int64_t steps, int64_t unit) {

@@ -18,11 +18,14 @@
 # NVE: nve.toml:{{[0-9]+}}: a [thermostat] needs 'ensemble = "NVT"' or "NPT" in [ensemble]
 # NPT: npt.toml:{{[0-9]+}}: 'ensemble = "NPT"' needs a [barostat]
 # UNUSED: unused.toml:{{[0-9]+}}: expected 'method' in [thermostat]: "V-RESCALE", stochastic velocity rescaling
-# DIFFER: differ.toml: 'center_of_mass_interval' differs from 'interval' in [thermostat]
+# Under Langevin dynamics 'interval' paces the removal and the barostat,
+# which take it; elsewhere the intervals may differ
+# (D[independent-coupling-intervals], coupling-intervals.test).
+# DIFFER: differ.toml: 'center_of_mass_interval' differs from 'interval' in [thermostat]; under Langevin dynamics
 # MULTIPLE: multiple.toml: 'steps' is not a multiple of the interval of coupling, 10 steps
 # ENERGY: energy.toml: 'energy_interval' is not a multiple of the interval of coupling, 20 steps
 # TAU: tau.toml:{{[0-9]+}}: expected a positive number for 'time_constant'
-# BAROPERIOD: baroperiod.toml: 'interval' in [barostat] differs from that in [thermostat]
+# BAROPERIOD: baroperiod.toml: 'interval' in [barostat] differs from that in [thermostat]; under Langevin dynamics
 # PRESSURE: pressure.toml:{{[0-9]+}}: 'pressure' is for 'ensemble = "NPT"'
 
 #--- one.pdb
@@ -112,7 +115,8 @@ center_of_mass_interval = 10
 ensemble = "NVT"
 
 [thermostat]
-method = "V-RESCALE"
+method = "LANGEVIN"
+friction = 1.0
 interval = 20
 #--- multiple.toml
 [input]
@@ -188,7 +192,8 @@ steps  = 100
 ensemble = "NPT"
 
 [thermostat]
-method = "V-RESCALE"
+method = "LANGEVIN"
+friction = 1.0
 interval = 10
 
 [barostat]

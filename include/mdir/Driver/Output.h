@@ -592,6 +592,10 @@ void _mlir_ciface_mdrtWriteFrameVirial(double xx, double xy, double xz,
 /// The energy that a coupling of the velocities has just taken from the
 /// system, in kJ/mol.
 void _mlir_ciface_mdrtAddBath(double energy);
+/// A hook of the tests (MDIR_COUPLING_TRACE): coupling `kind` (0, the
+/// removal of the motion of the center of mass; 1, the thermostat; 2, the
+/// barostat) acts at the end of step `step` (D[independent-coupling-intervals]).
+void _mlir_ciface_mdrtTraceCoupling(int64_t kind, int64_t step);
 /// The factor that a Nose-Hoover chain scales the velocities by over the
 /// period of coupling that ends at step `step`, from their kinetic energy
 /// `kinetic` in kJ/mol (D163a). The chain moves on; the change of its

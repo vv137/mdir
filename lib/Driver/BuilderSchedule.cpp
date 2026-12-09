@@ -41,6 +41,10 @@ llvm::Error Builder::emitEntry() {
       control.isNoseHoover(), control.getCouplingPeriod() > 0,
       bool(control.barostat), scalesEveryStep(), control.checkpointPeriod > 0,
       program.writesForces};
+  if (control.couplingIntervalsDiffer() && !control.minimize && !control.frames) {
+    const char *trace = std::getenv("MDIR_COUPLING_TRACE");
+    declarations.traceCoupling = trace && *trace && StringRef(trace) != "0";
+  }
   auto coordinateOutput = [&](mlir::OpBuilder &at, const PotentialStateIR &state, mlir::Value step) {
     auto tuple = [&](StringRef name) {
       unsigned offset = program.fields.size() + program.tables.size();
@@ -329,7 +333,7 @@ llvm::Error Builder::emitEntry() {
     if (config.coupled && control.thermostat) {
       double freedom = system.getDegreesOfFreedom();
       double target = 0.5 * freedom * units::boltzmann * control.temperature;
-      double decay = std::exp(-static_cast<double>(control.getCouplingPeriod()) *
+      double decay = std::exp(-static_cast<double>(control.thermostatPeriod) *
           control.timestep / control.tauT);
       config.thermostat = FrameThermostatIR{freedom, target, decay};
       if (control.barostat) {
@@ -374,11 +378,18 @@ llvm::Error Builder::emitEntry() {
     config.partCounts = getPartCountsSize();
     config.removesMotion = control.comPeriod > 0;
     config.rescales = rescalesVelocities();
+    if (control.couplingIntervalsDiffer()) {
+      const char *trace = std::getenv("MDIR_COUPLING_TRACE");
+      config.events = SimpleStepEntryIRConfig::CouplingEvents{
+          control.getCouplingPeriod(), control.comPeriod,
+          control.thermostatPeriod, control.barostatPeriod,
+          trace && *trace && StringRef(trace) != "0"};
+    }
     config.noseHoover = control.isNoseHoover();
     config.bathParameters = bool(control.thermostat);
     config.freedom = system.getDegreesOfFreedom();
     config.targetKinetic = 0.5 * config.freedom * units::boltzmann * control.temperature;
-    config.decay = std::exp(-static_cast<double>(control.getCouplingPeriod()) * control.timestep / control.tauT);
+    config.decay = std::exp(-static_cast<double>(control.thermostatPeriod) * control.timestep / control.tauT);
     config.barostat = bool(control.barostat);
     config.exactBarostat = control.barostatWork == BarostatWork::Exact;
     config.trotter = usesTrotter();

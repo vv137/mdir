@@ -316,6 +316,8 @@ static llvm::Expected<CompiledRun> compileEntry(mlir::ModuleOp module,
     add("_mlir_ciface_mdrtModelEvaluateEdgesEnergy",
         (void *)&_mlir_ciface_mdrtModelEvaluateEdgesEnergy);
     add("_mlir_ciface_mdrtAddBath", (void *)&_mlir_ciface_mdrtAddBath);
+    add("_mlir_ciface_mdrtTraceCoupling",
+        (void *)&_mlir_ciface_mdrtTraceCoupling);
     add("mdrtNoseHooverFactor", (void *)&mdrtNoseHooverFactor);
     add("mdrtWriteSolvent", (void *)&mdrtWriteSolvent);
     add("mdrtBath", (void *)&mdrtBath);
@@ -498,9 +500,12 @@ static int runControlImpl(StringRef controlFile, Emit emit,
                        &control->observablesFile})
       file->clear();
     control->framePeriod = control->checkpointPeriod = 0;
+    // The same ordinary loop, of the period of the closing steps, with
+    // every coupling at each closing (D[independent-coupling-intervals]).
     auto period = std::min<int64_t>(control->getCouplingPeriod(), 17);
     control->thermostatPeriod = period;
     if (control->comPeriod) control->comPeriod = period;
+    if (control->barostatPeriod) control->barostatPeriod = period;
     // Leave a long sequence of ordinary chunks between reporting sites.
     control->energyPeriod = period * 32;
     control->numSteps = control->energyPeriod * 2;

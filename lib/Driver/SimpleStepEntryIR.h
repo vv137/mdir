@@ -35,6 +35,16 @@ struct SimpleStepEntryIRConfig {
   bool restart = false, recomputeForces = false;
   bool needsHostedEvaluation = false;
   std::optional<int64_t> couplingIntervals;
+  /// The intervals of the couplings where they differ, and the period of
+  /// the closing steps, their greatest common divisor; empty where they
+  /// are equal, and every closing step takes every coupling
+  /// (D[independent-coupling-intervals]). With `trace`, each coupling
+  /// reports the step at which it acts (MDIR_COUPLING_TRACE).
+  struct CouplingEvents {
+    int64_t period = 0, com = 0, thermostat = 0, barostat = 0;
+    bool trace = false;
+  };
+  std::optional<CouplingEvents> events;
   bool removesMotion = true, rescales = false, noseHoover = false, bathParameters = false;
   double freedom = 0.0, targetKinetic = 0.0, decay = 0.0;
   mdir::dyn::ProgramOp couplingStep;
