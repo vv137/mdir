@@ -11,6 +11,8 @@
 # RUN: %python %S/Inputs/coupling_intervals_decks.py %S/Inputs %t trotter GRAPH 10 TROTTER 10
 # RUN: %python %S/Inputs/coupling_intervals_decks.py %S/Inputs %t short GRAPH 2
 # RUN: %python %S/Inputs/coupling_intervals_decks.py %S/Inputs %t auto AUTO 2
+# RUN: %python %S/Inputs/coupling_intervals_decks.py %S/Inputs %t launch50 LAUNCH 10 EXACT 20 50
+# RUN: %python %S/Inputs/coupling_intervals_decks.py %S/Inputs %t graph50 GRAPH 10 EXACT 20 50
 # RUN: cd %t/launch && env MDIR_COUPLING_TRACE=1 mdir run control.toml > log
 # RUN: cd %t/graph && env MDIR_COUPLING_TRACE=1 mdir run control.toml > log 2>&1
 # RUN: grep '^MDIR: coupling [a-z_]* at' %t/launch/log > %t/launch.trace
@@ -18,6 +20,14 @@
 # RUN: grep -c 'coupling barostat at' %t/launch.trace | FileCheck %s --check-prefix=BAROSTAT
 # RUN: grep -c 'coupling thermostat at' %t/launch.trace | FileCheck %s --check-prefix=THERMOSTAT
 # RUN: FileCheck %s --check-prefix=GRAPH < %t/graph/log
+# With energies every 50 steps the closing steps between rows run in the
+# loop of the periods, which holds the loops of the couplings and is not
+# replayed; the couplings act on the same steps.
+# RUN: cd %t/launch50 && env MDIR_COUPLING_TRACE=1 mdir run control.toml > log
+# RUN: cd %t/graph50 && env MDIR_COUPLING_TRACE=1 mdir run control.toml > log 2>&1
+# RUN: grep '^MDIR: coupling [a-z_]* at' %t/launch50/log | diff %t/launch.trace -
+# RUN: grep '^MDIR: coupling [a-z_]* at' %t/graph50/log | diff %t/launch.trace -
+# RUN: FileCheck %s --check-prefix=GRAPH < %t/graph50/log
 # BAROSTAT: 10
 # THERMOSTAT: 4
 # GRAPH: MDIR: coupling_step {{.*}}"value":"DEVICE"
@@ -37,3 +47,15 @@
 # RUN: cd %t/auto && mdir run control.toml | FileCheck %s --check-prefix=AUTO
 # SHORT: mdir: step_graph: GRAPH requires at least two ordinary steps between boundaries
 # AUTO: MDIR: step_graph {{.*}}"graph_refusal":"GRAPH requires at least two ordinary steps between boundaries"{{.*}}"value":"SPANS"
+
+# The search of the skins times trial runs in parts, which take every
+# coupling at each closing step: it gives them the period of the closing
+# steps for every interval, and measures the reference.
+# RUN: %python %S/Inputs/coupling_intervals_decks.py %S/Inputs %t skins LAUNCH 10
+# RUN: sed -i -e 's|^neighbor_structure = "TOWERS"|neighbor_structure = "GROUPS"|' -e '/^towers_shape/d' \
+# RUN:     -e 's|^pairlist_distance = 10.0|pairlist_distance = "AUTO"\npruned_distance = "AUTO"|' %t/skins/control.toml
+# RUN: cd %t/skins && env MDIR_SKIN_SEARCH=budget mdir run control.toml > log 2>&1
+# RUN: FileCheck %s --check-prefix=SKINS < %t/skins/log
+# SKINS-NOT: failed
+# SKINS: MDIR: skins: the reach
+# SKINS-NOT: could not be measured

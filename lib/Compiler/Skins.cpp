@@ -193,6 +193,18 @@ compiler::SkinTrial measure(const Control &control, const System &system,
   prepared.control.prunedDistanceGiven = inner != 0.0;
   prepared.control.pairlistDistanceAuto = false;
   prepared.control.prunedDistanceAuto = false;
+  // A trial runs in parts, which take every coupling at each closing step:
+  // where the intervals differ, all take the period of the closing steps,
+  // so that the trial has the ordinary steps of the run
+  // (D[independent-coupling-intervals]).
+  if (control.couplingIntervalsDiffer()) {
+    int64_t period = control.getCouplingPeriod();
+    for (int64_t *interval : {&prepared.control.thermostatPeriod,
+                              &prepared.control.barostatPeriod,
+                              &prepared.control.comPeriod})
+      if (*interval > 0)
+        *interval = period;
+  }
   prepared.system = system;
   model::Execution &execution = prepared.execution;
   execution.target = control.target;

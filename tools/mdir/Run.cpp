@@ -403,6 +403,9 @@ struct StepGraphTrial {
   TrialLowering &lowering;
   const TowersSetup &setup;
   StringRef path, restart;
+  /// The barostat's work as the run resolved it, which the trial keeps:
+  /// its intervals are not those of the run (D[independent-coupling-intervals]).
+  BarostatWork barostatWork = BarostatWork::Auto;
   double us = 0;
   int64_t measured = 0, cold = 0;
   std::string refusal;
@@ -506,6 +509,7 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     control->thermostatPeriod = period;
     if (control->comPeriod) control->comPeriod = period;
     if (control->barostatPeriod) control->barostatPeriod = period;
+    if (control->barostat) control->barostatWork = trial->barostatWork;
     // Leave a long sequence of ordinary chunks between reporting sites.
     control->energyPeriod = period * 32;
     control->numSteps = control->energyPeriod * 2;
@@ -926,8 +930,10 @@ static int runControlImpl(StringRef controlFile, Emit emit,
           std::chrono::steady_clock::now() - start).count();
     });
     TrialLowering lowering;
-    StepGraphTrial launch{lowering, control->towersSetup, "LAUNCH", control->restartInput};
-    StepGraphTrial graph{lowering, control->towersSetup, "GRAPH", control->restartInput};
+    StepGraphTrial launch{lowering, control->towersSetup, "LAUNCH", control->restartInput,
+                          control->barostatWork};
+    StepGraphTrial graph{lowering, control->towersSetup, "GRAPH", control->restartInput,
+                         control->barostatWork};
     constexpr int rounds = 4;
     constexpr int noiseFactor = 2;
     llvm::json::Array differences;

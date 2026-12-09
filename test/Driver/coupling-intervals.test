@@ -50,6 +50,14 @@
 # RUN: grep 'INFO: *200 ' %t/a.log > %t/a.row
 # RUN: grep 'INFO: *200 ' %t/quiet.log | diff - %t/a.row
 
+# The trajectory and the couplings do not depend on how the steps are
+# grouped into loops: with energies every 100 steps the closing steps
+# between rows run in the loop of the periods (barostat.test).
+# RUN: sed -e 's|^energy_interval = 10|energy_interval = 100|' %t/a.toml > %t/rows100.toml
+# RUN: env MDIR_COUPLING_TRACE=1 mdir run %t/rows100.toml > %t/rows100.log
+# RUN: grep '^MDIR: coupling ' %t/rows100.log | diff %t/a.trace -
+# RUN: grep 'INFO: *200 ' %t/rows100.log | diff - %t/a.row
+
 # A run continued from a checkpoint (at a multiple of N_L = 100) counts the
 # couplings from its own first step, as the run that did not stop.
 # RUN: sed -e 's|^steps *= 200|steps = 100|' -e 's|^\[output\]|[output]\ncheckpoint = "state.h5"\ncheckpoint_interval = 100|' %t/a.toml > %t/half.toml
@@ -70,6 +78,10 @@
 # RUN: env MDIR_COUPLING_TRACE=1 mdir run %t/leap.toml > %t/leap.log
 # RUN: grep -c 'coupling thermostat' %t/leap.log | FileCheck %s --check-prefix=LEAP-T
 # RUN: grep -c 'coupling barostat' %t/leap.log | FileCheck %s --check-prefix=LEAP-B
+# RUN: sed -e 's|^energy_interval = 10|energy_interval = 100|' %t/leap.toml > %t/leap100.toml
+# RUN: mdir run %t/leap100.toml > %t/leap100.log
+# RUN: grep 'INFO: *200 ' %t/leap.log > %t/leap.row
+# RUN: grep 'INFO: *200 ' %t/leap100.log | diff - %t/leap.row
 # LEAP-T: 20
 # LEAP-B: 10
 
@@ -85,6 +97,10 @@
 # RUN: env MDIR_COUPLING_TRACE=1 mdir run %t/trotter.toml > %t/trotter.log
 # RUN: grep -c 'coupling barostat' %t/trotter.log | FileCheck %s --check-prefix=TROTTER-B
 # RUN: grep -c 'coupling thermostat' %t/trotter.log | FileCheck %s --check-prefix=THERMOSTAT
+# RUN: sed -e 's|^energy_interval = 10|energy_interval = 100|' %t/trotter.toml > %t/trotter100.toml
+# RUN: mdir run %t/trotter100.toml > %t/trotter100.log
+# RUN: grep 'INFO: *200 ' %t/trotter.log > %t/trotter.row
+# RUN: grep 'INFO: *200 ' %t/trotter100.log | diff - %t/trotter.row
 # TROTTER-B: 20
 
 # AUTO takes EXACT where the barostat does not act at every closing.
