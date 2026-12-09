@@ -404,8 +404,9 @@ with the counts of the spans. `MDRT_SPANS=0` turns them off for a
 comparison (docs/environment.md). `"GRAPH"` uses CUDA graph replay for
 constrained mixed-precision TOWERS dynamics with velocity Verlet,
 Gaussian PME and V-rescale, at a fixed cell or under stochastic cell
-rescaling. Each coupling period must leave at least two ordinary steps
-before its closing steps: one closing step, or two under a barostat of
+rescaling. Each coupling period (of $N_g$ steps, the greatest common
+divisor of the intervals where they differ, D[independent-coupling-intervals])
+must leave at least two ordinary steps before its closing steps: one closing step, or two under a barostat of
 Trotter type with an interval above one (the `step` loop of
 `Builder::setSchedule()`); a single ordinary step is inlined by
 canonicalization and leaves no loop to replay (#1104). The kernels of a
@@ -1361,6 +1362,22 @@ Lennard-Jones of a topology takes `lennard_jones_modifier` in its kernel:
 `POTENTIAL_SHIFT`, `FORCE_SWITCH` (the polynomial of GROMACS), or
 `POWER_FORCE_SWITCH` (VFSWITCH of CHARMM, which also switches the pairs
 three bonds apart).
+
+MDIR reads no mdp or tpr file of GROMACS: the options of a run are written
+in the control file. The intervals of a GROMACS input correspond to these
+keys (D[independent-coupling-intervals]):
+
+| mdp option | Control file | Note |
+|---|---|---|
+| `nsttcouple` | `[thermostat] interval` | |
+| `nstpcouple` | `[barostat] interval` | May differ from the thermostat's; `TROTTER` work needs it to divide the others |
+| `nstcomm` | `[dynamics] center_of_mass_interval` | May differ from the thermostat's |
+| `nstcalcenergy`, `nstenergy` | `[output] energy_interval` | A multiple of the greatest common divisor of the three intervals above |
+| `nstxout-compressed` | `[output] trajectory_interval` | The same |
+
+MDIR couples at the end of the steps whose number since the start of the
+run is a multiple of the interval; the step within an interval at which
+GROMACS couples is not reproduced.
 
 A topology of Amber is read in either format (D133): with `%FLAG` lines,
 or in the format before Amber 7, a title, 30 pointers in lines of 12, and
