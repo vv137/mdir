@@ -666,7 +666,10 @@ GROMACS virial; the formats `.top`, `.itp`, and `.gro`; the update groups of
 the domain decomposition of GROMACS (Section "Domain decomposition"),
 which the disjoint union of the groups of the constraints parallels (D83);
 `emtol`, the tolerance of its minimizers on the largest force, which
-`[minimize] force_tolerance` parallels (D219).
+`[minimize] force_tolerance` parallels (D219); the restraint potential of
+bond function 10 (Section "Distance restraints"), flat between `low` and
+`up1`, harmonic beyond them, and linear beyond `up2`, which the reader of
+topologies takes as the term `restraint_bond` (D[gromacs-restraint-bond]).
 
 ### Hairer2003
 

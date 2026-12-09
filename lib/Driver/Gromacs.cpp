@@ -1204,11 +1204,13 @@ llvm::Error TopologyReader::expandMolecule(const MoleculeType &molecule,
   };
 
   // Bonds: function 1, ½ k (r − b0)², with b0 then k; function 2, the
-  // quartic bond of GROMOS, ¼ k (r² − b0²)², a term given by an expression.
+  // quartic bond of GROMOS, ¼ k (r² − b0²)², a term given by an expression;
+  // function 10, the restraint potential, a term given by an expression as
+  // well (D[gromacs-restraint-bond]).
   for (const Interaction &bond : molecule.bonds) {
-    if (bond.function != 1 && bond.function != 2)
+    if (bond.function != 1 && bond.function != 2 && bond.function != 10)
       return fail(*bond.line,
-                  "only bonds of functions 1 and 2 are supported, not " +
+                  "only bonds of functions 1, 2, and 10 are supported, not " +
                       llvm::Twine(bond.function));
     std::vector<double> p = bond.parameters;
     if (p.empty()) {
@@ -1217,6 +1219,43 @@ llvm::Error TopologyReader::expandMolecule(const MoleculeType &molecule,
       if (!entry)
         return fail(*bond.line, "no [ bondtypes ] for this bond");
       p = entry->parameters;
+    }
+    if (bond.function == 10) {
+      // The restraint potential of the GROMACS reference manual
+      // [[GromacsManual2025]], "Distance restraints", with low = r0,
+      // up1 = r1, up2 = r2: ½ k (r − r0)² below r0, 0 up to r1,
+      // ½ k (r − r1)² up to r2, and ½ k (r2 − r1)(2r − r2 − r1) beyond, the
+      // line that continues the parabola with its slope at r2. With
+      // l = max(0, r0 − r) and d = min(max(r, r1), r2) − r1, it is
+      // ½ k l² + k d (r − r1 − d/2) in every region when r0 ≤ r1 ≤ r2; the
+      // order of the regions is not defined otherwise, and is refused. Its
+      // derivative, k d + k d′ (r − r1 − d) − k l, takes d′ only where
+      // r − r1 = d, so the force does not depend on the branch that min and
+      // max differentiate at r1 and r2.
+      if (p.size() != 4 && p.size() != 8)
+        return fail(*bond.line, "expected 4 parameters of a bond of "
+                                "function 10 (low, up1, up2, k)");
+      if (p.size() == 8 && (p[4] != p[0] || p[5] != p[1] || p[6] != p[2] ||
+                            p[7] != p[3]))
+        return fail(*bond.line, "a bond of the state B (free energy) is not "
+                                "supported");
+      if (!(0.0 <= p[0] && p[0] <= p[1] && p[1] <= p[2]))
+        return fail(*bond.line,
+                    "a bond of function 10 needs 0 <= low <= up1 <= up2, "
+                    "not " + llvm::Twine(show(p[0])) + ", " + show(p[1]) +
+                        ", " + show(p[2]));
+      // Lengths in nm to Å, k in kJ/(mol nm²) to kcal/(mol Å²).
+      TupleTerm &term = termOf(
+          "restraint_bond",
+          "0.5*kdr*l^2 + kdr*d*(r - up1 - 0.5*d); "
+          "l = max(0, low - r); d = min(max(r, up1), up2) - up1",
+          2, {"low", "up1", "up2", "kdr"});
+      term.particles.push_back(offset + bond.atoms[0]);
+      term.particles.push_back(offset + bond.atoms[1]);
+      for (int k = 0; k != 3; ++k)
+        term.parameters[k].second.push_back(p[k] * 10.0);
+      term.parameters[3].second.push_back(p[3] / kjPerKcal * 1e-2);
+      continue;
     }
     if (p.size() != 2 && p.size() != 4)
       return fail(*bond.line, "expected 2 parameters of a bond");
@@ -1517,9 +1556,13 @@ llvm::Error TopologyReader::expandMolecule(const MoleculeType &molecule,
                                   "' is not built by a [ virtual_sites3 ]");
 
   // Exclusions: the atoms within nrexcl bonds, and those of the section.
+  // A bond of function 10, a restraint, is not a chemical bond and makes
+  // no exclusions, as in GROMACS.
   size_t count = molecule.atoms.size();
   std::vector<std::vector<unsigned>> neighbors(count);
   for (const Interaction &bond : molecule.bonds) {
+    if (bond.function == 10)
+      continue;
     neighbors[bond.atoms[0]].push_back(bond.atoms[1]);
     neighbors[bond.atoms[1]].push_back(bond.atoms[0]);
   }
@@ -1643,6 +1686,14 @@ llvm::Expected<Topology> TopologyReader::read() {
         return fail(line, "[ " + name.trim() + " ] is not supported yet; it "
                               "is planned for " +
                               found->second);
+      // Its terms, bonds of function 10 among them, number the atoms of the
+      // whole system; they are refused (D[gromacs-restraint-bond]) and may
+      // be given in the control file instead.
+      if (section == "intermolecularinteractions")
+        return fail(line, "[ " + name.trim() + " ] is not supported; give "
+                              "its terms in the control file as "
+                              "[[energy.bond]], [[energy.angle]], or "
+                              "[[energy.dihedral]]");
       if (!known.count(section))
         return fail(line, "the section [ " + name.trim() +
                               " ] is not supported");

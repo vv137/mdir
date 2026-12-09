@@ -1,0 +1,40 @@
+# The runs of gromacs-restraint-bond.test on a GPU, in mixed and in double
+# precision: the restraints of GROMACS bond function 10 in every region,
+# the restraint that makes no exclusion, and the forces of the restraints
+# alone and of three restraints exactly at up2, up1, and low against their
+# exact values (D[gromacs-restraint-bond]).
+#
+# REQUIRES: cuda, python-api
+#
+# RUN: rm -rf %t && mkdir -p %t && split-file %S/gromacs-restraint-bond.test %t && cd %t
+# RUN: sed -e 's/ A 0.30 0.50$/ A 0.0 0.0/; s/ A 0.32 0.60$/ A 0.0 0.0/' -e 's/^\([123] Q[AB] 1 Q [A-Z0-9]* 1\) *-\{0,1\}0\.[0-9]*/\1 0.0/' restraint.top > bare.top
+# RUN: sed 's/^precision = "DOUBLE"$/target = "GPU"\nprecision = "MIXED"/' run.toml > mixed.toml
+# RUN: sed 's/^precision = "DOUBLE"$/target = "GPU"\nprecision = "DOUBLE"/' run.toml > double.toml
+# RUN: mdir run mixed.toml | FileCheck %s --check-prefix=MIXED
+# RUN: mdir run double.toml | FileCheck %s --check-prefix=DOUBLE
+# RUN: sed 's/restraint.top/bare.top/; s/run.h5/mixed.h5/' mixed.toml > bare-mixed.toml
+# RUN: sed 's/restraint.top/bare.top/; s/run.h5/double.h5/' double.toml > bare-double.toml
+# RUN: mdir run bare-mixed.toml | FileCheck %s --check-prefix=BARE
+# RUN: mdir run bare-double.toml | FileCheck %s --check-prefix=BARE
+# RUN: %mdir_python forces.py mixed.h5 3e-4 | FileCheck %s --check-prefix=FORCES
+# RUN: %mdir_python forces.py double.h5 1e-9 | FileCheck %s --check-prefix=FORCES
+# RUN: sed 's/restraint.top/tie.top/; s/restraint.gro/tie.gro/; s/run.h5/tie-mixed.h5/' mixed.toml > tie-mixed.toml
+# RUN: sed 's/restraint.top/tie.top/; s/restraint.gro/tie.gro/; s/run.h5/tie-double.h5/' double.toml > tie-double.toml
+# RUN: mdir run tie-mixed.toml | FileCheck %s --check-prefix=TIE
+# RUN: mdir run tie-double.toml | FileCheck %s --check-prefix=TIE
+# RUN: %mdir_python forces.py tie-mixed.h5 1e-4 tie | FileCheck %s --check-prefix=FORCES
+# RUN: %mdir_python forces.py tie-double.h5 1e-9 tie | FileCheck %s --check-prefix=FORCES
+
+# MIXED: MDIR:   Lennard-Jones -0.08354
+# MIXED: MDIR:   Coulomb -2.2830
+# MIXED: MDIR:   Coulomb excluded 15.3356
+# MIXED: MDIR:   restraint_bond 109.3032
+# DOUBLE: MDIR:   Lennard-Jones -0.083541
+# DOUBLE: MDIR:   Coulomb -2.283095
+# DOUBLE: MDIR:   Coulomb excluded 15.335669
+# DOUBLE: MDIR:   restraint_bond 109.303298
+
+# BARE: MDIR:   restraint_bond 109.3032
+# TIE: MDIR:   restraint_bond 4.7801
+
+# FORCES: forces agree
