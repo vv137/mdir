@@ -44,6 +44,8 @@ const char *truncationModifier(driver::Truncation truncation) {
     return "POWER_FORCE_SWITCH";
   case driver::Truncation::SquaredDistanceSwitch:
     return "SQUARED_DISTANCE_SWITCH";
+  case driver::Truncation::PotentialSwitch:
+    return "POTENTIAL_SWITCH";
   default:
     return nullptr;
   }
@@ -53,7 +55,8 @@ bool switches(driver::Truncation truncation) {
   return truncation == driver::Truncation::Switch ||
          truncation == driver::Truncation::ForceSwitch ||
          truncation == driver::Truncation::PowerForceSwitch ||
-         truncation == driver::Truncation::SquaredDistanceSwitch;
+         truncation == driver::Truncation::SquaredDistanceSwitch ||
+         truncation == driver::Truncation::PotentialSwitch;
 }
 
 std::string describePairTerm(const driver::PairTerm &term) {

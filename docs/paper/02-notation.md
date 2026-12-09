@@ -33,6 +33,7 @@ element.
 | $N_\text{start},\ \bar N_\text{cell},\ C_\text{cell};\ N_\text{cell},\ \sigma_\text{cell};\ N_\text{mol},\ n_\text{site},\ \rho_\text{mol}$ | In Section 4.8, the largest cell population of the starting frame, the mean starting population of the occupied cells, and the primary slots of a TOWERS cell; the population of one cell and its standard deviation; the solvent molecules in a cell, the sites of one, and their number density (D461) |
 | $r_c$ | Cutoff of the pair terms and of the direct sum of Ewald |
 | $r_s$, $S_2(r)$ | Onset and squared-distance potential switch of a topology Lennard-Jones term (Section 3.3) |
+| $t,\ S(t)$ | In Section 3.3, the place $t = (r - r_s)/(r_c - r_s)$ in the switching window, and the quintic potential switch $1 - 10t^3 + 15t^4 - 6t^5$ |
 | $s,\ R = r_c + s$ | Skin and reach of a buffered neighbor list |
 | $R_h,\ \Delta_h$ | Reach of a distributed halo, and the largest Euclidean displacement of an owned particle since its halo build, measured in the same wrapped coordinate frame as its explicit halo image |
 | $s_\text{in},\ R_\text{in} = r_c + s_\text{in}$ | Skin and reach of the inner list of a dual list |

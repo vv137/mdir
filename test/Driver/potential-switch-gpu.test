@@ -1,0 +1,13 @@
+# The potential switch on the GPU (D[lj-potential-switch]): the checks of
+# potential-switch.test on the matrix and the groups, double and mixed, and
+# on TOWERS (mixed precision only, D428).
+# REQUIRES: cuda, hdf5
+# RUN: rm -rf %t
+# RUN: %python %S/Inputs/check_potential_switch.py mdir %t/mixed gpu mixed GROUPS | FileCheck %s
+# RUN: %python %S/Inputs/check_potential_switch.py mdir %t/double gpu double MATRIX | FileCheck %s
+# RUN: %python %S/Inputs/check_potential_switch.py mdir %t/mixed-matrix gpu mixed MATRIX | FileCheck %s
+# RUN: %python %S/Inputs/check_potential_switch.py mdir %t/double-groups gpu double GROUPS | FileCheck %s
+# RUN: %python %S/Inputs/check_potential_switch.py mdir %t/towers gpu mixed TOWERS | FileCheck %s
+# RUN: FileCheck %s --check-prefix=TOWERS < %t/towers/run.log
+# CHECK: potential switch: energy, forces, virial, boundaries, unswitched 1-4 pairs, continuity, and finite differences passed
+# TOWERS: MDIR: TOWERS launch shape

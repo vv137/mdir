@@ -149,6 +149,9 @@ llvm::Error Builder::emitPotential() {
   if (control.truncation == Truncation::PowerForceSwitch)
     return makeError("the power force switch is for the Lennard-Jones of a "
                      "topology");
+  if (control.truncation == Truncation::PotentialSwitch)
+    return makeError("the potential switch is for the Lennard-Jones of a "
+                     "topology; terms without one take the generic switch");
 
   auto &context = termIR.getContext();
   mlir::OpBuilder ir(&context);

@@ -12,6 +12,9 @@ using namespace mlir;
 //
 //   none             r⁻ⁿ
 //   potential shift  r⁻ⁿ − rc⁻ⁿ
+//   potential switch r⁻ⁿ S(r), the quintic switch of the GROMACS manual,
+//                    and the squared-distance switch r⁻ⁿ S₂(r) [Brooks1983]
+//                    (the whole Lennard-Jones times the switch)
 //   force switch     r⁻ⁿ − Cₙ − [r > rs] (Aₙ/3 (r − rs)³ + Bₙ/4 (r − rs)⁴),
 //                    a cubic polynomial added to the force, so that it and
 //                    its derivative vanish at rc [GromacsManual2025]
@@ -65,14 +68,43 @@ mlir::Value mdir::driver::builder::buildLennardJonesIR(OpBuilder &builder,
   Value e4 = mul(c4, epsilon);
   Value sr = div(sigma, distance);
   if (modifier == Truncation::None ||
-      modifier == Truncation::SquaredDistanceSwitch) {
+      modifier == Truncation::SquaredDistanceSwitch ||
+      modifier == Truncation::PotentialSwitch) {
     Value i6 = integer(6);
     Value s6 = power(sr, i6);
     Value s12 = mul(s6, s6);
     Value t = sub(s12, s6);
     Value raw = mul(e4, t);
-    if (modifier != Truncation::SquaredDistanceSwitch)
+    if (modifier == Truncation::None)
       return raw;
+    if (modifier == Truncation::PotentialSwitch) {
+      // The potential switch of the GROMACS manual [GromacsManual2025],
+      // D[lj-potential-switch]: S(t) = 1 − 10t³ + 15t⁴ − 6t⁵, t the place in
+      // [rs, rc], the quintic with S = 1 and S' = S'' = 0 at t = 0, and
+      // S = S' = S'' = 0 at t = 1. It is written in the factored form
+      // (1 − t)³ (1 + 3t + 6t²), which has no cancellation as S → 0 near
+      // rc, with t clamped to [0, 1]: exactly 1 below rs. The product is
+      // differentiated as a whole, so u S' enters forces and virial.
+      Value rs = constant(from);
+      Value widthInv = constant(1.0 / (cutoff - from));
+      Value zero = constant(0.0);
+      Value one = constant(1.0);
+      Value dr = sub(physicalDistance, rs);
+      Value tRaw = mul(dr, widthInv);
+      Value below = compare(arith::CmpFPredicate::OLT, tRaw, zero);
+      Value tLo = select(below, zero, tRaw);
+      Value above = compare(arith::CmpFPredicate::OGT, tLo, one);
+      Value place = select(above, one, tLo);
+      Value complement = sub(one, place);
+      Value square = mul(complement, complement);
+      Value cube = mul(square, complement);
+      Value six = mul(constant(6.0), place);
+      Value inner = add(constant(3.0), six);
+      Value linear = mul(place, inner);
+      Value factor = add(one, linear);
+      Value switching = mul(cube, factor);
+      return mul(raw, switching);
+    }
     // The cubic switching potential in r² [Brooks1983]. Preserve the
     // clamped (1-y)²(1+2y) operation sequence used by differentiation.
     Value rs2 = constant(from * from);

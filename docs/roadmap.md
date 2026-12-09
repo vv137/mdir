@@ -185,6 +185,7 @@ that kind still lack, in the order of how often they are needed:
 | F8 | Learned potentials | Section 7 |
 | F9 | The custom forces of OpenMM beyond tuples | In progress (D137, D138, D139, D140, D142, D143, D144, D150, D152, D160, D165, D178, D188, #67). Next: the triplets' GPU kernel, selections, topology, and bond order (D160); the first reduction inside the loop of the sums (D150); GROMACS's seven-column tables for F6; a Python front end that produces the same term IR (#725, after #568; Section 6.1) |
 | F10 | Thermostats, integrators, and barostats beyond M1 | In progress (D163; D163a with D206, D163b, D163c). Next, as designs: multiple time steps ([[Tuckerman1992]](references.md#tuckerman1992), [dynamics.md](dynamics.md#multiple-time-steps)), a flexible cell with the pressure tensor (F4), and the couplings as ops of `dyn` (#541, D326, [dynamics.md](dynamics.md), Section 2.2) for M2b and the fusion of #356, whose ops of the thermostats, of the removal of the motion of the center of mass, and of the barostat exist (steps 2a and 2b) |
+| F11 | The modifiers of the Lennard-Jones of systems prepared for GROMACS | In part: `POTENTIAL_SHIFT`, `FORCE_SWITCH`, and the potential switch `POTENTIAL_SWITCH` (D[lj-potential-switch], #1073), against a rerun of GROMACS 2026.3. Open: whether to read them from an mdp file, which the control file states instead ([driver.md](driver.md); a question on the PR of #1073) |
 
 ## 6. Python API (M2a)
 
