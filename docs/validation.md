@@ -118,6 +118,22 @@ Coulomb (SR) is compared with MDIR's reaction field at a permittivity of
 it within 2.4 × 10⁻⁵ for every force field, and with OpenMM in double
 precision within 1.5 × 10⁻⁹.
 
+The restraint potential, bond function 10 (D[gromacs-restraint-bond]), is
+compared with a rerun of GROMACS 2026.3 on a generated topology of
+thirteen atoms (`gromacs-restraint-bond.test`): a restraint in each region
+(below `low`, flat, harmonic, and linear beyond `up2`, one from
+`[ bondtypes ]`, one with an equal state B), and one in a charged molecule
+with `nrexcl = 3` beside a chemical bond. Restraint Pot. is 457.325 kJ/mol
+in both; MDIR gives 457.324999 in double precision on the CPU and the GPU
+and 457.324965 in mixed precision on the GPU. The forces of the restraints
+agree with their exact values within $1.2\times10^{-13}$ kJ/mol/nm in
+double precision and $6.1\times10^{-5}$ in mixed precision (of 400), and
+with those of GROMACS within $1.0\times10^{-4}$, the digits it prints.
+LJ (SR), $-0.349535$ kJ/mol, and Coulomb (SR), $-30.5226$ kJ/mol (the sum
+of `Coulomb`, `Coulomb excluded`, and `Coulomb self`), agree with GROMACS
+to the digits it prints; they would not if the restraint excluded the
+pair 1-3, which the test checks.
+
 The two readers can be compared with each other when the same system is
 in both formats. ParmEd converts a topology of Amber to the format of
 GROMACS: the factors of the pairs three bonds apart become `fudgeQQ` and
