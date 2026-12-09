@@ -24,7 +24,32 @@ static bool launchesForce(Operation &op) {
              .wasInterrupted();
 }
 
+/// Whether `loop` holds a coupling at any depth: a closing step whose
+/// couplings act in loops of one trip or none
+/// (D[independent-coupling-intervals]) is not an ordinary step.
+static bool holdsCoupling(scf::ForOp loop) {
+  return loop.getBody()
+      ->walk([](Operation *op) {
+        if (auto call = dyn_cast<func::CallOp>(op)) {
+          StringRef name = call.getCallee();
+          if (name == "mdrtWriteEnergies" || name == "mdrtAddBath" ||
+              name.starts_with("mdrtBussi") ||
+              name == "mdrtNoseHooverFactor" ||
+              name.starts_with("mdrtBarostatStrain") ||
+              name == "mdrtTraceCoupling")
+            return WalkResult::interrupt();
+        }
+        if (isa<gpu::LaunchOp, gpu::LaunchFuncOp>(op) &&
+            op->hasAttr("mdir.coupling_step"))
+          return WalkResult::interrupt();
+        return WalkResult::advance();
+      })
+      .wasInterrupted();
+}
+
 static bool isOrdinaryLoop(scf::ForOp loop) {
+  if (holdsCoupling(loop))
+    return false;
   bool start = false, finish = false;
   bool towers = false;
   for (Operation &op : *loop.getBody()) {
