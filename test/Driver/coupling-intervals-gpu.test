@@ -1,0 +1,39 @@
+# Couplings of different intervals on the device, with the replay of the
+# ordinary steps (D[independent-coupling-intervals], D439): thermostat 50,
+# barostat 20, and the removal of the motion of the center of mass 10 give
+# closing steps every 10, each after a chunk of 9 ordinary steps under
+# GRAPH, and the couplings act on the steps that LAUNCH takes. The
+# coupling step stays on the device (D452).
+# REQUIRES: cuda, towers-mma
+# RUN: rm -rf %t && mkdir -p %t
+# RUN: %python %S/Inputs/coupling_intervals_decks.py %S/Inputs %t launch LAUNCH 10
+# RUN: %python %S/Inputs/coupling_intervals_decks.py %S/Inputs %t graph GRAPH 10
+# RUN: %python %S/Inputs/coupling_intervals_decks.py %S/Inputs %t trotter GRAPH 10 TROTTER 10
+# RUN: %python %S/Inputs/coupling_intervals_decks.py %S/Inputs %t short GRAPH 2
+# RUN: %python %S/Inputs/coupling_intervals_decks.py %S/Inputs %t auto AUTO 2
+# RUN: cd %t/launch && env MDIR_COUPLING_TRACE=1 mdir run control.toml > log
+# RUN: cd %t/graph && env MDIR_COUPLING_TRACE=1 mdir run control.toml > log 2>&1
+# RUN: grep '^MDIR: coupling [a-z_]* at' %t/launch/log > %t/launch.trace
+# RUN: grep '^MDIR: coupling [a-z_]* at' %t/graph/log | diff %t/launch.trace -
+# RUN: grep -c 'coupling barostat at' %t/launch.trace | FileCheck %s --check-prefix=BAROSTAT
+# RUN: grep -c 'coupling thermostat at' %t/launch.trace | FileCheck %s --check-prefix=THERMOSTAT
+# RUN: FileCheck %s --check-prefix=GRAPH < %t/graph/log
+# BAROSTAT: 10
+# THERMOSTAT: 4
+# GRAPH: MDIR: coupling_step {{.*}}"value":"DEVICE"
+# GRAPH: mdrt: TOWERS step graph: {{[0-9]+}} chunk graphs, 20 chunks
+# GRAPH: MDIR: the conserved energy changed by {{[0-9.]+}}e-0{{[4-9]}} of its value
+
+# The Trotter closing steps with the barostat at every closing: 8 ordinary
+# steps a chunk.
+# RUN: cd %t/trotter && env MDIR_COUPLING_TRACE=1 mdir run control.toml > log 2>&1
+# RUN: grep -c 'coupling barostat at' %t/trotter/log | FileCheck %s --check-prefix=TROTTER
+# RUN: FileCheck %s --check-prefix=GRAPH < %t/trotter/log
+# TROTTER: 20
+
+# A removal every 2 steps leaves one ordinary step a period: GRAPH is
+# refused, and AUTO keeps SPANS.
+# RUN: cd %t/short && not mdir run control.toml 2>&1 | FileCheck %s --check-prefix=SHORT
+# RUN: cd %t/auto && mdir run control.toml | FileCheck %s --check-prefix=AUTO
+# SHORT: mdir: step_graph: GRAPH requires at least two ordinary steps between boundaries
+# AUTO: MDIR: step_graph {{.*}}"graph_refusal":"GRAPH requires at least two ordinary steps between boundaries"{{.*}}"value":"SPANS"
