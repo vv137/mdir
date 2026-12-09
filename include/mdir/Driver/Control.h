@@ -17,6 +17,8 @@
 
 #include <array>
 #include <cstdint>
+#include <numeric>
+#include <numeric>
 #include <map>
 #include <memory>
 #include <optional>
@@ -901,12 +903,35 @@ struct Control {
   llvm::json::Object barostatWorkRecord() const;
   int64_t barostatPeriod = 0;
 
-  /// The interval at which the velocities are coupled: the removal of the
-  /// motion of the center of mass and the thermostat act there, at the end
-  /// of a step. 0 if neither acts.
-  /// The two periods are equal where both are not 0.
+  /// The period of the schedule's closing steps, N_g: the greatest common
+  /// divisor of the intervals of the thermostat, the barostat, and the
+  /// removal of the motion of the center of mass that are not 0, or 0 if
+  /// none acts. Where the three are equal it is their interval
+  /// (D[independent-coupling-intervals]).
   int64_t getCouplingPeriod() const {
-    return thermostatPeriod ? thermostatPeriod : comPeriod;
+    int64_t period = 0;
+    for (int64_t interval : {thermostatPeriod, barostatPeriod, comPeriod})
+      if (interval > 0)
+        period = std::gcd(period, interval);
+    return period;
+  }
+  /// The least common multiple of the intervals that are not 0, N_L: the
+  /// steps after which the pattern of the couplings repeats.
+  int64_t getCouplingCycle() const {
+    int64_t cycle = 0;
+    for (int64_t interval : {thermostatPeriod, barostatPeriod, comPeriod})
+      if (interval > 0)
+        cycle = cycle ? std::lcm(cycle, interval) : interval;
+    return cycle;
+  }
+  /// Whether two of the intervals that are not 0 differ, so that a closing
+  /// step may take only some of the couplings.
+  bool couplingIntervalsDiffer() const {
+    int64_t period = getCouplingPeriod();
+    for (int64_t interval : {thermostatPeriod, barostatPeriod, comPeriod})
+      if (interval > 0 && interval != period)
+        return true;
+    return false;
   }
   /// The steps between the energies that the run computes: those of the
   /// log, or those of the frames if they are more frequent, of which the
