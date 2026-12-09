@@ -129,6 +129,36 @@ parameters after `[ nonbond_params ]`, scales ε by `fudgeLJ`, and then
 applies `[ pairtypes ]` as they are; the reader does the same, and the
 three agree with a rerun of GROMACS 2026.3 (`gromacs-nbfix-pairs.test`).
 
+**The potential switch of the Lennard-Jones** (D[lj-potential-switch],
+`scripts/validation/gromacs/potential-switch.py`,
+`gromacs-potential-switch.test` and `-gpu.test`). A Lennard-Jones fluid of
+two types with an override of their pair, and chains whose pair 1-4 lies
+inside the window or below it: 640 particles in a cell of 4 nm, $r_s$ =
+1.0 nm, $r_c$ = 1.2 nm, with 13,165 pairs below $r_s$ and 9,819 inside the
+window. The reference is an independent evaluation in double precision;
+in mixed precision it takes the positions rounded to binary32 in nm, and
+the bound of each force is $\varepsilon_{32}\sum_j(8\lvert f_{ij}\rvert +
+2L\lvert \partial f_{ij}/\partial r\rvert)$, the rounding of the sum of
+the pair forces and of each distance taken from coordinates up to the
+cell edge $L$; that of the energy is the same sum over the pair energies.
+LJ (SR) is −902.342053 kJ/mol; `vdw-type = switch` and `vdw-modifier =
+Potential-switch` give GROMACS the same numbers.
+
+| Run | LJ (SR) − reference, kJ/mol | Largest force difference, kJ/mol/nm | Of the bound |
+|---|---|---|---|
+| GROMACS 2026.3, mixed, CPU | 1.1e-4 | 5.1e-4 | 0.08 |
+| MDIR, double, CPU and GPU (MATRIX, GROUPS) | −2.1e-6 (the printed digits) | 4.3e-12 | — |
+| MDIR, mixed, CPU MATRIX | 1.5e-4 | 8.5e-4 | 0.17 |
+| MDIR, mixed, GPU MATRIX | 2.3e-4 | 8.4e-4 | 0.17 |
+| MDIR, mixed, GPU GROUPS | 2.7e-4 | 2.6e-3 | 0.24 |
+| MDIR, mixed, GPU TOWERS | 6.9e-5 | 4.8e-3 | 0.47 |
+
+The largest force is 504 kJ/mol/nm. Against GROMACS directly, LJ (SR)
+differs by −7.5e-5 kJ/mol in double ($8\times10^{-8}$ relative) and by at
+most 1.7e-4 in mixed precision, LJ-14 by 3.6e-7. The squared-distance
+switch of CHARMM (`SQUARED_DISTANCE_SWITCH`) on the same system is
+0.348 kJ/mol, 17 times the bound, below the reference, and fails the check.
+
 **Forces on every particle** (2026-10-02, `scripts/validation/forces/run.sh`).
 MDIR in double precision on the CPU writes the forces of the input
 coordinates into a checkpoint after one step of $10^{-9}$ ps from zero

@@ -1358,9 +1358,25 @@ functions 3 (Ryckaert and Bellemans, $\sum_n C_n \cos^n(\varphi - \pi)$)
 and 5 (Fourier), as terms given by expressions (D136); pairs of
 function 1; CMAP of function 1 (D121, [charmm.md](charmm.md)). The
 Lennard-Jones of a topology takes `lennard_jones_modifier` in its kernel:
-`POTENTIAL_SHIFT`, `FORCE_SWITCH` (the polynomial of GROMACS), or
+`POTENTIAL_SHIFT`, `FORCE_SWITCH` (the polynomial of GROMACS),
+`POTENTIAL_SWITCH` (the quintic potential switch of GROMACS,
+D[lj-potential-switch]), or
 `POWER_FORCE_SWITCH` (VFSWITCH of CHARMM, which also switches the pairs
 three bonds apart).
+
+The reader reads no mdp file: the control file states what the mdp of a
+system prepared for GROMACS says about its Lennard-Jones
+([nonbonded.md](nonbonded.md), Section 1.3).
+
+| mdp of GROMACS | Control file, `[energy]` |
+|---|---|
+| `rvdw` | `cutoff` (Å) |
+| `rvdw-switch` | `switch_distance` (Å) |
+| `vdw-modifier = Potential-shift` | `lennard_jones_modifier = "POTENTIAL_SHIFT"` |
+| `vdw-modifier = Force-switch` | `lennard_jones_modifier = "FORCE_SWITCH"` |
+| `vdw-modifier = Potential-switch`, or `vdw-type = switch` (grompp takes it for `Cut-off` with `Potential-switch`) | `lennard_jones_modifier = "POTENTIAL_SWITCH"` |
+| `vdw-modifier = None`, or `vdw-type = Cut-off` alone | `lennard_jones_modifier = "NONE"` |
+| `DispCorr = EnerPres` | `dispersion_correction = "ENERGY_PRESSURE"` (with a plain cutoff or the shift only) |
 
 A topology of Amber is read in either format (D133): with `%FLAG` lines,
 or in the format before Amber 7, a title, 30 pointers in lines of 12, and

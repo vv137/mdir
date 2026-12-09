@@ -669,7 +669,10 @@ default, as in the control file) or `CoulombModifier.PotentialShift`, the
 real-space Coulomb term of PME shifted to zero at the cutoff
 (`Control::pmeShift`). As in the control file it is for PME only; a model
 with cutoff electrostatics and the shift raises `InputError` at
-`compile`. `System.truncation` remains the Lennard-Jones modifier.
+`compile`. `System.truncation` remains the Lennard-Jones modifier;
+`Truncation.PotentialSwitch` is `lennard_jones_modifier =
+"POTENTIAL_SWITCH"` (D[lj-potential-switch]), the potential switch of
+GROMACS, for a topology, with `System.switch_distance` below the cutoff.
 
 `System.coulomb_constant` (D472, #1047) is the control
 file's `[energy] coulomb_constant`: a preset name, `"MDIR"` (the default),
