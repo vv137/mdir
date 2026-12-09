@@ -58,7 +58,7 @@ Each with a message that names the keys:
 
 ## 6. The step graph
 
-`GRAPH` replays the loop of the ordinary steps of a period, of which there are $N_g - 1$, or $N_g - 2$ under a Trotter barostat. `Control::stepGraphRefusal()` counts them with $N_g$. The loops of one trip or none hold couplings and are not ordinary; `TowersStepGraph` does not capture a loop that holds a coupling at any depth. The setup trial of `AUTO` (Run.cpp, `StepGraphTrial`) sets every interval that is not 0 to $\min(N_g, 17)$, so that it times the same ordinary loop.
+`GRAPH` replays the loop of the ordinary steps of a period, of which there are $N_g - 1$, or $N_g - 2$ under a Trotter barostat. `Control::stepGraphRefusal()` counts them with $N_g$. The loops of one trip or none hold couplings and are not ordinary; `TowersStepGraph` does not capture a loop that holds a coupling at any depth. The setup trial of `AUTO` (Run.cpp, `StepGraphTrial`) sets every interval that is not 0 to $\min(N_g, 17)$, so that it times the same ordinary loop, and keeps the barostat's work that the run resolved (before, it left the barostat's interval as it was, and resolved `AUTO` from it). The trials of the search of the skins (`lib/Compiler/Skins.cpp`) run in parts, the program of segments, which takes every coupling at each closing step: they set every interval that is not 0 to $N_g$.
 
 Under a barostat every closing step computes the virial (D470), also at the closings at which the barostat does not act, so that a period has one closing program.
 
@@ -68,4 +68,29 @@ MDIR reads no mdp file. Of a GROMACS input, `nsttcouple` corresponds to `[thermo
 
 ## 8. Validation
 
-To be filled in with the PR: the steps of each coupling from a trace; the default schedule bitwise against `main` (CPU and GPU, `mixed` and `double`); $\langle T\rangle$, $\langle V\rangle$, and the drift of the conserved energy for $N_T = 50$, $N_P = 10$ and $20$, $N_C = 10$ against all three equal; `GRAPH` and `AUTO` with the new schedules, and a negative test for every refusal.
+**The default is the program of before.** `scripts/builder-equivalence/check.py compare` of the base of this branch against it, over the control files of the examples, the tests, and the Amber suite (284 files): the printed and raw modules for the CPU and the GPU, of the run and of the program of segments, and the lowered CPU programs. Every case is identical except the three control files that this change is about: the two decks of `coupling-errors.test` that now test Langevin dynamics, and the deck of `coupling-intervals.test`. Trajectories, 400 steps of the dipeptide in water (1,168 particles, PME, SHAKE and SETTLE), base against this branch: bitwise equal rows of the log and DCD files on the CPU in double precision (NVT, NVE with the removal, NPT under `TROTTER`, `EXACT`, and `FIRST_ORDER` with leapfrog), and on an RTX 4090 in the deterministic mode, `mixed` and `double` (NPT `TROTTER`, `EXACT`, `FIRST_ORDER` with leapfrog, NVT). Since the program is the same, its rate is that of `main`, and no timing was taken.
+
+**The steps of the couplings** (`MDIR_COUPLING_TRACE`, `coupling-intervals.test`, `coupling-intervals-gpu.test`). Thermostat 50, barostat 20, removal 10, 200 steps: the removal at every multiple of 10 (20 times), the barostat at multiples of 20 (10), the thermostat at multiples of 50 (4), in the order removal, thermostat, barostat at a step where several act. The same steps with energies every 10 and every 100 steps, whose closing steps run in the loop of the periods; there the trajectory is the same to the bit (CPU, double, velocity Verlet with `EXACT`, leapfrog with `FIRST_ORDER`, `TROTTER` with the barostat every 10). On the GPU, the same steps under `LAUNCH` and `GRAPH`, with energies every 10 and 50, 20 replayed chunks of 9 ordinary steps; in the deterministic mode the coupling step on the device and on the host give the same rows to the bit, with energies every 10 and every 100. A run of 200 steps and one of 100 steps continued with `--continue` give the same row at step 200 (checkpoint every 100 = $N_L$).
+
+**The conserved energy, without statistics.** On the argon–krypton mixture of `barostat.test` (CPU, double, `EXACT`, 2000 steps, energies every 10), the change of the conserved energy over the intervals that follow a scaling, a thermostat, or a removal alone: $+4.7\times10^{-5}$, $-1.5\times10^{-4}$, and $+3.8\times10^{-5}$ kcal/mol on average (99, 39, 80 intervals), against a root mean square of $7$–$9\times10^{-4}$ kcal/mol, the rounding of the printed values: no coupling adds a bias. The relative change over the run, five seeds each: $(1.12\pm0.07)\times10^{-5}$ for 50/20/10, $(9.2\pm1.3)\times10^{-6}$ for 50/10/10, $(1.03\pm0.03)\times10^{-5}$ for 10/10/10.
+
+**Statistics.** JAC NPT (23,558 atoms, 2 fs, constraints, `EXACT`, $\tau_T$ 1 ps, $\tau_P$ 2 ps, mixed precision, RTX 4090), 1 ns a run, the first 100 ps left out, the mean over seeds and its standard error over seeds. The conserved-energy slope is a linear fit per run. There is no independent oracle for C-rescale at intervals that differ: OpenMM's Monte Carlo barostat is another barostat. The check is therefore that the ensemble does not depend on the schedule.
+
+| $N_T/N_P/N_C$ | Seeds | $\langle T\rangle$ (K) | $\langle V\rangle$ (Å³) | $\langle P\rangle$ (atm) | $dH'/dt$ (kcal/mol/ns) |
+|---|---:|---:|---:|---:|---:|
+| 50/50/50 | 3 | 299.92 ± 0.05 | 234,382 ± 47 | −2.3 ± 3.2 | −2.1 ± 0.3 |
+| 20/20/20 | 6 | 299.93 ± 0.03 | 234,341 ± 32 | 0.8 ± 2.4 | −1.0 ± 2.9 |
+| 10/10/10 | 6 | 299.96 ± 0.04 | 234,356 ± 39 | 0.3 ± 3.3 | −1.2 ± 3.3 |
+| 50/20/10 | 6 | 299.96 ± 0.03 | 234,343 ± 31 | 0.0 ± 2.1 | 8.1 ± 2.3 |
+| 50/10/10 | 6 | 299.95 ± 0.03 | 234,350 ± 30 | −0.1 ± 3.0 | 1.5 ± 2.4 |
+| 50/20/20 | 3 | 299.92 ± 0.06 | 234,390 ± 21 | 2.2 ± 3.7 | 3.8 ± 3.8 |
+| 40/20/20 | 3 | 299.92 ± 0.03 | 234,392 ± 60 | 1.0 ± 4.2 | 5.6 ± 1.5 |
+| 50/10/10, `TROTTER` | 3 | 299.93 ± 0.04 | 234,332 ± 51 | 1.5 ± 6.2 | 9.3 ± 2.0 |
+| 10/10/10, `TROTTER` | 3 | 299.90 ± 0.07 | 234,372 ± 60 | 1.8 ± 6.7 | 9.1 ± 1.1 |
+
+$\langle T\rangle$, $\langle V\rangle$, and $\langle P\rangle$ agree within their errors across every schedule. The slope of the conserved energy under `EXACT` is between −2 and +2 kcal/mol/ns with equal intervals. Where the thermostat's interval differs from the barostat's, it is +4 to +8 (50/20/10: 8.1 ± 2.3, 2.3 standard errors from 10/10/10). This is $1.4\times10^{-4}$ of the conserved energy per ns, the size of the drift of the Trotter count. It does not depend on whether the barostat acts in a loop of one trip (50/20/20) or at every closing (40/20/20). The double-precision checks above find no bias per coupling. Its cause in mixed precision is not established (§9).
+
+## 9. Open
+
+- The slope of the conserved energy in mixed precision where $N_T \ne N_P$ (§8).
+- The questions of the draft PR: the phase of the couplings, the multiples of the outputs, the Trotter closing steps with $N_P \ne N_g$, the pressure at closings without the removal, Python, and Langevin dynamics.
