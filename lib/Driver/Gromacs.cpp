@@ -1226,10 +1226,12 @@ llvm::Error TopologyReader::expandMolecule(const MoleculeType &molecule,
       // up1 = r1, up2 = r2: ½ k (r − r0)² below r0, 0 up to r1,
       // ½ k (r − r1)² up to r2, and ½ k (r2 − r1)(2r − r2 − r1) beyond, the
       // line that continues the parabola with its slope at r2. With
-      // l = max(0, r0 − r), d = max(0, min(r, r2) − r1), and
-      // e = max(0, r − r2), it is ½ k (l² + d²) + k (r2 − r1) e in every
-      // region when r0 ≤ r1 ≤ r2; the order of the regions is not defined
-      // otherwise, and is refused.
+      // l = max(0, r0 − r) and d = min(max(r, r1), r2) − r1, it is
+      // ½ k l² + k d (r − r1 − d/2) in every region when r0 ≤ r1 ≤ r2; the
+      // order of the regions is not defined otherwise, and is refused. Its
+      // derivative, k d + k d′ (r − r1 − d) − k l, takes d′ only where
+      // r − r1 = d, so the force does not depend on the branch that min and
+      // max differentiate at r1 and r2.
       if (p.size() != 4 && p.size() != 8)
         return fail(*bond.line, "expected 4 parameters of a bond of "
                                 "function 10 (low, up1, up2, k)");
@@ -1245,9 +1247,8 @@ llvm::Error TopologyReader::expandMolecule(const MoleculeType &molecule,
       // Lengths in nm to Å, k in kJ/(mol nm²) to kcal/(mol Å²).
       TupleTerm &term = termOf(
           "restraint_bond",
-          "0.5*kdr*(l^2 + d^2) + kdr*(up2 - up1)*e; "
-          "l = max(0, low - r); d = max(0, min(r, up2) - up1); "
-          "e = max(0, r - up2)",
+          "0.5*kdr*l^2 + kdr*d*(r - up1 - 0.5*d); "
+          "l = max(0, low - r); d = min(max(r, up1), up2) - up1",
           2, {"low", "up1", "up2", "kdr"});
       term.particles.push_back(offset + bond.atoms[0]);
       term.particles.push_back(offset + bond.atoms[1]);

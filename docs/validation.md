@@ -123,11 +123,12 @@ compared with a rerun of GROMACS 2026.3 on a generated topology of
 thirteen atoms (`gromacs-restraint-bond.test`): a restraint in each region
 (below `low`, flat, harmonic, and linear beyond `up2`, one from
 `[ bondtypes ]`, one with an equal state B), and one in a charged molecule
-with `nrexcl = 3` beside a chemical bond. Restraint Pot. is 457.325 kJ/mol
-in both; MDIR gives 457.324999 in double precision on the CPU and the GPU
-and 457.324965 in mixed precision on the GPU. The forces of the restraints
-agree with their exact values within $1.2\times10^{-13}$ kJ/mol/nm in
-double precision and $6.1\times10^{-5}$ in mixed precision (of 400), and
+with `nrexcl = 3` beside a chemical bond. GROMACS gives Restraint Pot.
+457.325 kJ/mol, the exact value; MDIR gives 457.324999 in double precision
+and 457.324995 in mixed precision, on the CPU and the GPU. The forces of
+the restraints agree with their exact values within $1.2\times10^{-13}$ kJ/mol/nm in
+double precision and $3.1\times10^{-5}$ in mixed precision (of 400), also
+for restraints placed exactly at `low`, `up1`, and `up2`, and
 with those of GROMACS within $1.0\times10^{-4}$, the digits it prints.
 LJ (SR), $-0.349535$ kJ/mol, and Coulomb (SR), $-30.5226$ kJ/mol (the sum
 of `Coulomb`, `Coulomb excluded`, and `Coulomb self`), agree with GROMACS

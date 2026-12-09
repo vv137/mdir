@@ -21,10 +21,10 @@ $$
 The last line is the tangent of the parabola at $r_2$: its value there is $\tfrac12 k (r_2 - r_1)^2$ and its slope $k (r_2 - r_1)$, so $V$ and $V'$ are continuous. With
 
 $$
-l = \max(0, r_0 - r), \qquad d = \max(0, \min(r, r_2) - r_1), \qquad e = \max(0, r - r_2),
+l = \max(0, r_0 - r), \qquad d = \min(\max(r, r_1), r_2) - r_1,
 $$
 
-$V = \tfrac12 k (l^2 + d^2) + k (r_2 - r_1)\, e$ in every region when $r_0 \le r_1 \le r_2$: below $r_0$ only $l$ is nonzero; between $r_0$ and $r_1$ none is; between $r_1$ and $r_2$ only $d = r - r_1$; beyond $r_2$, $d = r_2 - r_1$ and $e = r - r_2$, which gives $\tfrac12 k (r_2 - r_1)^2 + k (r_2 - r_1)(r - r_2)$, the last line. The reader writes this expression as the term `restraint_bond` over the pairs of the bonds, with the per-bond parameters `low`, `up1`, `up2` in Å and `kdr` in kcal mol⁻¹ Å⁻², as `gromos_bond` is written (D136). The forces and the virial come from the differentiation of the expression (D2); `min` and `max` are differentiated by the branch they take, which is exact away from the three breakpoints and, $V'$ being continuous, exact at them too. No new form of term is needed: the expression is the potential, not an approximation.
+$V = \tfrac12 k\, l^2 + k\, d\,(r - r_1 - \tfrac12 d)$ in every region when $r_0 \le r_1 \le r_2$: below $r_0$, $d = 0$ and $l = r_0 - r$; between $r_0$ and $r_1$ both are 0; between $r_1$ and $r_2$, $l = 0$ and $d = r - r_1$, which gives $\tfrac12 k (r - r_1)^2$; beyond $r_2$, $d = r_2 - r_1$, which gives $k (r_2 - r_1)(r - r_1 - \tfrac12 (r_2 - r_1)) = \tfrac12 k (r_2 - r_1)(2r - r_2 - r_1)$, the last line. The reader writes this expression as the term `restraint_bond` over the pairs of the bonds, with the per-bond parameters `low`, `up1`, `up2` in Å and `kdr` in kcal mol⁻¹ Å⁻², as `gromos_bond` is written (D136). The forces and the virial come from the differentiation of the expression (D2). Its derivative is $V' = -k\,l + k\,d + k\,d'\,(r - r_1 - d)$: the derivative $l'$ of the clamp enters only multiplied by $l$, and $d'$ only multiplied by $r - r_1 - d$, which is 0 wherever $d'$ can differ from 0 or 1 (at $r_1$ and $r_2$, where `min` and `max` switch branch, $r - r_1 = d$). The force is therefore the same whichever branch the differentiation takes at a breakpoint; a first form, $\tfrac12 k (l^2 + d^2) + k (r_2 - r_1) e$ with $e = \max(0, r - r_2)$, depended on it at $r_2$, where it sums the derivatives of two clamps, and was replaced. The test places restraints exactly at `low`, `up1`, and `up2`. No new form of term is needed: the expression is the potential, not an approximation.
 
 A bond of function 10 is not a chemical bond: as in GROMACS it adds no exclusions, and it does not join atoms in the search for the atoms within `nrexcl` bonds. It is not a bond of `Topology.bonds`, so `[constraints] hydrogen_bonds` never constrains it. Its parameters come from the line or from `[ bondtypes ]` of function 10.
 
@@ -44,13 +44,14 @@ A generated topology of thirteen atoms (`test/Driver/gromacs-restraint-bond.test
 
 | Quantity | Reference | MDIR | Difference | Tolerance |
 |---|---|---|---|---|
-| Restraint energy, CPU double | 457.325 kJ/mol (GROMACS; exact 457.325) | 457.324999 | $1.2\times10^{-6}$ | the log's $10^{-6}$ kcal/mol |
-| Restraint energy, CPU mixed | 457.325 | 457.324995 | $5.4\times10^{-6}$ | the same |
+| Restraint energy, CPU double | 457.325 kJ/mol (GROMACS; exact 457.325) | 457.324999 | $1.2\times10^{-6}$ | the log's $10^{-6}$ kcal/mol = $4.2\times10^{-6}$ |
+| Restraint energy, CPU mixed | 457.325 | 457.324995 | $5.4\times10^{-6}$ | $4\varepsilon_{32}\lvert E\rvert = 2.2\times10^{-4}$ |
 | Restraint energy, GPU double | 457.325 | 457.324999 | $1.2\times10^{-6}$ | the same |
-| Restraint energy, GPU mixed | 457.325 | 457.324965 | $3.5\times10^{-5}$ | $\sim 4\varepsilon_{32}\lvert E\rvert = 1.1\times10^{-4}$ |
+| Restraint energy, GPU mixed | 457.325 | 457.324995 | $5.4\times10^{-6}$ | $4\varepsilon_{32}\lvert E\rvert = 2.2\times10^{-4}$ |
 | Forces, double (CPU, GPU), max over atoms | exact | | $1.2\times10^{-13}$ kJ/mol/nm | $10^{-9}$ (test) |
-| Forces, mixed, max | exact | | $3.1\times10^{-5}$ (CPU), $6.1\times10^{-5}$ (GPU) | $3\times10^{-4}$ (test), about $4\varepsilon_{32}\cdot 400\cdot 2$ |
+| Forces, mixed, max | exact | | $3.1\times10^{-5}$ (CPU and GPU) | $3\times10^{-4}$ (test), about $4\varepsilon_{32}\cdot 400\cdot 2$ plus the rounding of the positions |
 | Forces against GROMACS, max | GROMACS's 6 printed digits | | $1.0\times10^{-4}$ | its print, $5\times10^{-4}$ at 400 |
+| Forces at `low`, `up1`, `up2` exactly (`tie.top`), all four modes | 0, 0, $k(r_2 - r_1) = 200$ | | below $10^{-9}$ (double), $10^{-4}$ (mixed) | the same (test) |
 | LJ (SR), all four modes | $-0.349535$ kJ/mol = $-0.0835409$ kcal/mol | $-0.083541$ | below the print | |
 | Coulomb (SR) | $-30.5226$ kJ/mol = $-7.29508$ kcal/mol | $-7.295085$ (double), $-7.295088$ (mixed) | $1\times10^{-5}$ kcal/mol | GROMACS's print, $1.2\times10^{-5}$ |
 

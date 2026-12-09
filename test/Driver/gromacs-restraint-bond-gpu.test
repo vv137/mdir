@@ -1,7 +1,8 @@
 # The runs of gromacs-restraint-bond.test on a GPU, in mixed and in double
 # precision: the restraints of GROMACS bond function 10 in every region,
 # the restraint that makes no exclusion, and the forces of the restraints
-# alone against their exact values (D[gromacs-restraint-bond]).
+# alone and of three restraints exactly at up2, up1, and low against their
+# exact values (D[gromacs-restraint-bond]).
 #
 # REQUIRES: cuda, python-api
 #
@@ -17,6 +18,12 @@
 # RUN: mdir run bare-double.toml | FileCheck %s --check-prefix=BARE
 # RUN: %mdir_python forces.py mixed.h5 3e-4 | FileCheck %s --check-prefix=FORCES
 # RUN: %mdir_python forces.py double.h5 1e-9 | FileCheck %s --check-prefix=FORCES
+# RUN: sed 's/restraint.top/tie.top/; s/restraint.gro/tie.gro/; s/run.h5/tie-mixed.h5/' mixed.toml > tie-mixed.toml
+# RUN: sed 's/restraint.top/tie.top/; s/restraint.gro/tie.gro/; s/run.h5/tie-double.h5/' double.toml > tie-double.toml
+# RUN: mdir run tie-mixed.toml | FileCheck %s --check-prefix=TIE
+# RUN: mdir run tie-double.toml | FileCheck %s --check-prefix=TIE
+# RUN: %mdir_python forces.py tie-mixed.h5 1e-4 tie | FileCheck %s --check-prefix=FORCES
+# RUN: %mdir_python forces.py tie-double.h5 1e-9 tie | FileCheck %s --check-prefix=FORCES
 
 # MIXED: MDIR:   Lennard-Jones -0.08354
 # MIXED: MDIR:   Coulomb -2.2830
@@ -28,5 +35,6 @@
 # DOUBLE: MDIR:   restraint_bond 109.303298
 
 # BARE: MDIR:   restraint_bond 109.3032
+# TIE: MDIR:   restraint_bond 4.7801
 
 # FORCES: forces agree
