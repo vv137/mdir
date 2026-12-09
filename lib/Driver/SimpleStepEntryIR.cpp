@@ -559,6 +559,16 @@ llvm::Expected<func::FuncOp> mdir::driver::builder::buildSimpleStepEntry(
         });
         return SmallVector<Value>(llvm::cantFail(std::move(loop))->getResults());
       };
+      // A loop updates the fields it carries in place, so what reads the
+      // state at the end of the step comes before the first: the pressure
+      // of the barostat.
+      Value pressureKinetic;
+      if (config.barostat && !trotter) {
+        auto rigid = buildEntryGroups(buildEntryPotentialFields(current), config.constraints);
+        pressureKinetic = buildGroupKinetic(inside,
+            {current.positions, current.velocities, current.forces, cell, current.masses,
+             arguments.interval, pressureMass, rigid}).half;
+      }
       auto result = current;
       Value removed = arith::ConstantOp::create(inside, loc, inside.getF64FloatAttr(0.0));
       if (config.removesMotion) {
@@ -585,15 +595,6 @@ llvm::Expected<func::FuncOp> mdir::driver::builder::buildSimpleStepEntry(
         result.velocities = values[0];
       }
       if (!config.barostat) return result;
-      // The pressure of the state at the end of the step, before the loop,
-      // which carries the fields that it changes.
-      Value pressureKinetic;
-      if (!trotter) {
-        auto rigid = buildEntryGroups(buildEntryPotentialFields(current), config.constraints);
-        pressureKinetic = buildGroupKinetic(inside,
-            {current.positions, current.velocities, current.forces, cell, current.masses,
-             arguments.interval, pressureMass, rigid}).half;
-      }
       auto values = conditional(inside, "barostat", events.barostat, 2, pack(result, false),
           [&](OpBuilder &b, ValueRange in) {
         auto now = bind(result, in, false);
