@@ -1,0 +1,22 @@
+# The potential switch against a rerun of GROMACS 2026.3
+# (D[lj-potential-switch], #1073, scripts/validation/gromacs/potential-switch.py):
+# 560 + 80 particles of a Lennard-Jones fluid with an override of a pair of
+# types, chains whose pair 1-4 lies inside the window or below it, r_s =
+# 10 Å, r_c = 12 Å. LJ (SR) and LJ-14 against the stored energies of
+# GROMACS, and energy and forces against an independent NumPy evaluation,
+# within the bounds the script states (NumPy, from the interpreter of the
+# Python API). The squared-distance switch of
+# CHARMM must fail the same check.
+# REQUIRES: hdf5, python-api
+# RUN: rm -rf %t && mkdir -p %t
+# RUN: %mdir_python %S/../../scripts/validation/gromacs/potential-switch.py generate %t/double --target cpu --precision double
+# RUN: cd %t/double && mdir run run.toml > run.log
+# RUN: %mdir_python %S/../../scripts/validation/gromacs/potential-switch.py check %t double --mdir mdir | FileCheck %s
+# RUN: %mdir_python %S/../../scripts/validation/gromacs/potential-switch.py generate %t/mixed --target cpu --precision mixed
+# RUN: cd %t/mixed && mdir run run.toml > run.log
+# RUN: %mdir_python %S/../../scripts/validation/gromacs/potential-switch.py check %t mixed --mdir mdir --rounding nm | FileCheck %s
+# RUN: cp -r %t/double %t/squared && sed -i 's/"POTENTIAL_SWITCH"/"SQUARED_DISTANCE_SWITCH"/' %t/squared/run.toml
+# RUN: cd %t/squared && mdir run run.toml > run.log
+# RUN: not %mdir_python %S/../../scripts/validation/gromacs/potential-switch.py check %t squared --mdir mdir 2>&1 | FileCheck %s --check-prefix=SQUARED
+# CHECK: potential switch against NumPy and GROMACS passed
+# SQUARED: AssertionError
