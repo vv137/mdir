@@ -44,14 +44,14 @@ A generated topology of thirteen atoms (`test/Driver/gromacs-restraint-bond.test
 
 | Quantity | Reference | MDIR | Difference | Tolerance |
 |---|---|---|---|---|
-| Restraint energy, CPU double | 457.325 kJ/mol (GROMACS; exact 457.325) | 457.324999 | $1.2	imes10^{-6}$ | the log's $10^{-6}$ kcal/mol |
-| Restraint energy, CPU mixed | 457.325 | 457.324995 | $5.4	imes10^{-6}$ | the same |
-| Restraint energy, GPU double | 457.325 | 457.324999 | $1.2	imes10^{-6}$ | the same |
-| Restraint energy, GPU mixed | 457.325 | 457.324965 | $3.5	imes10^{-5}$ | $\sim 4arepsilon_{32}\lvert Evert = 1.1	imes10^{-4}$ |
-| Forces, double (CPU, GPU), max over atoms | exact | | $1.1	imes10^{-13}$ kJ/mol/nm | $10^{-9}$ (test) |
-| Forces, mixed, max | exact | | $3.1	imes10^{-5}$ (CPU), $6.1	imes10^{-5}$ (GPU) | $3	imes10^{-4}$ (test), about $4arepsilon_{32}\cdot 400\cdot 2$ |
-| Forces against GROMACS, max | GROMACS's 6 printed digits | | $1.0	imes10^{-4}$ | its print, $5	imes10^{-4}$ at 400 |
+| Restraint energy, CPU double | 457.325 kJ/mol (GROMACS; exact 457.325) | 457.324999 | $1.2\times10^{-6}$ | the log's $10^{-6}$ kcal/mol |
+| Restraint energy, CPU mixed | 457.325 | 457.324995 | $5.4\times10^{-6}$ | the same |
+| Restraint energy, GPU double | 457.325 | 457.324999 | $1.2\times10^{-6}$ | the same |
+| Restraint energy, GPU mixed | 457.325 | 457.324965 | $3.5\times10^{-5}$ | $\sim 4\varepsilon_{32}\lvert E\rvert = 1.1\times10^{-4}$ |
+| Forces, double (CPU, GPU), max over atoms | exact | | $1.2\times10^{-13}$ kJ/mol/nm | $10^{-9}$ (test) |
+| Forces, mixed, max | exact | | $3.1\times10^{-5}$ (CPU), $6.1\times10^{-5}$ (GPU) | $3\times10^{-4}$ (test), about $4\varepsilon_{32}\cdot 400\cdot 2$ |
+| Forces against GROMACS, max | GROMACS's 6 printed digits | | $1.0\times10^{-4}$ | its print, $5\times10^{-4}$ at 400 |
 | LJ (SR), all four modes | $-0.349535$ kJ/mol = $-0.0835409$ kcal/mol | $-0.083541$ | below the print | |
-| Coulomb (SR) | $-30.5226$ kJ/mol = $-7.29508$ kcal/mol | $-7.295085$ (double), $-7.295088$ (mixed) | $1	imes10^{-5}$ kcal/mol | GROMACS's print, $1.2	imes10^{-5}$ |
+| Coulomb (SR) | $-30.5226$ kJ/mol = $-7.29508$ kcal/mol | $-7.295085$ (double), $-7.295088$ (mixed) | $1\times10^{-5}$ kcal/mol | GROMACS's print, $1.2\times10^{-5}$ |
 
 Removing the rule that function 10 makes no exclusion makes the test fail on the Lennard-Jones and the Coulomb terms. `gromacs-restraint-bond-gpu.test` repeats the run on a GPU in mixed and double precision.
