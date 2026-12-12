@@ -69,7 +69,8 @@ mlir::Value mdir::driver::builder::buildLennardJonesIR(OpBuilder &builder,
   Value sr = div(sigma, distance);
   if (modifier == Truncation::None ||
       modifier == Truncation::SquaredDistanceSwitch ||
-      modifier == Truncation::PotentialSwitch) {
+      modifier == Truncation::PotentialSwitch ||
+      modifier == Truncation::Switch) {
     Value i6 = integer(6);
     Value s6 = power(sr, i6);
     Value s12 = mul(s6, s6);
@@ -77,7 +78,8 @@ mlir::Value mdir::driver::builder::buildLennardJonesIR(OpBuilder &builder,
     Value raw = mul(e4, t);
     if (modifier == Truncation::None)
       return raw;
-    if (modifier == Truncation::PotentialSwitch) {
+    if (modifier == Truncation::PotentialSwitch ||
+        modifier == Truncation::Switch) {
       // The potential switch of the GROMACS manual [GromacsManual2025],
       // D478: S(t) = 1 − 10t³ + 15t⁴ − 6t⁵, t the place in
       // [rs, rc], the quintic with S = 1 and S' = S'' = 0 at t = 0, and

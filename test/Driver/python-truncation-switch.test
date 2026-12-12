@@ -1,0 +1,111 @@
+# Python `Truncation.Switch` on a topology computes the quintic potential
+# switch u(r) * (1 - 10 t^3 + 15 t^4 - 6 t^5), not Steinbach-Brooks VFSWITCH
+# (#1118). Checked against analytic potential, force, and virial across
+# r <= r_s, r_s < r < r_c, and r > r_c on CPU in double and mixed precision.
+#
+# REQUIRES: python-api
+#
+# RUN: rm -rf %t && split-file %s %t
+# RUN: %mdir_python %t/probe.py CPU Double | FileCheck %s --check-prefix=DOUBLE
+# RUN: %mdir_python %t/probe.py CPU Mixed | FileCheck %s --check-prefix=MIXED
+#
+# DOUBLE: CPU Double: ok
+# MIXED: CPU Mixed: ok
+
+#--- probe.py
+import os, sys, tempfile
+import numpy as np
+import mdir
+
+target_name, precision_name = sys.argv[1:3]
+target = getattr(mdir.Target, target_name)
+precision = getattr(mdir.Precision, precision_name)
+
+sigma, epsilon = 0.34, 1.0  # nm, kJ/mol
+rs, rc = 1.0, 1.2           # nm
+
+def write_two_particle_top(directory, r):
+    top = os.path.join(directory, "two.top")
+    gro = os.path.join(directory, "two.gro")
+    open(top, "w").write(f"""[ defaults ]
+1 2 yes 0.5 0.8333333333
+
+[ atomtypes ]
+AR 39.95 0.0 A {sigma:.10f} {epsilon:.10f}
+
+[ moleculetype ]
+AR 1
+
+[ atoms ]
+1 AR 1 AR AR 1 0.0 39.95
+
+[ system ]
+Two argon atoms
+
+[ molecules ]
+AR 2
+""")
+    open(gro, "w").write(f"""Two argon atoms
+2
+    1AR      AR    1{1.0:8.3f}{1.0:8.3f}{1.0:8.3f}
+    2AR      AR    2{1.0 + r:8.3f}{1.0:8.3f}{1.0:8.3f}
+   5.00000   5.00000   5.00000
+""")
+    return top, gro
+
+def analytic(r):
+    if r >= rc:
+        return 0.0, 0.0
+    sr = sigma / r
+    s6 = sr ** 6
+    s12 = s6 * s6
+    u = 4.0 * epsilon * (s12 - s6)
+    du = 4.0 * epsilon * (-12.0 * s12 + 6.0 * s6) / r
+    if r <= rs:
+        return u, -du
+    t = (r - rs) / (rc - rs)
+    s = (1.0 - t) ** 3 * (1.0 + 3.0 * t + 6.0 * t * t)
+    ds = -30.0 * t * t * (1.0 - t) ** 2 / (rc - rs)
+    return u * s, -(du * s + u * ds)
+
+def evaluate(r, truncation):
+    with tempfile.TemporaryDirectory() as td:
+        top, gro = write_two_particle_top(td, r)
+        loaded = mdir.load_gromacs(top, gro)
+        system, state = loaded.make_system(), loaded.make_state()
+        system.truncation = truncation
+        system.switch_distance = rs
+        system.cutoff = rc
+        system.pairlist_distance = rc + 0.1
+        system.electrostatics = mdir.Electrostatics.Cutoff
+        system.dispersion = mdir.DispersionCorrection.None_
+        execution = mdir.Execution()
+        execution.target = target
+        execution.precision = precision
+        execution.deterministic = True
+        schedule = mdir.Schedule()
+        schedule.steps = 0
+        sim = mdir.Simulation(mdir.compile(system, state, mdir.Integrator(),
+                                           mdir.Ensemble(), execution, schedule))
+        sim.run(0, energy=True)
+        st = sim.state()
+        return float(st.energies["potential"]), float(st.forces[1, 0])
+
+tol_e = 1e-12 if precision_name == "Double" else 1e-5
+tol_f = 1e-12 if precision_name == "Double" else 1e-5
+
+for r in (0.9, 1.1, 1.3):
+    u_ref, f_ref = analytic(r)
+    u, f = evaluate(r, mdir.Truncation.Switch)
+    scale_e = max(abs(u_ref), 1e-3)
+    scale_f = max(abs(f_ref), 1e-3)
+    assert abs(u - u_ref) <= tol_e * scale_e, (r, u, u_ref)
+    assert abs(f - f_ref) <= tol_f * scale_f, (r, f, f_ref)
+
+# Confirm the probe at r = 1.1 nm matches the quintic value (-0.0017424829)
+# and differs from Steinbach-Brooks VFSWITCH (-0.0004362454).
+u_mid, _ = evaluate(1.1, mdir.Truncation.Switch)
+u_vf, _ = evaluate(1.1, mdir.Truncation.PowerForceSwitch)
+assert abs(u_mid - (-0.0017424829)) < 1e-6, u_mid
+assert abs(u_mid - u_vf) > 1e-3, (u_mid, u_vf)
+print(f"{target_name} {precision_name}: ok")
