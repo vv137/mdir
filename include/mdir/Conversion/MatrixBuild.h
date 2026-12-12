@@ -3,9 +3,10 @@
 #define MDIR_CONVERSION_MATRIXBUILD_H
 
 #include "mlir/IR/BuiltinOps.h"
+#include "mlir/IR/Types.h"
 
 namespace mdir::kernels {
-void emitMatrixBuild(mlir::ModuleOp module);
+void emitMatrixBuild(mlir::ModuleOp module, mlir::Type real = {});
 }
 
 #endif
