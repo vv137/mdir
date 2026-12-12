@@ -315,11 +315,19 @@ CacheDirectory::~CacheDirectory() {
     ::close(descriptor);
   for (const auto &entry : subdirectories)
     ::close(entry.second);
+  for (int fd : retired)
+    ::close(fd);
 }
 
-std::shared_ptr<CacheDirectory>
-CacheDirectory::openDefault(StringRef path, bool create,
-                            std::string &refused) {
+namespace {
+bool isUnlinkedDescriptor(int fd) {
+  if (fd < 0)
+    return false;
+  struct stat status;
+  return ::fstat(fd, &status) != 0 || status.st_nlink == 0;
+}
+
+int openDefaultDescriptor(StringRef path, bool create, std::string &refused) {
   SmallString<256> parent(sys::path::parent_path(path));
   SmallString<256> base(sys::path::parent_path(parent));
   StringRef leaf = sys::path::filename(path);
@@ -330,7 +338,7 @@ CacheDirectory::openDefault(StringRef path, bool create,
     if (std::error_code error = sys::fs::create_directories(
             base, /*IgnoreExisting=*/true, sys::fs::perms::owner_all)) {
       refused = "cannot make '" + base.str().str() + "': " + error.message();
-      return nullptr;
+      return -1;
     }
   }
   Descriptor baseFd(
@@ -340,15 +348,22 @@ CacheDirectory::openDefault(StringRef path, bool create,
                               : "'" + base.str().str() +
                                     "' cannot be opened: " +
                                     describeErrno(errno);
-    return nullptr;
+    return -1;
   }
   Descriptor parentFd(openPrivateComponent(baseFd.get(), parentName,
                                            parent.str().str(), create,
                                            /*tighten=*/true, refused));
   if (parentFd.get() < 0)
-    return nullptr;
-  int fd = openPrivateComponent(parentFd.get(), leaf, path.str(), create,
-                                /*tighten=*/false, refused);
+    return -1;
+  return openPrivateComponent(parentFd.get(), leaf, path.str(), create,
+                              /*tighten=*/false, refused);
+}
+} // namespace
+
+std::shared_ptr<CacheDirectory>
+CacheDirectory::openDefault(StringRef path, bool create,
+                            std::string &refused) {
+  int fd = openDefaultDescriptor(path, create, refused);
   if (fd < 0)
     return nullptr;
   std::shared_ptr<CacheDirectory> directory(new CacheDirectory());
@@ -358,10 +373,21 @@ CacheDirectory::openDefault(StringRef path, bool create,
   return directory;
 }
 
-int CacheDirectory::getDescriptor(bool create) {
-  std::lock_guard<std::mutex> lock(mutex);
-  if (descriptor >= 0 || isDefault)
+void CacheDirectory::retireAllLocked() {
+  if (descriptor >= 0) {
+    retired.push_back(descriptor);
+    descriptor = -1;
+  }
+  for (const auto &entry : subdirectories)
+    retired.push_back(entry.second);
+  subdirectories.clear();
+}
+
+int CacheDirectory::openRootLocked(bool create, std::string &refused) {
+  if (isDefault) {
+    descriptor = openDefaultDescriptor(path, create, refused);
     return descriptor;
+  }
   // A named directory: as given, made as `create_directories` makes it.
   if (create && sys::fs::create_directories(path))
     return -1;
@@ -369,20 +395,65 @@ int CacheDirectory::getDescriptor(bool create) {
   return descriptor;
 }
 
-int CacheDirectory::getSubdirectory(StringRef kind, bool create) {
-  int root = getDescriptor(create);
-  if (root < 0)
-    return -1;
+bool CacheDirectory::reopen(bool create, std::string &refused) {
   std::lock_guard<std::mutex> lock(mutex);
+  retireAllLocked();
+  return openRootLocked(create, refused) >= 0;
+}
+
+int CacheDirectory::getDescriptor(bool create) {
+  std::lock_guard<std::mutex> lock(mutex);
+  if (isUnlinkedDescriptor(descriptor))
+    retireAllLocked();
+  if (descriptor >= 0)
+    return descriptor;
+  std::string refused;
+  int fd = openRootLocked(create, refused);
+  if (fd < 0 && isDefault && create && !refused.empty())
+    warnOnce("warning: the compile cache stopped storing: refused the default "
+             "directory: " + refused);
+  return fd;
+}
+
+int CacheDirectory::getSubdirectory(StringRef kind, bool create) {
+  std::lock_guard<std::mutex> lock(mutex);
+  if (isUnlinkedDescriptor(descriptor))
+    retireAllLocked();
+  if (descriptor < 0) {
+    std::string refused;
+    if (openRootLocked(create, refused) < 0) {
+      if (isDefault && create && !refused.empty())
+        warnOnce("warning: the compile cache stopped storing: refused the "
+                 "default directory: " + refused);
+      return -1;
+    }
+  }
   if (auto found = subdirectories.find(kind.str());
-      found != subdirectories.end())
-    return found->second;
+      found != subdirectories.end()) {
+    if (!isUnlinkedDescriptor(found->second))
+      return found->second;
+    retired.push_back(found->second);
+    subdirectories.erase(found);
+  }
   SmallString<16> name(kind);
-  // Private in the default directory; as the umask says in a named one.
-  if (create && ::mkdirat(root, name.c_str(), isDefault ? 0700 : 0777) != 0 &&
-      errno != EEXIST)
-    return -1;
-  int fd = openDirectoryAt(root, name.c_str());
+  auto openSub = [&]() -> int {
+    // Private in the default directory; as the umask says in a named one.
+    if (create &&
+        ::mkdirat(descriptor, name.c_str(), isDefault ? 0700 : 0777) != 0 &&
+        errno != EEXIST)
+      return -1;
+    return openDirectoryAt(descriptor, name.c_str());
+  };
+  int fd = openSub();
+  if (fd < 0 && create && errno == ENOENT) {
+    retireAllLocked();
+    std::string refused;
+    if (openRootLocked(create, refused) >= 0)
+      fd = openSub();
+    else if (isDefault && !refused.empty())
+      warnOnce("warning: the compile cache stopped storing: refused the "
+               "default directory: " + refused);
+  }
   if (fd >= 0)
     subdirectories[kind.str()] = fd;
   return fd;
@@ -625,9 +696,15 @@ readEntryAt(int at, StringRef name, StringRef key, double &seconds,
 /// Writes the entry `name` relative to the directory `at`, as
 /// writeCacheEntry does.
 Error writeEntryAt(int at, StringRef name, StringRef key, StringRef object,
-                   double seconds, uint64_t *written) {
+                   double seconds, uint64_t *written,
+                   int *errorNumber = nullptr) {
+  auto fail = [&](int err) {
+    if (errorNumber)
+      *errorNumber = err;
+    return errnoToError(err);
+  };
   if (at < 0)
-    return errnoToError(ENOENT);
+    return fail(ENOENT);
   std::string data(kMagic, sizeof(kMagic));
   append<uint64_t>(data, key.size());
   data += key;
@@ -647,10 +724,10 @@ Error writeEntryAt(int at, StringRef name, StringRef key, StringRef object,
     fd = ::openat(at, temporary.c_str(),
                   O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0666);
     if (fd < 0 && errno != EEXIST)
-      return errnoToError(errno);
+      return fail(errno);
   }
   if (fd < 0)
-    return errnoToError(EEXIST);
+    return fail(EEXIST);
   Descriptor file(fd);
   for (size_t done = 0; done < data.size();) {
     ssize_t count = ::write(fd, data.data() + done, data.size() - done);
@@ -659,20 +736,20 @@ Error writeEntryAt(int at, StringRef name, StringRef key, StringRef object,
     if (count <= 0) {
       int error = count < 0 ? errno : EIO;
       ::unlinkat(at, temporary.c_str(), 0);
-      return errnoToError(error);
+      return fail(error);
     }
     done += count;
   }
   if (::close(file.release()) != 0) {
     int error = errno;
     ::unlinkat(at, temporary.c_str(), 0);
-    return errnoToError(error);
+    return fail(error);
   }
   SmallString<128> target(name);
   if (::renameat(at, temporary.c_str(), at, target.c_str()) != 0) {
     int error = errno;
     ::unlinkat(at, temporary.c_str(), 0);
-    return errnoToError(error);
+    return fail(error);
   }
   if (written)
     *written = data.size();
@@ -732,8 +809,29 @@ Error mdir::compiler::writeCacheEntry(CacheDirectory &directory,
                                       StringRef kind, StringRef name,
                                       StringRef key, StringRef object,
                                       double seconds, uint64_t *written) {
-  return writeEntryAt(directory.getSubdirectory(kind, /*create=*/true), name,
-                      key, object, seconds, written);
+  int err = 0;
+  Error error = writeEntryAt(directory.getSubdirectory(kind, /*create=*/true),
+                             name, key, object, seconds, written, &err);
+  if (!error)
+    return Error::success();
+  if (err == ENOENT) {
+    std::string refused;
+    if (directory.reopen(/*create=*/true, refused)) {
+      consumeError(std::move(error));
+      err = 0;
+      error = writeEntryAt(directory.getSubdirectory(kind, /*create=*/true),
+                           name, key, object, seconds, written, &err);
+      if (!error)
+        return Error::success();
+    } else if (!refused.empty()) {
+      warnOnce("warning: the compile cache stopped storing: refused the "
+               "default directory: " + refused);
+      return error;
+    }
+  }
+  warnOnce("warning: the compile cache stopped storing in '" +
+           directory.getPath() + "': " + describeErrno(err ? err : EIO));
+  return error;
 }
 
 Error mdir::compiler::writeCacheEntry(StringRef path, StringRef key,
