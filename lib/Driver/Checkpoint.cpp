@@ -150,6 +150,8 @@ std::string hashState(const Checkpoint &state) {
   number(state.timestep);
   number(state.seed);
   number(state.firstStep);
+  if (state.firstTime != 0.0)
+    number(state.firstTime);
   number(state.part);
   number(state.outputsPart);
   text(state.trajectory);
@@ -600,6 +602,8 @@ llvm::Error mdir::driver::writeCheckpoint(const std::string &path,
                             &checkpoint.seed);
       writer.writeAttribute(mdir, "first_step", H5T_NATIVE_INT64,
                             &checkpoint.firstStep);
+      if (checkpoint.firstTime != 0.0)
+        writer.writeReal(mdir, "first_time", checkpoint.firstTime);
       writer.writeAttribute(mdir, "part", H5T_NATIVE_INT64, &checkpoint.part);
       writer.writeAttribute(mdir, "outputs_part", H5T_NATIVE_INT64,
                             &checkpoint.outputsPart);
@@ -811,6 +815,10 @@ mdir::driver::readCheckpoint(const std::string &path) {
   checkpoint.periodic = periodic != 0;
   reader.readAttribute("/parameters/mdir", "first_step", H5T_NATIVE_INT64,
                        checkpoint.firstStep);
+  bool hasFirstTime = reader.hasAttribute("/parameters/mdir", "first_time");
+  if (hasFirstTime)
+    reader.readAttribute("/parameters/mdir", "first_time", H5T_NATIVE_DOUBLE,
+                         checkpoint.firstTime);
   reader.readAttribute("/parameters/mdir", "part", H5T_NATIVE_INT64,
                        checkpoint.part);
   reader.readAttribute("/parameters/mdir", "outputs_part", H5T_NATIVE_INT64,
@@ -931,6 +939,13 @@ mdir::driver::readCheckpoint(const std::string &path) {
         "match the hash they were written with: the file was changed or "
         "damaged after it was written",
         path.c_str());
+  // For checkpoints written before `first_time` existed, derive the origin
+  // after verifying the hash and reading `step` and `time` (#838).
+  if (!hasFirstTime && checkpoint.firstStep != 0)
+    checkpoint.firstTime =
+        checkpoint.time -
+        static_cast<double>(checkpoint.step - checkpoint.firstStep) *
+            checkpoint.timestep;
   return std::move(checkpoint);
 }
 

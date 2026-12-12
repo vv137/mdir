@@ -247,6 +247,11 @@ struct Output {
   /// The step and the time that the run begins with.
   int64_t firstStep = 0;
   double firstTime = 0.0;
+  /// Origin used by `getTime(step)` so a continued run evaluates
+  /// `timeOrigin + (step - timeOriginStep) * timestep` from the beginning of
+  /// the run rather than from the continuation checkpoint (#838).
+  int64_t timeOriginStep = 0;
+  double timeOrigin = 0.0;
   /// The steps between the rows of the log; energies computed between
   /// them, at more frequent frames, are not shown.
   int64_t energyPeriod = 0;
@@ -452,7 +457,7 @@ struct Output {
   std::function<void(const std::string &)> fail;
 
   double getTime(int64_t step) const {
-    return firstTime + static_cast<double>(step - firstStep) * timestep;
+    return timeOrigin + static_cast<double>(step - timeOriginStep) * timestep;
   }
 };
 
