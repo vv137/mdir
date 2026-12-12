@@ -46,6 +46,7 @@ add_mlir_conversion_library(MDIRMDExecToLoops
   MLIRSCFDialect
   MLIRCallInterfaces
   MLIRSideEffectInterfaces
+  MLIRUBDialect
   MLIRViewLikeInterface
   MLIRVectorDialect
   )
