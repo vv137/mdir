@@ -1,0 +1,13 @@
+# REQUIRES: cuda
+# EXACT barostat work places and spreads virtual sites in the scaled trial
+# cell on a GPU, in double and mixed precision (#722).
+#
+# RUN: rm -rf %t && split-file %S/barostat-exact-sites.test %t
+# RUN: cp %S/Inputs/opc/three.prmtop %S/Inputs/opc/three.inpcrd %t
+# RUN: %python %t/check.py mdir %t GPU DOUBLE | FileCheck %s --check-prefix=DOUBLE
+# RUN: %python %t/check.py mdir %t GPU MIXED | FileCheck %s --check-prefix=MIXED
+#
+# DOUBLE: ir ok
+# DOUBLE: GPU DOUBLE: ok
+# MIXED: ir ok
+# MIXED: GPU MIXED: ok

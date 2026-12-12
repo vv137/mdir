@@ -185,7 +185,6 @@ llvm::Expected<func::FuncOp> mdir::driver::builder::buildSimpleStepEntry(
       scale = buildReferenceScale(at, edges, reference);
     }
     Value cell = buildCell(at, edges);
-    Value entryCell = cell;
     auto readCell = [&](OpBuilder &body) {
       SmallVector<Value> current;
       for (Value index : edgeIndices) current.push_back(memref::LoadOp::create(body, loc, boxMemory, index));
@@ -599,16 +598,14 @@ llvm::Expected<func::FuncOp> mdir::driver::builder::buildSimpleStepEntry(
           Value newCell = buildCell(inside, strain.edges);
           Value newScale;
           if (reference) newScale = buildReferenceScale(inside, strain.edges, reference);
-          // Rounded-cell trials place and spread sites in the trial geometry.
-          Value trialSiteCell = config.binary32Cell ? newCell : entryCell;
-          result.positions = buildEntrySites(inside, {result.positions, trialSiteCell, parameters, {}}, config.sites);
+          result.positions = buildEntrySites(inside, {result.positions, newCell, parameters, {}}, config.sites);
           Value time;
           if (config.timed) {
             Value currentStep = memref::LoadOp::create(inside, loc, stepMemory, zero);
             time = buildSimulationTime(inside, currentStep, arguments.interval);
           }
           auto evaluated = buildEntryEvaluation(inside,
-              {result.positions, newCell, parameters, time}, {true, true, false}, config.sites, complete, newScale, trialSiteCell);
+              {result.positions, newCell, parameters, time}, {true, true, false}, config.sites, complete, newScale);
           result.forces = evaluated.physical.forces;
           bath = buildExactBath(inside,
               {ValueRange(strain.edges).take_front(3), barostat.unit, strain.volume,
