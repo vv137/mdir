@@ -1,0 +1,17 @@
+# REQUIRES: python-api, cuda
+# The roles of the TOWERS screen (D[towers-pair-roles]): with and without
+# them, the forces on the waters of alanine dipeptide in OPC water at the
+# input frame are identical, under NVT and NPT, with both screens (the
+# solute's and the energies within binary32 roundings of other terms); AUTO
+# takes them; ON for an unproven pair region and an invalid value are
+# refused.
+# RUN: rm -rf %t && mkdir -p %t
+# RUN: %mdir_python %S/Inputs/towers_pair_roles.py mdir %S/Inputs %t | FileCheck %s
+# CHECK: NVT MMA: water forces identical True
+# CHECK: NVT SCALAR: water forces identical True
+# CHECK: NPT MMA: water forces identical True
+# CHECK: NPT SCALAR: water forces identical True
+# CHECK: AUTO takes the roles
+# CHECK: invalid refused
+# CHECK: unproven refused
+# CHECK: pair roles passed
