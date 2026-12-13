@@ -1,0 +1,143 @@
+# EXACT barostat work places and spreads virtual sites in the scaled trial
+# cell, not the entry cell (#722). A water molecule of OPC straddling a
+# periodic boundary must give the same trajectory and conserved energy as
+# the identical whole configuration.
+#
+# RUN: rm -rf %t && split-file %s %t
+# RUN: cp %S/Inputs/opc/three.prmtop %S/Inputs/opc/three.inpcrd %t
+# RUN: %python %t/check.py mdir %t CPU DOUBLE | FileCheck %s --check-prefix=DOUBLE
+# RUN: %python %t/check.py mdir %t CPU MIXED | FileCheck %s --check-prefix=MIXED
+#
+# DOUBLE: ir ok
+# DOUBLE: CPU DOUBLE: ok
+# MIXED: ir ok
+# MIXED: CPU MIXED: ok
+
+#--- check.py
+import os, re, subprocess, sys
+
+mdir, work, target, precision = sys.argv[1:5]
+
+def read_inpcrd(path):
+    lines = open(path).read().splitlines()
+    n = int(lines[1].split()[0])
+    vals = []
+    for line in lines[2:]:
+        for i in range(0, len(line), 12):
+            s = line[i:i+12].strip()
+            if s:
+                vals.append(float(s))
+    coords = [vals[3*i:3*i+3] for i in range(n)]
+    box = vals[3*n:3*n+6]
+    return lines[0], coords, box
+
+def write_inpcrd(path, title, coords, box):
+    with open(path, "w") as f:
+        f.write(title + "\n")
+        f.write(f"{len(coords):5d}  0.0000000e+00\n")
+        flat = [v for row in coords for v in row]
+        for i in range(0, len(flat), 6):
+            f.write("".join(f"{v:12.7f}" for v in flat[i:i+6]) + "\n")
+        f.write("".join(f"{v:12.7f}" for v in box) + "\n")
+
+def make_toml(path, crd):
+    open(path, "w").write(f"""[input]
+topology    = "three.prmtop"
+coordinates = "{crd}"
+
+[output]
+energy_interval = 2
+energy          = "{crd[:-7]}.dat"
+
+[energy]
+cutoff            = 18.0
+pairlist_distance = 19.0
+electrostatics    = "CUTOFF"
+
+[constraints]
+rigid_water = false
+
+[dynamics]
+integrator = "VELOCITY_VERLET"
+time_step  = 0.001
+steps      = 6
+seed       = 4242
+
+[ensemble]
+ensemble    = "NPT"
+temperature = 300.0
+pressure    = 5000.0
+
+[thermostat]
+method        = "V-RESCALE"
+time_constant = 0.5
+interval      = 2
+
+[barostat]
+method          = "C-RESCALE"
+compressibility = 4.5e-4
+time_constant   = 0.05
+interval        = 2
+work            = "EXACT"
+
+[boundary]
+type = "PERIODIC"
+
+[execution]
+target        = "{target}"
+precision     = "{precision}"
+deterministic = true
+""")
+
+title, coords, box = read_inpcrd(os.path.join(work, "three.inpcrd"))
+# Shift the whole system so water 0's oxygen lies just inside x = 0 and its
+# hydrogens wrap across x = L_x, straddling the periodic boundary.
+shift_x = coords[0][0] - 0.05
+shifted = [[(row[0] - shift_x) % box[0], row[1], row[2]] for row in coords]
+assert shifted[0][0] < 1.0 and shifted[1][0] > box[0] - 1.0, shifted[:4]
+write_inpcrd(os.path.join(work, "whole.inpcrd"), title, coords, box)
+write_inpcrd(os.path.join(work, "straddle.inpcrd"), title, shifted, box)
+make_toml(os.path.join(work, "whole.toml"), "whole.inpcrd")
+make_toml(os.path.join(work, "straddle.toml"), "straddle.inpcrd")
+
+# Check emitted IR: every trial site placement and spread uses the trial cell,
+# never the entry cell.
+res = subprocess.run([mdir, "emit", "--stage=module", "whole.toml"],
+                     cwd=work, capture_output=True, text=True)
+assert res.returncode == 0, res.stderr
+ir = res.stdout
+entry_cells = re.findall(r"(%\w+)\s*=\s*md\.orthorhombic_cell\s+%arg", ir)
+assert len(entry_cells) == 1, f"expected 1 entry cell, got {entry_cells}"
+entry_cell = entry_cells[0]
+run_body = ir.split("func.func @mdir_run")[1]
+loop_body = run_body.split("scf.for ")[1]
+bad = [line for line in loop_body.splitlines()
+       if "sites_amber" in line and f", {entry_cell}" in line]
+assert not bad, f"trial site ops still use entry cell {entry_cell}:\n" + "\n".join(bad)
+print("ir ok")
+
+def run_and_read(name):
+    res = subprocess.run([mdir, "run", f"{name}.toml"], cwd=work,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    assert res.returncode == 0, res.stderr
+    rows = []
+    for line in open(os.path.join(work, f"{name}.dat")):
+        if line.startswith("#") or not line.strip():
+            continue
+        rows.append([float(x) for x in line.split()])
+    return rows
+
+w = run_and_read("whole")
+s = run_and_read("straddle")
+assert len(w) == len(s) == 4, (len(w), len(s))
+vol_change = abs(w[-1][-1] - w[0][-1]) / w[0][-1]
+assert vol_change > 0.01, f"expected >1% volume change, got {vol_change}"
+
+# Energy columns (total, potential, kinetic, conserved): indices 2, 3, 4, 8.
+energy_diff = max(abs(rw[c] - rs[c]) for rw, rs in zip(w, s) for c in (2, 3, 4, 8))
+diff = max(abs(a - b) for rw, rs in zip(w, s) for a, b in zip(rw, rs))
+energy_tol = 1e-10 if precision == "DOUBLE" else 1e-2
+all_tol = 1e-10 if precision == "DOUBLE" else 5e-2
+assert energy_diff <= energy_tol, f"energy diff {energy_diff} > {energy_tol}\nwhole:\n{w}\nstraddle:\n{s}"
+assert diff <= all_tol, f"whole vs straddle max diff {diff} > {all_tol}\nwhole:\n{w}\nstraddle:\n{s}"
+print(f"{target} {precision}: ok")
