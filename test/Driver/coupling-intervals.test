@@ -1,0 +1,181 @@
+# The intervals of the thermostat, the barostat, and the removal of the
+# motion of the center of mass may differ (D[independent-coupling-intervals],
+# issue #1075). The schedule closes a period every N_g, their greatest
+# common divisor, and at each closing step the couplings whose interval
+# divides the steps taken since the start of the run act, in the order of
+# the removal, the thermostat, and the barostat. MDIR_COUPLING_TRACE makes
+# each report the step at which it acts.
+#
+# RUN: rm -rf %t && mkdir -p %t && cd %t
+# RUN: cp %S/Inputs/mixture.pdb %t
+# RUN: sed -n '/^#--- run.toml/,/^#--- end/p' %s | sed '1d;$d' > %t/a.toml
+
+# The schedule of #1075: thermostat 50, barostat 20, removal 10, energies
+# every 10.
+# RUN: env MDIR_COUPLING_TRACE=1 mdir run %t/a.toml > %t/a.log
+# RUN: grep '^MDIR: coupling ' %t/a.log > %t/a.trace
+# RUN: FileCheck %s --check-prefix=TRACE < %t/a.trace
+# RUN: grep -c 'coupling center_of_mass' %t/a.trace | FileCheck %s --check-prefix=REMOVAL
+# RUN: grep -c 'coupling thermostat' %t/a.trace | FileCheck %s --check-prefix=THERMOSTAT
+# RUN: grep -c 'coupling barostat' %t/a.trace | FileCheck %s --check-prefix=BAROSTAT
+# RUN: FileCheck %s --check-prefix=ROWS < %t/a.log
+# TRACE:      MDIR: coupling center_of_mass at step 10
+# TRACE-NEXT: MDIR: coupling center_of_mass at step 20
+# TRACE-NEXT: MDIR: coupling barostat at step 20
+# TRACE-NEXT: MDIR: coupling center_of_mass at step 30
+# TRACE-NEXT: MDIR: coupling center_of_mass at step 40
+# TRACE-NEXT: MDIR: coupling barostat at step 40
+# TRACE-NEXT: MDIR: coupling center_of_mass at step 50
+# TRACE-NEXT: MDIR: coupling thermostat at step 50
+# TRACE-NEXT: MDIR: coupling center_of_mass at step 60
+# TRACE-NEXT: MDIR: coupling barostat at step 60
+# TRACE-NEXT: MDIR: coupling center_of_mass at step 70
+# TRACE-NEXT: MDIR: coupling center_of_mass at step 80
+# TRACE-NEXT: MDIR: coupling barostat at step 80
+# TRACE-NEXT: MDIR: coupling center_of_mass at step 90
+# TRACE-NEXT: MDIR: coupling center_of_mass at step 100
+# TRACE-NEXT: MDIR: coupling thermostat at step 100
+# TRACE-NEXT: MDIR: coupling barostat at step 100
+# REMOVAL: 20
+# THERMOSTAT: 4
+# BAROSTAT: 10
+# The rows fall every 10 steps, and the conserved energy holds as it does
+# with equal intervals under the exact work (barostat.test).
+# ROWS: INFO:        10 {{.*}}
+# ROWS: INFO:       200 {{.*}}
+# ROWS: MDIR: the conserved energy changed by {{[0-9.]+}}e-0{{[5-9]}} of its value
+
+# Without the trace the program is the same but for the reports.
+# RUN: mdir run %t/a.toml > %t/quiet.log
+# RUN: grep 'INFO: *200 ' %t/a.log > %t/a.row
+# RUN: grep 'INFO: *200 ' %t/quiet.log | diff - %t/a.row
+
+# The trajectory and the couplings do not depend on how the steps are
+# grouped into loops: with energies every 100 steps the closing steps
+# between rows run in the loop of the periods (barostat.test).
+# RUN: sed -e 's|^energy_interval = 10|energy_interval = 100|' %t/a.toml > %t/rows100.toml
+# RUN: env MDIR_COUPLING_TRACE=1 mdir run %t/rows100.toml > %t/rows100.log
+# RUN: grep '^MDIR: coupling ' %t/rows100.log | diff %t/a.trace -
+# RUN: grep 'INFO: *200 ' %t/rows100.log | diff - %t/a.row
+
+# A run continued from a checkpoint (at a multiple of N_L = 100) counts the
+# couplings from its own first step, as the run that did not stop.
+# RUN: sed -e 's|^steps *= 200|steps = 100|' -e 's|^\[output\]|[output]\ncheckpoint = "state.h5"\ncheckpoint_interval = 100|' %t/a.toml > %t/half.toml
+# RUN: sed -e 's|^\[output\]|[output]\ncheckpoint = "state.h5"\ncheckpoint_interval = 100|' %t/a.toml > %t/whole.toml
+# RUN: mkdir %t/split %t/once && cp %t/mixture.pdb %t/split && cp %t/mixture.pdb %t/once
+# RUN: cd %t/once && mdir run %t/whole.toml > %t/once.log
+# RUN: cd %t/split && mdir run %t/half.toml > %t/split1.log
+# RUN: cd %t/split && mdir run --continue %t/whole.toml > %t/split2.log
+# RUN: grep 'INFO: *200 ' %t/once.log > %t/once.row
+# RUN: grep 'INFO: *200 ' %t/split2.log | diff - %t/once.row
+# RUN: cd %t
+
+# Every 20 steps for the removal and the barostat, every 10 for the
+# thermostat, with the leapfrog integrator and the first-order work.
+# RUN: sed -e 's|^center_of_mass_interval = 10|center_of_mass_interval = 20|' \
+# RUN:     -e 's|^interval = 50|interval = 10|' -e 's|VELOCITY_VERLET|LEAPFROG|' \
+# RUN:     -e 's|^work = "EXACT"|work = "FIRST_ORDER"|' %t/a.toml > %t/leap.toml
+# RUN: env MDIR_COUPLING_TRACE=1 mdir run %t/leap.toml > %t/leap.log
+# RUN: grep -c 'coupling thermostat' %t/leap.log | FileCheck %s --check-prefix=LEAP-T
+# RUN: grep -c 'coupling barostat' %t/leap.log | FileCheck %s --check-prefix=LEAP-B
+# RUN: sed -e 's|^energy_interval = 10|energy_interval = 100|' %t/leap.toml > %t/leap100.toml
+# RUN: mdir run %t/leap100.toml > %t/leap100.log
+# RUN: grep 'INFO: *200 ' %t/leap.log > %t/leap.row
+# RUN: grep 'INFO: *200 ' %t/leap100.log | diff - %t/leap.row
+# LEAP-T: 20
+# LEAP-B: 10
+
+# A Nose-Hoover chain every 50 steps, the removal every 10.
+# RUN: sed -e 's|^method = "V-RESCALE"|method = "NOSE-HOOVER"|' %t/a.toml > %t/nh.toml
+# RUN: env MDIR_COUPLING_TRACE=1 mdir run %t/nh.toml > %t/nh.log
+# RUN: grep -c 'coupling thermostat' %t/nh.log | FileCheck %s --check-prefix=THERMOSTAT
+
+# The Trotter closing steps (D92) end every period of the schedule: with
+# the barostat every 10 steps, the thermostat every 50, and the removal
+# every 10, they act at each closing.
+# RUN: sed -e 's|^interval = 20|interval = 10|' -e 's|^work = "EXACT"|work = "TROTTER"|' %t/a.toml > %t/trotter.toml
+# RUN: env MDIR_COUPLING_TRACE=1 mdir run %t/trotter.toml > %t/trotter.log
+# RUN: grep -c 'coupling barostat' %t/trotter.log | FileCheck %s --check-prefix=TROTTER-B
+# RUN: grep -c 'coupling thermostat' %t/trotter.log | FileCheck %s --check-prefix=THERMOSTAT
+# RUN: sed -e 's|^energy_interval = 10|energy_interval = 100|' %t/trotter.toml > %t/trotter100.toml
+# RUN: mdir run %t/trotter100.toml > %t/trotter100.log
+# RUN: grep 'INFO: *200 ' %t/trotter.log > %t/trotter.row
+# RUN: grep 'INFO: *200 ' %t/trotter100.log | diff - %t/trotter.row
+# TROTTER-B: 20
+
+# AUTO takes EXACT where the barostat does not act at every closing.
+# RUN: sed -e '/^work = "EXACT"/d' %t/a.toml > %t/auto.toml
+# RUN: mdir run %t/auto.toml | FileCheck %s --check-prefix=AUTO
+# AUTO: MDIR: barostat_work {{.*}}is not the period of the closing steps, 10{{.*}}"value":"EXACT"
+
+# Refused: the Trotter closing steps with a barostat that skips closings,
+# or that scales every step while the others do not; a checkpoint that
+# does not fall where the pattern repeats; an output interval that is not a
+# multiple of N_g.
+# RUN: sed -e 's|^work = "EXACT"|work = "TROTTER"|' %t/a.toml > %t/trotter20.toml
+# RUN: not mdir run %t/trotter20.toml 2>&1 | FileCheck %s --check-prefix=TROTTER20
+# TROTTER20: trotter20.toml: 'work = "TROTTER"' closes every period of the coupling with the barostat; where the intervals of coupling differ, the interval of [barostat] must divide the others and be above 1
+# RUN: sed -e 's|^interval = 20|interval = 1|' -e 's|^work = "EXACT"|work = "TROTTER_FIRST_ORDER"|' %t/a.toml > %t/trotter1.toml
+# RUN: not mdir run %t/trotter1.toml 2>&1 | FileCheck %s --check-prefix=TROTTER1
+# TROTTER1: trotter1.toml: 'work = "TROTTER_FIRST_ORDER"' closes every period of the coupling with the barostat
+# RUN: sed -e 's|^\[output\]|[output]\ncheckpoint = "state.h5"\ncheckpoint_interval = 50|' %t/a.toml > %t/cycle.toml
+# RUN: not mdir run %t/cycle.toml 2>&1 | FileCheck %s --check-prefix=CYCLE
+# CYCLE: cycle.toml: 'checkpoint_interval' is not a multiple of 100 steps, the least common multiple of the intervals of coupling
+# RUN: sed -e 's|^energy_interval = 10|energy_interval = 15|' -e 's|^steps *= 200|steps = 300|' %t/a.toml > %t/energy.toml
+# RUN: not mdir run %t/energy.toml 2>&1 | FileCheck %s --check-prefix=ENERGY
+# ENERGY: energy.toml: 'energy_interval' is not a multiple of 10 steps, the greatest common divisor of the intervals of coupling
+
+#--- run.toml
+[input]
+coordinates = "mixture.pdb"
+
+[output]
+energy_interval = 10
+[energy]
+switch_distance = 7.5
+cutoff       = 9.0
+pairlist_distance = 10.0
+
+[[energy.pair]]
+name       = "lj"
+expression = "4*epsilon*((sigma/r)^12 - (sigma/r)^6)"
+mixing     = "lorentz-berthelot"
+
+[[energy.type]]
+name    = "AR"
+mass    = 39.95
+epsilon = 0.238465
+sigma   = 3.4
+
+[[energy.type]]
+name    = "KR"
+mass    = 83.80
+epsilon = 0.3253
+sigma   = 3.65
+
+[dynamics]
+integrator        = "VELOCITY_VERLET"
+time_step         = 0.004
+steps             = 200
+center_of_mass_interval = 10
+
+[ensemble]
+ensemble    = "NPT"
+temperature = 100.0
+pressure    = 200.0
+
+[thermostat]
+method = "V-RESCALE"
+interval = 50
+time_constant = 0.5
+
+[barostat]
+method = "C-RESCALE"
+time_constant = 2.0
+interval = 20
+work = "EXACT"
+
+[boundary]
+type       = "PERIODIC"
+box = [23.2, 23.2, 23.2]
+#--- end

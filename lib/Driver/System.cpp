@@ -129,7 +129,7 @@ static void addThermostatWarnings(const Control &control,
   if (control.minimize || !control.isNoseHoover())
     return;
   double period =
-      static_cast<double>(control.getCouplingPeriod()) * control.timestep;
+      static_cast<double>(control.thermostatPeriod) * control.timestep;
   if (control.tauT >= 20.0 * period)
     return;
   char text[256];

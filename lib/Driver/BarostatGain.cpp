@@ -136,8 +136,21 @@ void mdir::driver::resolveBarostatWork(Control &control,
       "{2:E3} kJ/mol, V {3:F1} nm^3, N_P dt / tau_P {4:E3})",
       choice.gain, choice.bonds, choice.stiffness, choice.volume,
       choice.rate);
+  // Where the intervals of coupling differ, the Trotter closing steps need
+  // the barostat at every closing of the schedule
+  // (D[independent-coupling-intervals]).
+  int64_t period = control.getCouplingPeriod();
+  bool trotterScheduled = !control.couplingIntervalsDiffer() ||
+                          (control.barostatPeriod == period && period > 1);
   if (control.barostatWork == BarostatWork::Auto) {
-    if (choice.gain > trotterGainLimit) {
+    if (!trotterScheduled) {
+      control.barostatWork = BarostatWork::Exact;
+      choice.reason = llvm::formatv(
+          "{0}; the interval of the barostat, {1} steps, is not the period "
+          "of the closing steps, {2}, which the Trotter closing steps need "
+          "where the intervals of coupling differ",
+          estimate, control.barostatPeriod, period);
+    } else if (choice.gain > trotterGainLimit) {
       control.barostatWork = BarostatWork::Exact;
       choice.reason = llvm::formatv("{0}, above the limit {1} of the Trotter "
                                     "closing steps",

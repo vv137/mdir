@@ -425,6 +425,12 @@ def refusals():
         refuse("model: 'interval' in [thermostat] is 0", kind=kind,
                ensemble={"coupling_period": 0, **fields})
     refuse("invalid step, thread or coupling count", ensemble={"coupling_period": -1})
+    # A simulation removes the motion of the center of mass when the
+    # thermostat acts, or never (D[independent-coupling-intervals]).
+    refuse("model: 'center_of_mass_interval' differs from 'interval' in [thermostat]; a "
+           "simulation of the Python interface removes the motion of the center of mass "
+           "when the thermostat acts, or never",
+           ensemble={"coupling_period": 20, "com_period": 10})
     compiled("NVT", {"thermostat": T.Langevin, "friction": 1.0, "coupling_period": 0})
 
     # Brownian dynamics.
