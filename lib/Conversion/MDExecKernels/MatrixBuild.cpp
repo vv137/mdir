@@ -13,7 +13,9 @@ using namespace mdir::kernels::detail;
 namespace {
 class MatrixBuild : public NeighborBuildCode {
 public:
-  using NeighborBuildCode::NeighborBuildCode;
+  MatrixBuild(OpBuilder &b, Location loc, double farOffBound = 1.0e100)
+      : NeighborBuildCode(b, loc), farOffBound(farOffBound) {}
+  double farOffBound;
   MemRefType rowType =
       MemRefType::get({ShapedType::kDynamic, ShapedType::kDynamic}, i32,
                       MemRefLayoutAttrInterface(), b.getI64IntegerAttr(1));
@@ -527,7 +529,9 @@ void MatrixBuild::emitParticleBins() {
       Value absXy = maximumf(absX, absY);
       Value magnitude = maximumf(absXy, absZ);
       Value notNumber = cmpf(CmpFPredicate::UNO, magnitude, magnitude);
-      Value farOff = cd(1.0e100);
+      // Finite in the target precision: 1.0e100 overflows to +inf in f32,
+      // which would leave OGT(+inf, farOff) false and miss infinite positions.
+      Value farOff = cd(farOffBound);
       Value huge = cmpf(CmpFPredicate::OGT, magnitude, farOff);
       Value bad = ori(notNumber, huge);
       ifThenElse(
@@ -1220,9 +1224,10 @@ void MatrixBuild::emitSpatialOrder() {
 
 } // namespace
 
-void kernels::emitMatrixBuild(ModuleOp module) {
+void kernels::emitMatrixBuild(ModuleOp module, Type real) {
   OpBuilder builder = OpBuilder::atBlockEnd(module.getBody());
-  MatrixBuild matrix(builder, module.getLoc());
+  double farOffBound = real && real.isF32() ? 1.0e30 : 1.0e100;
+  MatrixBuild matrix(builder, module.getLoc(), farOffBound);
   matrix.emitCellCount();
   matrix.emitCellRange();
   matrix.emitCellWidth();

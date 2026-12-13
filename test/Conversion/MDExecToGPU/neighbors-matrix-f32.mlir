@@ -30,6 +30,7 @@ func.func @build(%x: memref<?x3xf32, 1>, %cell: !md.cell, %n: index) {
 // CHECK-DAG: func.func private @mdrt_gpu_build_neighbors_matrix_triclinic_f32(
 // CHECK-DAG: func.func private @mdrt_gpu_matrix_sort_f32(
 // CHECK-DAG: arith.bitcast %{{[a-z0-9_]+}} : f32 to f32
-// The bound of a position far off the cell, 1.0e100, is +inf in f32, as
-// the text of the template in f32 parsed to (#740).
-// CHECK-DAG: arith.constant 0x7F800000 : f32
+// The bound of a position far off the cell stays finite in f32 (1.0e30), so
+// an infinite coordinate is still flagged (#740).
+// CHECK-DAG: arith.constant 1.000000e+30 : f32
+// CHECK-NOT: arith.constant 0x7F800000 : f32

@@ -5641,7 +5641,7 @@ LogicalResult Lowering::addMatrixBuild(Type real) {
     return success();
 
   OwningOpRef<ModuleOp> definitions = ModuleOp::create(module.getLoc());
-  kernels::emitMatrixBuild(*definitions);
+  kernels::emitMatrixBuild(*definitions, real);
   if (failed(instantiateTemplates(*definitions, real)))
     return failure();
   for (Operation &op : llvm::make_early_inc_range(*definitions)) {
