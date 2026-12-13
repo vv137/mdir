@@ -644,15 +644,14 @@ llvm::Expected<func::FuncOp> mdir::driver::builder::buildSimpleStepEntry(
           Value newCell = buildCell(b, strain.edges);
           Value newScale;
           if (reference) newScale = buildReferenceScale(b, strain.edges, reference);
-          Value trialSiteCell = config.binary32Cell ? newCell : entryCell;
-          now.positions = buildEntrySites(b, {now.positions, trialSiteCell, parameters, {}}, config.sites);
+          now.positions = buildEntrySites(b, {now.positions, newCell, parameters, {}}, config.sites);
           Value time;
           if (config.timed) {
             Value currentStep = memref::LoadOp::create(b, loc, stepMemory, zero);
             time = buildSimulationTime(b, currentStep, arguments.interval);
           }
           auto evaluated = buildEntryEvaluation(b,
-              {now.positions, newCell, parameters, time}, {true, true, false}, config.sites, complete, newScale, trialSiteCell);
+              {now.positions, newCell, parameters, time}, {true, true, false}, config.sites, complete, newScale);
           now.forces = evaluated.physical.forces;
           bath = buildExactBath(b,
               {ValueRange(strain.edges).take_front(3), barostat.unit, strain.volume,
