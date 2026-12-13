@@ -2,6 +2,89 @@
 
 Recorded at its merge.
 
-**The TOWERS screen drops a candidate whose two particles share no role of the pair region, a role being an interaction that the region proves is zero at a pair unless both particles take part in it (a nonzero charge, a type with Lennard-Jones).** Issue #1143, the first step of #1124.
+**The TOWERS screen drops a candidate whose two particles share no role of the pair region, a role being an input without which the compiler proves every output of the region is zero (a nonzero charge, a type with a nonzero row of the Lennard-Jones table).** Forces, energy and virial are unchanged bit for bit. The order of records, ranks and exclusion blocks is unchanged. Issue #1143, the first step of #1124.
 
-(The derivation, the measurements, and the validation follow on the branch.)
+## 1. Why
+
+In four-site water the oxygen carries Lennard-Jones without charge, and the hydrogens and the extra point carry charge without Lennard-Jones. An oxygen and a charged site of another molecule therefore share no interaction. Their pair term is zero at every distance, yet the screen passed the pair and the body ran. On ubiquitin in OPC water at 9 Å these pairs are 35.1 % of the evaluated pairs (the census of #1124).
+
+## 2. The rule
+
+`analyzeTowersPairRoles` (`lib/Conversion/MDExecKernels/TowersRoles.cpp`) reads the IR of the pair region. It finds at most four roles, and proves that every yield (force, energy, virial) is $\pm0$ at a pair whose role sets are disjoint. A role is one of two things:
+
+- a scalar f32 input of the region that is not zero (the charge);
+- an i32 type input whose row or column has a nonzero entry, in a rank-2 table of at most 32 types that the region indexes by the types of both endpoints (the C6/C12 table of Lennard-Jones).
+
+Each value of the region gets a set of clauses. A clause is a conjunction of atoms "endpoint $e$ lacks role $c$", and the value is $\pm0$ whenever one of its clauses holds. The rules, derived in Section 4.8 of the paper, are these:
+
+- A product is zero on the clauses of one factor when the other factor is finite. The analysis tracks finiteness: a division by a value that is not a nonzero constant, and a negative power, are not finite.
+- A sum is zero only on the conjunction of a clause of each term.
+- A select whose condition compares a value with zero is zero where both of its branches are.
+- A table entry indexed by the two types is zero when either endpoint lacks the role.
+
+The yields must be zero for each of the $2^{m_\mathrm r}$ choices of one lacking endpoint per role. A region that the analysis does not cover gets no roles, and its screen is the screen of before. Examples are a custom pair expression that does not vanish with the charges, a soft-core term, or an operation that the analysis does not know. No molecule or residue names enter. Virtual sites are particles (D68) and take their own roles.
+
+Each kernel analyzes its own region (force, force with virial, energy). Only a kernel whose region is proven takes the roles.
+
+## 3. In the kernel
+
+The stage of each tile writes one role byte per slot. A field role reads the charge from the packed position's fourth word (or from the staged field). A table role reads the slot's type and looks up a per-type role word. Each launch builds that word in shared memory from the table it reads: one strided pass over the $n^2$ entries, an OR of row and column bits, and an atomic OR per warp. A NaN input, or a type outside the table, takes the role, so such a pair is kept.
+
+In the screen, each 32-source group votes one mask per role, with one warp ballot each. The candidate word is ANDed with $\bigvee_{c\in\mathsf r_t}\mathsf b_c$ of the target $t$ before the records are written. The records, the rank partition among the workers, the order of the bits, and the exclusion blocks are unchanged.
+
+The roles take `panel + stripe + 16` more bytes of shared memory, which count against the tile budget. A shape at the edge of its occupancy may therefore need fewer records: on ubiquitin-OPC, `records = 2090` at two blocks of 512 threads per SM fits without roles but not with them. The setup trial takes this into account, and AUTO chose 1600 records there both on `main` and with the roles.
+
+Because the roles are read from the data at every launch, the masks follow any change of charges or tables during a run: the free-energy $\lambda$, a Python update of the parameters, or a compilation reused with new data. No refusal is needed for these.
+
+## 4. Why the bits are unchanged
+
+The pair loop rounds each force component to a Q18 integer word, and keeps the energy and the fused virial in integer limbs. A dropped pair's outputs are $\pm0$, which round to the integer 0, and integer sums do not depend on the order of their terms. The exclusion pass re-evaluates every excluded pair whatever the screen kept, and subtracts the region's value there, which is also $\pm0$ for disjoint roles. Since $u_{ij}\equiv0$ for these pairs, $U$, every force, and the virial are the same sums term by term, and every ensemble average is unchanged.
+
+## 5. Setup and keys
+
+`[execution] towers_shape` takes the field `pair_roles`:
+
+- `"AUTO"` (the default) takes the roles when the force region is proven and two particles of the setup frame share no role.
+- `"ON"` takes them whenever the region is proven. It is refused otherwise, by `mdir check` and `mdir run`, and when there is no force-only region.
+- `"OFF"` keeps the screen of before.
+
+The log line `MDIR: TOWERS launch shape` and the manifest carry `pair_roles_choice`. It holds the request, the value, the reason, the roles (input number and kind), the particles by role set, and `pairs_sharing_none`. The effective shape gives `pair_roles`, which the replayed `[execution]` of a manifest pins. The shape cache keys the candidates with it, and the compiled module carries the attribute `mdir.towers_pair_roles`. Python takes the field in `Execution.towers_shape`.
+
+On JAC (TIP3P, every particle charged), AUTO keeps the screen without roles.
+
+## 6. Validation
+
+TOWERS runs only in mixed precision and outside deterministic mode (`towersExecutionRefusal`). The comparison is therefore on the integer outputs of TOWERS itself, against `main` (9f446c786). A local instrumentation, not committed, copied them to the host after each launch:
+
+- the force words after the cooperative finish;
+- the energy limbs;
+- the fused virial limbs.
+
+Only the evaluations at an input frame are comparable. After the first step, the positions depend on the PME spread and the bonded sums, whose atomics add in no fixed order, so two runs of `main` already differ there.
+
+**Bitwise, at the input frame, on an RTX 4090, with pinned identical shapes.** Each case is NVT and NPT (C-rescale) at 2 fs. On ubiquitin-OPC (25,929 particles, 9 Å) the roles were on by AUTO, with the MMA screen, and with SCALAR on the equilibrated frame. On JAC (23,558 atoms, 8 Å) the roles were forced with `ON`, where the masks pass everything. The frames are the input and two later frames (steps 400 and 800 of a `main` run).
+
+| System | Frames | Ensembles | Force words | Energy limbs | Fused virial limbs |
+|---|---|---|---|---|---|
+| ubiquitin-OPC, MMA | 3 | NVT, NPT | identical (6/6) | identical (6/6) | identical (6/6) |
+| ubiquitin-OPC, SCALAR | 1 | NVT | identical | identical | identical |
+| JAC, `ON` | 3 | NVT, NPT | identical (6/6) | identical (6/6) | identical (6/6) |
+
+**Candidates of the screen** (the pairs that the body runs for), at the input frame, at the same pinned shape:
+
+| System | Launch | `main` | Roles | Change |
+|---|---|---|---|---|
+| ubiquitin-OPC | `towers_force`, mean of the 9 launches of steps 1–9 | 5,275,974 | 3,424,321 | −35.1 % |
+| ubiquitin-OPC | `towers_energy`, step 0 | 5,276,209 | 3,424,410 | −35.1 % |
+| JAC | `towers_energy`, step 0 | 2,497,351 | 2,497,351 | 0 |
+| JAC | `towers_force`, mean of the 9 launches of steps 1–9 | 2,497,853 | 2,497,853 | 0 |
+
+**The test.** `test/Driver/towers-pair-roles-gpu.test` uses alanine dipeptide in OPC water (1,570 particles: 387 with Lennard-Jones alone, 1,161 with charge alone, 22 with both). Under NVT and NPT, with both screens, it checks that the forces on the waters at the input frame are identical bit for bit with and without the roles. The solute's forces and the energies are held within 64 binary32 roundings, because the bonded sums add in no fixed order (an observed 1.1e-5 of 3.6e3 kJ/mol/nm on one atom). It also checks that AUTO takes the roles, and it has a negative test for each refusal: `ON` with a harmonic custom pair term, and an invalid value. Three mutations of the mask, each built and run locally and not committed, fail the test:
+
+| Mutation | Largest difference of a water force (kJ/mol/nm) |
+|---|---|
+| the charge mask dropped | 3.24e3 |
+| the Lennard-Jones mask dropped | 1.32e3 |
+| the masks of the roles joined by AND instead of OR | 3.56e3 |
+
+**Timing** (RTX 4090, 2 fs, AUTO shape, two exclusive jobs with `main` and the roles interleaved in opposite orders): see the table below.
