@@ -454,7 +454,7 @@ sum of terms equals applying it to each term.
 | MDIR | OpenMM | GROMACS |
 |---|---|---|
 | `shift` | — | `potential-shift` |
-| `switch` | Switching function | `potential-switch` |
+| `switch` | Switching function | `potential-switch` (for the Lennard-Jones of a topology: `lennard_jones_modifier = "POTENTIAL_SWITCH"`) |
 | `force_switch` | — | `force-switch` |
 | `force_shift` | — | — |
 

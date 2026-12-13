@@ -533,6 +533,9 @@ public:
         config.modifier = mdir::md::Truncation::Shift;
         break;
       case Truncation::Switch:
+      // The Lennard-Jones of the topology takes the quintic in its kernel
+      // (D[lj-potential-switch]); a pair term takes the same switch.
+      case Truncation::PotentialSwitch:
         config.modifier = mdir::md::Truncation::Switch;
         config.switched = true;
         break;
@@ -677,6 +680,9 @@ public:
         config.modifier = mdir::md::Truncation::Shift;
         break;
       case Truncation::Switch:
+      // The Lennard-Jones of the topology takes the quintic in its kernel
+      // (D[lj-potential-switch]); a pair term takes the same switch.
+      case Truncation::PotentialSwitch:
         config.modifier = mdir::md::Truncation::Switch;
         config.switched = true;
         break;

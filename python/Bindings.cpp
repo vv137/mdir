@@ -335,6 +335,7 @@ PYBIND11_MODULE(_core, m) {
     .value("ForceSwitch", driver::Truncation::ForceSwitch)
     .value("PowerForceSwitch", driver::Truncation::PowerForceSwitch)
     .value("SquaredDistanceSwitch", driver::Truncation::SquaredDistanceSwitch)
+    .value("PotentialSwitch", driver::Truncation::PotentialSwitch)
     ;
   py::enum_<driver::DispersionCorrection>(m, "DispersionCorrection")
     .value("None_", driver::DispersionCorrection::None)

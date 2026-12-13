@@ -370,6 +370,47 @@ and virial tests cover both boundaries, CPU and GPU, mixed and double;
 the independent two-POPC CHARMM comparison is documented in
 `docs/charmm.md`, Section 8.
 
+**Potential switching in distance (D[lj-potential-switch]).**
+`POTENTIAL_SWITCH` selects $u(r)S(t)$ for the topology Lennard-Jones, with
+$t = (r - r_s)/(r_c - r_s)$ and $S$ the switch of `potential-switch` in the
+GROMACS manual [[GromacsManual2025]](references.md#gromacsmanual2025).
+The function follows from what the product must do at the two ends. The
+derivatives of $uS$ are
+$$
+(uS)' = u'S + uS', \qquad (uS)'' = u''S + 2u'S' + uS''.
+$$
+For the energy, the force, and the derivative of the force to equal those
+of $u$ at $r_s$ for every $u$, $S = 1$ and $S' = S'' = 0$ there; for all
+three to vanish at $r_c$ for every $u$, $S = S' = S'' = 0$ there. These
+six conditions fix a polynomial of degree five in $t$. With $S(0) = 1$ and
+$S'(0) = S''(0) = 0$, $S = 1 + at^3 + bt^4 + ct^5$; the three conditions at
+$t = 1$ read $1 + a + b + c = 0$, $3a + 4b + 5c = 0$, and
+$6a + 12b + 20c = 0$, whose solution is $a = -10$, $b = 15$, $c = -6$:
+$$
+S(t) = 1 - 10t^3 + 15t^4 - 6t^5 = (1 - t)^3(1 + 3t + 6t^2),
+\qquad S'(t) = -30t^2(1 - t)^2 .
+$$
+$S$ falls monotonically from 1 to 0, since $S' \le 0$. The driver emits the
+factored form, which keeps its relative precision as $S \to 0$ near
+$r_c$, with $t$ clamped to $[0, 1]$, so that $S$ is exactly 1 below $r_s$.
+It is the same function as `truncation(switch)` of Table 3.2, written into
+the kernel of the topology Lennard-Jones instead of expanded by the pass.
+
+As with $S_2$, the switch changes the Hamiltonian: the configurational
+integral takes $\exp[-U/(k_BT)]$ with $U = \sum u_{ij}S(t_{ij})$, so the
+force is $-\nabla(uS) = -(u'S + uS')\,\hat{\mathbf r}$, which
+differentiation of the kernel gives, and the virial is the same derivative
+under a strain of the cell; no term is added and subtracted. The 1-4 pairs keep their plain
+Lennard-Jones and Coulomb is unchanged, as in GROMACS. The correction for
+the dispersion is refused, as for $S_2$: it assumes $u$ unmodified below
+$r_c$, while at a uniform density the switch removes
+$\frac{N^2}{2V}\,4\pi\int_{r_s}^{r_c} r^2 u(r)\,[1 - S(t)]\,dr$ from
+the energy of $N$ particles of one type in the volume $V$. On a fluid of 640 particles with 9,819
+pairs inside the window, the LJ (SR) energy agrees with a rerun of GROMACS
+2026.3 to $8\times10^{-8}$ of $-902.342$ kJ/mol, and the forces with an
+independent evaluation within the bound of binary32 arithmetic
+(`scripts/validation/gromacs/potential-switch.py`).
+
 **Particles.** A sum over the particles that reads the positions
 themselves, $U = \sum_i k(\mathbf x_i, \dots)$, a term of the absolute
 positions (D148), gives the force $\mathbf F_i = -\nabla k(\mathbf x_i)$

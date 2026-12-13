@@ -2053,7 +2053,8 @@ Error Reader::readEnergy(const toml::table &table) {
                        "together");
 
   enum class Modifier {
-    None, PotentialShift, ForceSwitch, PowerForceSwitch, SquaredDistanceSwitch
+    None, PotentialShift, ForceSwitch, PowerForceSwitch, SquaredDistanceSwitch,
+    PotentialSwitch
   };
   Modifier modifier = Modifier::None;
   if (Error error = readChoice<Modifier>(
@@ -2062,12 +2063,16 @@ Error Reader::readEnergy(const toml::table &table) {
            {"POTENTIAL_SHIFT", Modifier::PotentialShift},
            {"FORCE_SWITCH", Modifier::ForceSwitch},
            {"POWER_FORCE_SWITCH", Modifier::PowerForceSwitch},
-           {"SQUARED_DISTANCE_SWITCH", Modifier::SquaredDistanceSwitch}}))
+           {"SQUARED_DISTANCE_SWITCH", Modifier::SquaredDistanceSwitch},
+           {"POTENTIAL_SWITCH", Modifier::PotentialSwitch}}))
     return error;
   bool switches = control.switchDistance < control.cutoffDistance;
   if (modifier == Modifier::SquaredDistanceSwitch && !switches)
     return fail(table, "a squared-distance switch needs a 'switch_distance' "
                        "that is less than 'cutoff'");
+  if (modifier == Modifier::PotentialSwitch && !switches)
+    return fail(table, "a potential switch needs a 'switch_distance' that is "
+                       "less than 'cutoff'");
   if ((modifier == Modifier::ForceSwitch ||
        modifier == Modifier::PowerForceSwitch) &&
       !switches)
@@ -2081,6 +2086,8 @@ Error Reader::readEnergy(const toml::table &table) {
     control.truncation = Truncation::PowerForceSwitch;
   else if (modifier == Modifier::SquaredDistanceSwitch)
     control.truncation = Truncation::SquaredDistanceSwitch;
+  else if (modifier == Modifier::PotentialSwitch)
+    control.truncation = Truncation::PotentialSwitch;
   else if (switches)
     control.truncation = Truncation::Switch;
   else
@@ -2286,8 +2293,9 @@ Error Reader::readEnergy(const toml::table &table) {
   if (hasTopology && control.truncation == Truncation::Switch)
     return fail(table, "a run from a topology switches its Lennard-Jones "
                        "only with a 'lennard_jones_modifier' "
-                       "(\"FORCE_SWITCH\", \"POWER_FORCE_SWITCH\", or "
-                       "\"SQUARED_DISTANCE_SWITCH\"); "
+                       "(\"FORCE_SWITCH\", \"POWER_FORCE_SWITCH\", "
+                       "\"SQUARED_DISTANCE_SWITCH\", or "
+                       "\"POTENTIAL_SWITCH\"); "
                        "without one, 'switch_distance' must equal 'cutoff'");
   // The correction takes a plain cutoff, or the shift with the estimate of
   // what it takes within the cutoff (D210); a switch
@@ -2301,6 +2309,13 @@ Error Reader::readEnergy(const toml::table &table) {
   if (!hasTopology && control.truncation == Truncation::SquaredDistanceSwitch)
     return fail(table, "'lennard_jones_modifier = \"SQUARED_DISTANCE_SWITCH\"' "
                        "is for the Lennard-Jones of a topology");
+  // For terms in the control file the same quintic is the generic switch,
+  // a 'switch_distance' below 'cutoff' without a modifier.
+  if (!hasTopology && control.truncation == Truncation::PotentialSwitch)
+    return fail(table, "'lennard_jones_modifier = \"POTENTIAL_SWITCH\"' is "
+                       "for the Lennard-Jones of a topology; terms in the "
+                       "control file take the same switch from "
+                       "'switch_distance' without a modifier");
   if (!hasTopology && control.truncation == Truncation::PowerForceSwitch)
     return fail(table, "'lennard_jones_modifier = \"POWER_FORCE_SWITCH\"' "
                        "switches the powers of the Lennard-Jones of a "
@@ -3868,8 +3883,8 @@ llvm::Error mdir::driver::validateControl(Control &control, StringRef path) {
           "%s: [free_energy] decouples particles with the Lennard-Jones of "
           "a plain cutoff or 'lennard_jones_modifier = \"POTENTIAL_SHIFT\"', "
           "not with a switch ('switch_distance' below 'cutoff', or "
-          "\"FORCE_SWITCH\", \"POWER_FORCE_SWITCH\", or "
-          "\"SQUARED_DISTANCE_SWITCH\")",
+          "\"FORCE_SWITCH\", \"POWER_FORCE_SWITCH\", "
+          "\"SQUARED_DISTANCE_SWITCH\", or \"POTENTIAL_SWITCH\")",
           path.str().c_str());
   }
   if (!control.energyFile.empty() && control.energyPeriod == 0)
@@ -3992,8 +4007,9 @@ switch_distance   = 10.0        # where switching begins (Å); the cutoff: none
                                 # the skin (default); N: every N steps, not
                                 # tested between; may miss pairs (opt-in)
 # lennard_jones_modifier = "NONE"  # NONE, POTENTIAL_SHIFT, FORCE_SWITCH,
-                                   # POWER_FORCE_SWITCH or
-                                   # SQUARED_DISTANCE_SWITCH (topology only)
+                                   # POWER_FORCE_SWITCH,
+                                   # SQUARED_DISTANCE_SWITCH or
+                                   # POTENTIAL_SWITCH (topology only)
 
 [[energy.pair]]
 name       = "lj"

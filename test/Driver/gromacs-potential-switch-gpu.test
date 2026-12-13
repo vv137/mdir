@@ -1,0 +1,22 @@
+# gromacs-potential-switch.test on the GPU (D[lj-potential-switch]): the
+# matrix and the groups, double and mixed, and TOWERS (mixed only, D428).
+# REQUIRES: cuda, hdf5, python-api
+# RUN: rm -rf %t && mkdir -p %t
+# RUN: %mdir_python %S/../../scripts/validation/gromacs/potential-switch.py generate %t/double-matrix --target gpu --precision double --neighbors MATRIX
+# RUN: cd %t/double-matrix && mdir run run.toml > run.log
+# RUN: %mdir_python %S/../../scripts/validation/gromacs/potential-switch.py check %t double-matrix --mdir mdir | FileCheck %s
+# RUN: %mdir_python %S/../../scripts/validation/gromacs/potential-switch.py generate %t/double-groups --target gpu --precision double --neighbors GROUPS
+# RUN: cd %t/double-groups && mdir run run.toml > run.log
+# RUN: %mdir_python %S/../../scripts/validation/gromacs/potential-switch.py check %t double-groups --mdir mdir | FileCheck %s
+# RUN: %mdir_python %S/../../scripts/validation/gromacs/potential-switch.py generate %t/mixed-matrix --target gpu --precision mixed --neighbors MATRIX
+# RUN: cd %t/mixed-matrix && mdir run run.toml > run.log
+# RUN: %mdir_python %S/../../scripts/validation/gromacs/potential-switch.py check %t mixed-matrix --mdir mdir --precision mixed | FileCheck %s
+# RUN: %mdir_python %S/../../scripts/validation/gromacs/potential-switch.py generate %t/mixed-groups --target gpu --precision mixed --neighbors GROUPS
+# RUN: cd %t/mixed-groups && mdir run run.toml > run.log
+# RUN: %mdir_python %S/../../scripts/validation/gromacs/potential-switch.py check %t mixed-groups --mdir mdir --precision mixed | FileCheck %s
+# RUN: %mdir_python %S/../../scripts/validation/gromacs/potential-switch.py generate %t/towers --target gpu --precision mixed --neighbors TOWERS
+# RUN: cd %t/towers && mdir run run.toml > run.log
+# RUN: FileCheck %s --check-prefix=TOWERS < %t/towers/run.log
+# RUN: %mdir_python %S/../../scripts/validation/gromacs/potential-switch.py check %t towers --mdir mdir --precision mixed | FileCheck %s
+# CHECK: potential switch against NumPy and GROMACS passed
+# TOWERS: MDIR: TOWERS launch shape

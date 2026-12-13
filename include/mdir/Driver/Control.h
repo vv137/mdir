@@ -133,9 +133,12 @@ struct PairOverride {
 /// power switched on its own [Steinbach1994] (`PowerForceSwitch`, for the
 /// Lennard-Jones of a topology only).
 /// SquaredDistanceSwitch multiplies the topology Lennard-Jones potential
-/// by a cubic in squared distance [Brooks1983].
+/// by a cubic in squared distance [Brooks1983]. PotentialSwitch multiplies
+/// it by the quintic in distance of `potential-switch` [GromacsManual2025],
+/// D[lj-potential-switch].
 enum class Truncation {
-  None, Shift, Switch, ForceSwitch, PowerForceSwitch, SquaredDistanceSwitch
+  None, Shift, Switch, ForceSwitch, PowerForceSwitch, SquaredDistanceSwitch,
+  PotentialSwitch
 };
 /// Brownian dynamics (D163b) moves the positions only, overdamped.
 enum class Integrator { VelocityVerlet, Leapfrog, Brownian };

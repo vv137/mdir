@@ -43,6 +43,29 @@ kernel makes one lookup. No mixing rule is left at run time.
 Charges need the product of the values of the two particles, which the
 mixing rules of M0 do not have. The proposal is the rule `product`.
 
+### 1.3 The modifiers of the Lennard-Jones of a topology
+
+`[energy] lennard_jones_modifier` changes the Lennard-Jones of a topology
+within the cutoff $r_c$; `switch_distance` is $r_s$. The driver writes the
+modifier into the kernel of the pairs before differentiation, so the force
+and the virial are the derivatives of the modified energy. Coulomb is
+never modified by it.
+
+| Value | Energy for $r < r_c$ | 1-4 pairs | GROMACS (mdp) | CHARMM |
+|---|---|---|---|---|
+| `NONE` | $u(r)$ | as they are | `vdw-modifier = None` | — |
+| `POTENTIAL_SHIFT` | $u(r) - u(r_c)$ | as they are | `vdw-modifier = Potential-shift` | — |
+| `FORCE_SWITCH` | a cubic in $r - r_s$ added to the force (ops.md, Section 4.8) | as they are | `vdw-modifier = Force-switch` | — |
+| `POTENTIAL_SWITCH` | $u(r)\,S(t)$, $S = 1 - 10t^3 + 15t^4 - 6t^5$, $t = (r - r_s)/(r_c - r_s)$ (D[lj-potential-switch]) | as they are | `vdw-modifier = Potential-switch`, or `vdw-type = switch` | — |
+| `POWER_FORCE_SWITCH` | the force of each power switched (D121) | switched | — | VFSWITCH |
+| `SQUARED_DISTANCE_SWITCH` | $u(r)\,S_2(r)$, a cubic in $r^2$ (D175) | switched | — | VSWITCH |
+
+The GROMACS columns map `rvdw-switch` to `switch_distance` and `rvdw` to
+`cutoff`; MDIR reads no mdp, so the control file states them. The 1-4
+pairs follow each engine: GROMACS applies no modifier to its LJ-14, CHARMM
+switches its 1-4 pairs as the others. Every switch refuses the correction
+for the dispersion (Section 1.2) and LJPME.
+
 ### 1.2 The correction for the dispersion
 
 Beyond the cutoff the attraction of Lennard-Jones is left out. The

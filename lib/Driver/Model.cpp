@@ -213,7 +213,8 @@ llvm::Expected<PreparedModel> mdir::model::prepare(
                  "\"AMBER\", or a positive finite number in kJ nm mol^-1 e^-2");
   if (s.truncation != driver::Truncation::None && s.truncation != driver::Truncation::Shift &&
       s.truncation != driver::Truncation::Switch && s.truncation != driver::Truncation::ForceSwitch &&
-      s.truncation != driver::Truncation::PowerForceSwitch && s.truncation != driver::Truncation::SquaredDistanceSwitch)
+      s.truncation != driver::Truncation::PowerForceSwitch && s.truncation != driver::Truncation::SquaredDistanceSwitch &&
+      s.truncation != driver::Truncation::PotentialSwitch)
     return unsupported("unsupported truncation");
   if (s.dispersion != driver::DispersionCorrection::None && s.dispersion != driver::DispersionCorrection::EnergyPressure)
     return unsupported("unsupported dispersion correction");
