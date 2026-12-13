@@ -227,11 +227,6 @@ memref.global "private" constant @q0 : memref<{n}xf64> = dense<{dense(q0, (n,))}
 memref.global "private" constant @w : memref<{n}xf64> = dense<{dense(w, (n,))}>
 memref.global "private" constant @moduli : memref<3x{longest}xf64> = dense<{dense(table, (3, longest))}>
 
-// The lowering of the reciprocal sum parses its template, which holds ops
-// of llvm, while the pass manager runs; a use of the dialect here loads it
-// before, as the driver does.
-llvm.func @tangent_pme_unused()
-
 func.func private @printF64(f64)
 func.func private @printNewline()
 

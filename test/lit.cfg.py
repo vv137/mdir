@@ -421,7 +421,7 @@ loops_to_llvm = (
     "--convert-scf-to-cf --convert-math-to-llvm --convert-math-to-libm"
     " --convert-vector-to-llvm --expand-strided-metadata"
     " --finalize-memref-to-llvm --convert-arith-to-llvm"
-    " --convert-func-to-llvm --convert-cf-to-llvm"
+    " --convert-func-to-llvm --convert-cf-to-llvm --convert-ub-to-llvm"
 )
 config.substitutions.append(
     ("%lower_loops_to_llvm", loops_to_llvm + " --reconcile-unrealized-casts")
