@@ -87,4 +87,15 @@ Only the evaluations at an input frame are comparable. After the first step, the
 | the Lennard-Jones mask dropped | 1.32e3 |
 | the masks of the roles joined by AND instead of OR | 3.56e3 |
 
-**Timing** (RTX 4090, 2 fs, AUTO shape, two exclusive jobs with `main` and the roles interleaved in opposite orders): see the table below.
+**Timing.** These runs used an RTX 4090 at 2 fs with the AUTO shape, in exclusive jobs. Each job ran `main` and the roles interleaved (main, roles, roles, main in one job and the reverse in the other), two runs each per system. The rate is that of the last third of a 15,000-step run. The `towers_force` time is the median launch of a 120-step trace without its first third. The two jobs ran on two cards whose rates differ by about 4 %, so each ratio is taken within its job.
+
+| System | Quantity | Job 1: `main` | Job 1: roles | Ratio | Job 2: `main` | Job 2: roles | Ratio |
+|---|---|---|---|---|---|---|---|
+| ubiquitin-OPC NVT | ns/day | 1416.7, 1417.5 | 1496.0, 1490.4 | 1.054 | 1359.1, 1350.8 | 1435.8, 1432.0 | 1.058 |
+| ubiquitin-OPC NPT | ns/day | 1054.0, 1056.0 | 1120.0, 1121.3 | 1.062 | 1013.1, 1013.6 | 1076.8, 1077.6 | 1.063 |
+| JAC NVT (roles off by AUTO) | ns/day | 1831.7, 1832.7 | 1833.1, 1836.0 | 1.001 | 1761.6, 1762.4 | 1762.5, 1767.3 | 1.002 |
+| ubiquitin-OPC NVT | `towers_force` µs | 70.4, 71.0 | 62.7, 62.7 | 0.887 | 71.1, 71.3 | 62.4, 62.8 | 0.880 |
+| ubiquitin-OPC NPT | `towers_force` µs | 71.5, 71.5 | 62.7, 62.7 | 0.876 | 71.9, 71.6 | 63.2, 58.7 | 0.849 |
+| JAC NVT | `towers_force` µs | 41.9, 41.7 | 41.9, 41.9 | 1.003 | 42.0, 41.9 | 42.0, 42.0 | 1.002 |
+
+The force launch on ubiquitin-OPC is 12 % shorter for 35 % fewer candidates. The screen, the record writes and the stage are unchanged in amount, and gain nothing. The whole step is 5–6 % shorter.
