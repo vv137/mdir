@@ -3105,7 +3105,7 @@ Error Reader::readTowersShapeTable(const toml::table &table) {
   if (Error error = checkKeywords(table, "towers_shape",
                                   {"threads", "blocks_per_sm", "stripe",
                                    "panel", "records", "split", "cell_height", "pack",
-                                   "screen"}))
+                                   "screen", "pair_roles"}))
     return error;
   TowersShape &shape = control.towersShape;
   for (auto [key, field] : {std::pair{"threads", &shape.threads},
@@ -3134,6 +3134,10 @@ Error Reader::readTowersShapeTable(const toml::table &table) {
   if (Error error = readChoice<std::string>(
           table, "screen", shape.screen,
           {{"AUTO", "AUTO"}, {"MMA", "MMA"}, {"SCALAR", "SCALAR"}}))
+    return error;
+  if (Error error = readChoice<std::string>(
+          table, "pair_roles", shape.pairRoles,
+          {{"AUTO", "AUTO"}, {"ON", "ON"}, {"OFF", "OFF"}}))
     return error;
   return readChoice<std::string>(
       table, "cell_height", shape.cellHeight,

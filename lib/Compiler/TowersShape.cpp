@@ -327,6 +327,9 @@ Object fields(const TowersShape &s, bool provenance) {
                               : Value(s.pack.empty() ? "AUTO" : s.pack);
   result["screen"] = provenance ? Value(s.screen == "AUTO" ? "AUTO" : "control")
                                 : Value(s.screen);
+  result["pair_roles"] =
+      provenance ? Value(s.pairRoles == "AUTO" ? "AUTO" : "control")
+                 : Value(s.pairRoles);
   result["cell_height"] =
       provenance ? Value(s.cellHeight.empty() ? "AUTO" : "control")
                  : Value(s.cellHeight.empty() ? "AUTO" : s.cellHeight);
@@ -760,6 +763,26 @@ mdir::compiler::checkTowersShape(const Control &control, const System &system,
                                           cache, &timedVirial);
   if (!spec)
     return spec.takeError();
+  // The screen's roles (D[towers-pair-roles]), resolved before the trial
+  // so that it times the kernels that the run takes.
+  if (*spec) {
+    bool on = false;
+    auto roles = spec->resolvePairRoles(given.pairRoles, on);
+    if (!roles)
+      return roles.takeError();
+    result["pair_roles_choice"] = std::move(*roles);
+    for (auto &candidate : candidates)
+      candidate.pairRoles = on ? "ON" : "OFF";
+    shape->pairRoles = on ? "ON" : "OFF";
+  } else {
+    if (given.pairRoles == "ON")
+      return refusal("pair_roles = \"ON\" needs a force-only pair region");
+    shape->pairRoles = "OFF";
+    result["pair_roles_choice"] =
+        Object{{"requested", given.pairRoles},
+               {"value", "OFF"},
+               {"reason", "no force-only region"}};
+  }
   if (!*spec) {
     if (setup) {
       auto frame = createTowersTrial((*limits)->device, system, layout, {});

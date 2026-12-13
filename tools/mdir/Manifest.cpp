@@ -73,6 +73,12 @@ llvm::Expected<std::string> mdir::tool::getExecutionPins(StringRef path) {
     if (screen != "MMA" && screen != "SCALAR")
       return llvm::createStringError("incomplete TOWERS screen");
     os << "screen = \"" << *screen << "\", ";
+    // Whether the screen took the roles (D[towers-pair-roles]).
+    if (auto roles = shape->getString("pair_roles")) {
+      if (roles != "ON" && roles != "OFF" && roles != "AUTO")
+        return llvm::createStringError("invalid TOWERS pair roles");
+      os << "pair_roles = \"" << *roles << "\", ";
+    }
     auto height = shape->getString("cell_height");
     if (height != "FULL" && height != "HALF")
       return llvm::createStringError("incomplete TOWERS cell height");
