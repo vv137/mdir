@@ -1,12 +1,43 @@
 """Graph replay of TOWERS steps under stochastic cell rescaling (D450).
 
 The oracle is the same program submitted with LAUNCH. TOWERS has no
-deterministic mode, so the bound on GRAPH is ten times the spread of two
-LAUNCH runs, with a floor (D448, GROUPS). The barostat compresses the cell
-by about 6% in 200 steps, so a chunk that replayed the cell of its capture
-would fail the bound by orders of magnitude; MDRT_STEP_MIRROR_FAULT=1 makes
-the runtime keep the first cell and checks that the test sees it.
+deterministic mode, so the bound on GRAPH is ten times the largest spread
+of the LAUNCH runs of the case, with a floor (D448, GROUPS). The barostat
+compresses the cell by about 6% in 200 steps, so a chunk that replayed the
+cell of its capture would fail the bound by orders of magnitude;
+MDRT_STEP_MIRROR_FAULT=1 makes the runtime keep the first cell and checks
+that the test sees it.
+
+The error model of the bounds (#1090). Atomic reductions round differently
+from run to run, and the dynamics amplify those roundings. After a few
+hundred steps the runs differ almost along one direction, the leading
+Lyapunov vector: in 20 runs of the 400-step case 93% of the variance of the
+velocities lies in one direction, concentrated on a few water hydrogens.
+Each run is then one scalar draw a_i along it, GRAPH included, and every
+difference (positions, velocities, edges, the values of a row) scales with
+a_G - a_L. Ten times the difference of two LAUNCH runs bounds that only as
+well as the ratio of two such differences, which has a tail like a Cauchy
+distribution: drawn from normal a_i, the ratio exceeds 10 in 5.5% of the
+cases with two LAUNCH runs, 0.37% with three, 0.027% with four and
+0.0025% with five, the spread taken as the largest difference of the
+LAUNCH runs. The floors cover the cases that stay at the level of
+roundings: there the differences do not grow into one direction, and
+resampling 20 runs of each of these cases gives no failure with two LAUNCH
+runs, the largest ratio to the bound at most 0.9. The 400-step case grows
+furthest (velocities up to 2.4e-3 relative, the pressure of its last row up
+to 0.6 bar) and takes five LAUNCH runs: with two it failed in 3.3% of
+60 resampled runs (#1090: 0.23 bar against a bound of 0.15 bar), with five
+in 0.01%.
+
+The cell edges are binary32 in nm (2.4 to 2.9 nm; an ulp is 2^-22 nm).
+The barostat scales them every 10 steps with factors that follow the
+pressure of each run, so two LAUNCH runs differ by up to 16 ulps after 200
+steps of 2 fs (GRAPH runs alike), and two of them may agree exactly while
+GRAPH differs by 5 (#1090). The
+floor is 32 binary32 epsilons of the largest edge, as in
+check_towers_input_geometry.py (#1110): 1.1e-5 nm, 46 ulps.
 """
+import itertools
 import json
 import os
 from pathlib import Path
@@ -75,24 +106,41 @@ def difference(a, b, key):
     return float(np.linalg.norm(x - y) / np.linalg.norm(x))
 
 
-def compare(launch, again, graph, label):
-    """GRAPH against LAUNCH within ten times the LAUNCH spread."""
+EPS32 = 2.0 ** -23
+CELL_EPSILONS = 32
+
+
+def compare(launches, graph, label):
+    """GRAPH against the first LAUNCH run within ten times the largest
+    spread of the LAUNCH runs."""
+    launch = launches[0]
+    pairs = list(itertools.combinations(launches, 2))
     for key in ("step", "time"):
         assert graph["state"][key].tobytes() == launch["state"][key].tobytes(), (label, key)
     for key in ("position", "velocity"):
-        spread = difference(launch, again, key)
+        spread = max(difference(a, b, key) for a, b in pairs)
         bound = max(10 * spread, 1e-5)
         error = difference(launch, graph, key)
         print(f"{label} {key}: GRAPH {error:.3e}, LAUNCH spread {spread:.3e}, bound {bound:.3e}")
         assert error <= bound, (label, key, error, bound)
-    cell = np.abs(launch["state"]["edges"] - graph["state"]["edges"]).max()
-    spread = np.abs(launch["state"]["edges"] - again["state"]["edges"]).max()
-    assert cell <= max(10 * spread, 1e-6), (label, cell, spread)
+    edges = launch["state"]["edges"]
+    cell = np.abs(edges - graph["state"]["edges"]).max()
+    spread = max(np.abs(a["state"]["edges"] - b["state"]["edges"]).max() for a, b in pairs)
+    floor = CELL_EPSILONS * EPS32 * np.abs(edges).max()
+    # The floor stays far below the motion of the cell: the volume of the
+    # rows changes by more than 1% in every case (1.5% to 9.7%), an edge
+    # by about 0.3% or more, which is 900 times the floor of 3.8e-6
+    # relative to the largest edge.
+    volume = launch["rows"][:, 9]
+    assert abs(volume[-1] / volume[0] - 1) > 1e-2, (label, volume[0], volume[-1])
+    bound = max(10 * spread, floor)
+    print(f"{label} cell: GRAPH {cell:.3e} nm, LAUNCH spread {spread:.3e}, bound {bound:.3e}")
+    assert cell <= bound, (label, cell, spread, bound)
     # The same rows: the same steps and times, the energies within the spread.
     l, g = launch["rows"], graph["rows"]
     assert l.shape == g.shape, (label, l.shape, g.shape)
     assert (l[:, :2] == g[:, :2]).all(), label
-    spread = np.abs(l - again["rows"]).max(axis=0)
+    spread = np.max([np.abs(a["rows"] - b["rows"]).max(axis=0) for a, b in pairs], axis=0)
     np.testing.assert_array_less(np.abs(l - g), 10 * spread + 0.05 + 1e-4 * np.abs(l), err_msg=label)
     # The cell moved, and the chunks read each new cell from the mirror
     # without a graph of their own. A scaling may leave the binary32 edges
@@ -108,14 +156,16 @@ launch = run("launch", "LAUNCH")
 again = run("launch-again", "LAUNCH")
 graph = run("graph", "GRAPH")
 assert launch["report"] is None and graph["report"]
-compare(launch, again, graph, "isotropic")
+compare([launch, again], graph, "isotropic")
 
 # Five coupling periods per row, as in production schedules: the outer
 # loops of the schedule permute the banks over more chunks, and the chunk
 # graphs repeat.
+# The divergence of the runs grows furthest here: five LAUNCH runs (the
+# error model above).
 long = [run(f"long-{name}", mode, steps=400, energy=50)
-        for name, mode in (("launch", "LAUNCH"), ("again", "LAUNCH"), ("graph", "GRAPH"))]
-compare(*long, "five periods per row")
+        for name, mode in [(f"launch{i}", "LAUNCH") for i in range(5)] + [("graph", "GRAPH")]]
+compare(long[:-1], long[-1], "five periods per row")
 
 # A graph that kept its first cell: the cell is written once and the test
 # sees the replay.
@@ -133,12 +183,12 @@ assert resumed[2]["state"]["step"].item() == 300
 assert abs(resumed[2]["state"]["time"].item() - 0.300) < 1e-12
 steps = resumed[2]["rows"][:, 0]
 assert steps[-1] == 300 and (steps[steps > 200] == np.arange(220, 301, 20)).all(), steps
-compare(*resumed, "continuation")
+compare(resumed[:2], resumed[2], "continuation")
 # A row interval that does not divide the restart step: the rows fall on the
 # steps of LAUNCH (#1014).
 resumed = [run(f"resume30-{name}", mode, steps=90, energy=30, checkpoint=checkpoint)
            for name, mode in (("launch", "LAUNCH"), ("again", "LAUNCH"), ("graph", "GRAPH"))]
-compare(*resumed, "continuation, rows every 30 steps")
+compare(resumed[:2], resumed[2], "continuation, rows every 30 steps")
 
 # The other couplings and a triclinic cell.
 for label, keys, source in (("semi-isotropic", 'coupling = "SEMI_ISOTROPIC"\n', inputs),
@@ -146,7 +196,7 @@ for label, keys, source in (("semi-isotropic", 'coupling = "SEMI_ISOTROPIC"\n', 
                             ("triclinic", "", tilted)):
     runs = [run(f"{label}-{name}", mode, steps=100, barostat=keys, source=source)
             for name, mode in (("launch", "LAUNCH"), ("again", "LAUNCH"), ("graph", "GRAPH"))]
-    compare(*runs, label)
+    compare(runs[:2], runs[2], label)
 
 # At 7.35 A cutoff, y starts at 29.718 A (29.700 A face height when tilted by
 # 2 degrees) and takes four bins. The barostat crosses the 29.4 A boundary, so
@@ -170,7 +220,7 @@ for label, source in (("fine-grid boundary", inputs),
         else:
             final_y = edges[1]
         assert 3 * 0.735 < final_y < 4 * 0.735, (label, final_y)
-    compare(*crossing, label)
+    compare(crossing[:2], crossing[2], label)
 
 # A cell compressed until its faces no longer cover the cutoff. The
 # scaling is followed by a step of the host's launches, whose check of the
