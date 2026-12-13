@@ -1,6 +1,6 @@
 // RUN: mdir-opt %s --mdir-towers-step-graph -split-input-file -verify-diagnostics | FileCheck %s
 
-// D[independent-coupling-intervals]: a closing step whose couplings act in
+// D479: a closing step whose couplings act in
 // loops of one trip or none holds the coupling below its top level. The
 // replay of ordinary steps (D439) takes a loop of plain steps, and not a
 // loop that holds a coupling at any depth.

@@ -405,7 +405,7 @@ comparison (docs/environment.md). `"GRAPH"` uses CUDA graph replay for
 constrained mixed-precision TOWERS dynamics with velocity Verlet,
 Gaussian PME and V-rescale, at a fixed cell or under stochastic cell
 rescaling. Each coupling period (of $N_g$ steps, the greatest common
-divisor of the intervals where they differ, D[independent-coupling-intervals])
+divisor of the intervals where they differ, D479)
 must leave at least two ordinary steps before its closing steps: one closing step, or two under a barostat of
 Trotter type with an interval above one (the `step` loop of
 `Builder::setSchedule()`); a single ordinary step is inlined by
@@ -1391,7 +1391,7 @@ system prepared for GROMACS says about its Lennard-Jones
 
 MDIR reads no mdp or tpr file of GROMACS: the options of a run are written
 in the control file. The intervals of a GROMACS input correspond to these
-keys (D[independent-coupling-intervals]):
+keys (D479):
 
 | mdp option | Control file | Note |
 |---|---|---|

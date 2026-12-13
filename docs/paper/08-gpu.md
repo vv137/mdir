@@ -514,7 +514,7 @@ holds at least two of them besides its one closing step (two closing
 steps under a barostat of Trotter type). Where the intervals of the
 couplings differ, the period is $N_g$, their greatest common divisor, and
 the couplings of a closing step act in loops of one trip or none, which
-the replay does not capture (D[independent-coupling-intervals]). The runtime unrolls up
+the replay does not capture (D479). The runtime unrolls up
 to 16 steps per graph launch. Each phase
 reads accepted particle and force banks and writes proposals through a device
 pointer table. The drift checks and force certificate guard subsequent

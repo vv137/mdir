@@ -38,7 +38,7 @@ struct SimpleStepEntryIRConfig {
   /// The intervals of the couplings where they differ, and the period of
   /// the closing steps, their greatest common divisor; empty where they
   /// are equal, and every closing step takes every coupling
-  /// (D[independent-coupling-intervals]). With `trace`, each coupling
+  /// (D479). With `trace`, each coupling
   /// reports the step at which it acts (MDIR_COUPLING_TRACE).
   struct CouplingEvents {
     int64_t period = 0, com = 0, thermostat = 0, barostat = 0;

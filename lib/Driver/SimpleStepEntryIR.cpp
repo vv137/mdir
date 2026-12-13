@@ -523,7 +523,7 @@ llvm::Expected<func::FuncOp> mdir::driver::builder::buildSimpleStepEntry(
       return {next, completed, nextCell, work, volume, next.getResult(halfSlot),
           virial ? next.getResult(4 + unsigned(energy)) : Value{}, strain};
     };
-    // Couplings whose intervals differ (D[independent-coupling-intervals]):
+    // Couplings whose intervals differ (D479):
     // at the end of a closing step, those whose interval divides the steps
     // taken since the start of the run act one after another, in the order
     // of `couple` below: the removal of the motion of the center of mass,

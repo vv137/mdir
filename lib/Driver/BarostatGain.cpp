@@ -138,7 +138,7 @@ void mdir::driver::resolveBarostatWork(Control &control,
       choice.rate);
   // Where the intervals of coupling differ, the Trotter closing steps need
   // the barostat at every closing of the schedule
-  // (D[independent-coupling-intervals]).
+  // (D479).
   int64_t period = control.getCouplingPeriod();
   bool trotterScheduled = !control.couplingIntervalsDiffer() ||
                           (control.barostatPeriod == period && period > 1);

@@ -1,5 +1,5 @@
 # The intervals of the thermostat, the barostat, and the removal of the
-# motion of the center of mass may differ (D[independent-coupling-intervals],
+# motion of the center of mass may differ (D479,
 # issue #1075). The schedule closes a period every N_g, their greatest
 # common divisor, and at each closing step the couplings whose interval
 # divides the steps taken since the start of the run act, in the order of

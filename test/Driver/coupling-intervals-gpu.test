@@ -1,5 +1,5 @@
 # Couplings of different intervals on the device, with the replay of the
-# ordinary steps (D[independent-coupling-intervals], D439): thermostat 50,
+# ordinary steps (D479, D439): thermostat 50,
 # barostat 20, and the removal of the motion of the center of mass 10 give
 # closing steps every 10, each after a chunk of 9 ordinary steps under
 # GRAPH, and the couplings act on the steps that LAUNCH takes. The

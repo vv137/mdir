@@ -169,7 +169,7 @@ double median(std::vector<double> values) {
 
 /// The steps that a part of a trial run must hold whole: the intervals of
 /// the couplings, the thermostat, the barostat, and the removal of the
-/// motion of the center of mass (D[independent-coupling-intervals]).
+/// motion of the center of mass (D479).
 int64_t getStepUnit(const Control &control) {
   return std::max<int64_t>(1, control.getCouplingCycle());
 }
@@ -196,7 +196,7 @@ compiler::SkinTrial measure(const Control &control, const System &system,
   // A trial runs in parts, which take every coupling at each closing step:
   // where the intervals differ, all take the period of the closing steps,
   // so that the trial has the ordinary steps of the run
-  // (D[independent-coupling-intervals]).
+  // (D479).
   if (control.couplingIntervalsDiffer()) {
     int64_t period = control.getCouplingPeriod();
     for (int64_t *interval : {&prepared.control.thermostatPeriod,

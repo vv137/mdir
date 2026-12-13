@@ -1,7 +1,7 @@
 """Write the decks of coupling-intervals-gpu.test: the dipeptide of
 step-graph.toml.in under C-rescale with the intervals of #1075, thermostat
 50, barostat 20, removal of the motion of the center of mass `com`
-(D[independent-coupling-intervals]).
+(D479).
 
 usage: coupling_intervals_decks.py <inputs> <out> <name> <step_graph> <com> [work] [barostat] [energy]
 """

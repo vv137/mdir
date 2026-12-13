@@ -26,7 +26,7 @@ static bool launchesForce(Operation &op) {
 
 /// Whether `loop` holds a coupling at any depth: a closing step whose
 /// couplings act in loops of one trip or none
-/// (D[independent-coupling-intervals]) is not an ordinary step.
+/// (D479) is not an ordinary step.
 static bool holdsCoupling(scf::ForOp loop) {
   return loop.getBody()
       ->walk([](Operation *op) {

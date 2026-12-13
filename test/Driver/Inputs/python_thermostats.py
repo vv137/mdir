@@ -426,7 +426,7 @@ def refusals():
                ensemble={"coupling_period": 0, **fields})
     refuse("invalid step, thread or coupling count", ensemble={"coupling_period": -1})
     # A simulation removes the motion of the center of mass when the
-    # thermostat acts, or never (D[independent-coupling-intervals]).
+    # thermostat acts, or never (D479).
     refuse("model: 'center_of_mass_interval' differs from 'interval' in [thermostat]; a "
            "simulation of the Python interface removes the motion of the center of mass "
            "when the thermostat acts, or never",

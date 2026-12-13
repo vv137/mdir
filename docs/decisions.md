@@ -774,6 +774,7 @@ specification follow those made with it.
 | [D476](decisions/D476.md) | ## 1. | 2026-12-02 |
 | [D477](decisions/D477.md) | The reader of GROMACS topologies takes a bond of function 10, the restraint potential, as the term `restraint_bond` given by an expression (D136), with no exclusions, and refuses parameters out of the order $0 \le$ `low` $\le$ `up1` $\le$ `up2` and the section `[ intermolecular_interactions ]`. | 2026-12-13 |
 | [D478](decisions/D478.md) | `lennard_jones_modifier = "POTENTIAL_SWITCH"` multiplies the Lennard-Jones of a topology by the quintic potential switch of GROMACS, $S(t) = 1 - 10t^3 + 15t^4 - 6t^5$ with $t = (r - r_s)/(r_c - r_s)$, so that the energy, the force, and its derivative vanish at the cutoff. | 2026-12-13 |
+| [D479](decisions/D479.md) | The interval of the barostat (`[barostat] interval`, $N_P$) and that of the removal of the motion of the center of mass (`[dynamics] center_of_mass_interval`, $N_C$) may differ from the interval of the thermostat (`[thermostat] interval`, $N_T$). | 2026-12-13 |
 <!-- end decisions-table -->
 
 

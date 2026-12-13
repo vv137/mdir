@@ -404,7 +404,7 @@ struct StepGraphTrial {
   const TowersSetup &setup;
   StringRef path, restart;
   /// The barostat's work as the run resolved it, which the trial keeps:
-  /// its intervals are not those of the run (D[independent-coupling-intervals]).
+  /// its intervals are not those of the run (D479).
   BarostatWork barostatWork = BarostatWork::Auto;
   double us = 0;
   int64_t measured = 0, cold = 0;
@@ -504,7 +504,7 @@ static int runControlImpl(StringRef controlFile, Emit emit,
       file->clear();
     control->framePeriod = control->checkpointPeriod = 0;
     // The same ordinary loop, of the period of the closing steps, with
-    // every coupling at each closing (D[independent-coupling-intervals]).
+    // every coupling at each closing (D479).
     auto period = std::min<int64_t>(control->getCouplingPeriod(), 17);
     control->thermostatPeriod = period;
     if (control->comPeriod) control->comPeriod = period;

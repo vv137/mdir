@@ -20,7 +20,7 @@
 # UNUSED: unused.toml:{{[0-9]+}}: expected 'method' in [thermostat]: "V-RESCALE", stochastic velocity rescaling
 # Under Langevin dynamics 'interval' paces the removal and the barostat,
 # which take it; elsewhere the intervals may differ
-# (D[independent-coupling-intervals], coupling-intervals.test).
+# (D479, coupling-intervals.test).
 # DIFFER: differ.toml: 'center_of_mass_interval' differs from 'interval' in [thermostat]; under Langevin dynamics
 # MULTIPLE: multiple.toml: 'steps' is not a multiple of the interval of coupling, 10 steps
 # ENERGY: energy.toml: 'energy_interval' is not a multiple of the interval of coupling, 20 steps

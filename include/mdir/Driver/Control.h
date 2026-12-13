@@ -910,7 +910,7 @@ struct Control {
   /// divisor of the intervals of the thermostat, the barostat, and the
   /// removal of the motion of the center of mass that are not 0, or 0 if
   /// none acts. Where the three are equal it is their interval
-  /// (D[independent-coupling-intervals]).
+  /// (D479).
   int64_t getCouplingPeriod() const {
     int64_t period = 0;
     for (int64_t interval : {thermostatPeriod, barostatPeriod, comPeriod})

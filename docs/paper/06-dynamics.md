@@ -1126,7 +1126,7 @@ $N_P = 1$ the pressure is that of the previous step, kept in memory and
 in checkpoints. Leapfrog with a barostat couples $\mathbf v_{n+1}$ and
 stores $\mathbf v' - h\mathbf a'$.
 
-**Intervals of the couplings** (D[independent-coupling-intervals], #1075).
+**Intervals of the couplings** (D479, #1075).
 $N_T$, $N_P$, and the interval $N_C$ of the removal of the motion of the
 center of mass may differ. The schedule then closes a period every
 $N_g = \gcd(N_T, N_P, N_C)$ steps, over those that are not 0, and at the

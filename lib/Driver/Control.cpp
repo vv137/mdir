@@ -2750,7 +2750,7 @@ llvm::Error mdir::driver::resolveControlCoupling(Control &control, StringRef pat
                                      "%s: 'interval' in [thermostat] is 0",
                                      path.str().c_str());
     // The removal may take an interval of its own
-    // (D[independent-coupling-intervals]).
+    // (D479).
     if (com < 0)
       com = thermostat;
   } else {
@@ -2760,7 +2760,7 @@ llvm::Error mdir::driver::resolveControlCoupling(Control &control, StringRef pat
   }
 
   // The barostat acts when the thermostat does (D72), unless it is given
-  // an interval of its own (D[independent-coupling-intervals]).
+  // an interval of its own (D479).
   int64_t &barostat = control.barostatPeriod;
   if (!control.barostat && barostat > 0)
     return llvm::createStringError(
@@ -2783,7 +2783,7 @@ llvm::Error mdir::driver::resolveControlCoupling(Control &control, StringRef pat
   // periods of output and the number of steps are multiples of it. Where
   // the intervals differ, the period is their greatest common divisor, and
   // at its closing steps act those whose interval divides the steps taken
-  // since the start of the run (D[independent-coupling-intervals]).
+  // since the start of the run (D479).
   int64_t period = control.getCouplingPeriod();
   if (period == 0)
     return Error::success();
