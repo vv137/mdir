@@ -118,7 +118,7 @@ Coulomb (SR) is compared with MDIR's reaction field at a permittivity of
 it within 2.4 × 10⁻⁵ for every force field, and with OpenMM in double
 precision within 1.5 × 10⁻⁹.
 
-The restraint potential, bond function 10 (D[gromacs-restraint-bond]), is
+The restraint potential, bond function 10 (D477), is
 compared with a rerun of GROMACS 2026.3 on a generated topology of
 thirteen atoms (`gromacs-restraint-bond.test`): a restraint in each region
 (below `low`, flat, harmonic, and linear beyond `up2`, one from

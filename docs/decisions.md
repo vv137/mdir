@@ -772,6 +772,7 @@ specification follow those made with it.
 | [D474](decisions/D474.md) | ## 1. | 2026-12-01 |
 | [D475](decisions/D475.md) | **The comparison with CHARMM 51b1 runs on every path that MDIR offers for its systems, with `coulomb_constant = "CHARMM"` (D472). | 2026-12-02 |
 | [D476](decisions/D476.md) | ## 1. | 2026-12-02 |
+| [D477](decisions/D477.md) | The reader of GROMACS topologies takes a bond of function 10, the restraint potential, as the term `restraint_bond` given by an expression (D136), with no exclusions, and refuses parameters out of the order $0 \le$ `low` $\le$ `up1` $\le$ `up2` and the section `[ intermolecular_interactions ]`. | 2026-12-13 |
 <!-- end decisions-table -->
 
 

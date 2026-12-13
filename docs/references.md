@@ -669,7 +669,7 @@ which the disjoint union of the groups of the constraints parallels (D83);
 `[minimize] force_tolerance` parallels (D219); the restraint potential of
 bond function 10 (Section "Distance restraints"), flat between `low` and
 `up1`, harmonic beyond them, and linear beyond `up2`, which the reader of
-topologies takes as the term `restraint_bond` (D[gromacs-restraint-bond]).
+topologies takes as the term `restraint_bond` (D477).
 
 ### Hairer2003
 

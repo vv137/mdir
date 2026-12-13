@@ -1206,7 +1206,7 @@ llvm::Error TopologyReader::expandMolecule(const MoleculeType &molecule,
   // Bonds: function 1, ½ k (r − b0)², with b0 then k; function 2, the
   // quartic bond of GROMOS, ¼ k (r² − b0²)², a term given by an expression;
   // function 10, the restraint potential, a term given by an expression as
-  // well (D[gromacs-restraint-bond]).
+  // well (D477).
   for (const Interaction &bond : molecule.bonds) {
     if (bond.function != 1 && bond.function != 2 && bond.function != 10)
       return fail(*bond.line,
@@ -1687,7 +1687,7 @@ llvm::Expected<Topology> TopologyReader::read() {
                               "is planned for " +
                               found->second);
       // Its terms, bonds of function 10 among them, number the atoms of the
-      // whole system; they are refused (D[gromacs-restraint-bond]) and may
+      // whole system; they are refused (D477) and may
       // be given in the control file instead.
       if (section == "intermolecularinteractions")
         return fail(line, "[ " + name.trim() + " ] is not supported; give "

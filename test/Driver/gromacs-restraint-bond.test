@@ -1,6 +1,6 @@
 # Bonds of GROMACS function 10, the restraint potential of the GROMACS
 # reference manual ("Distance restraints"), which the reader takes as the
-# term restraint_bond (D[gromacs-restraint-bond]): ½ k (r − low)² below low,
+# term restraint_bond (D477): ½ k (r − low)² below low,
 # 0 up to up1, ½ k (r − up1)² up to up2, and the tangent beyond up2.
 #
 # Molecule R holds five restraints, one in each region: below low (r 0.15,

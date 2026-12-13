@@ -1355,7 +1355,7 @@ restraints"), $\tfrac12 k (r - r_0)^2$ below `low` $= r_0$, 0 up to
 `up1` $= r_1$, $\tfrac12 k (r - r_1)^2$ up to `up2` $= r_2$, and the
 tangent $\tfrac12 k (r_2 - r_1)(2r - r_2 - r_1)$ beyond, the term
 `restraint_bond` given by an expression, which makes no exclusions and
-needs $0 \le r_0 \le r_1 \le r_2$ (D[gromacs-restraint-bond]); angles of function 1, of
+needs $0 \le r_0 \le r_1 \le r_2$ (D477); angles of function 1, of
 function 2, the angle of GROMOS in its cosine, a term given by an
 expression as well, and of function 5, whose Urey–Bradley
 term ½ k_UB (r₁₃ − r13)² between the outer atoms becomes a set of pairs of
@@ -1372,7 +1372,7 @@ D[lj-potential-switch]), or
 three bonds apart). The section `[ intermolecular_interactions ]`, whose
 terms number the atoms of the whole system, is refused; its terms can be
 given in the control file as `[[energy.bond]]`, `[[energy.angle]]`, and
-`[[energy.dihedral]]` (D[gromacs-restraint-bond]).
+`[[energy.dihedral]]` (D477).
 
 The reader reads no mdp file: the control file states what the mdp of a
 system prepared for GROMACS says about its Lennard-Jones

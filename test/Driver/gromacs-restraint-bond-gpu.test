@@ -2,7 +2,7 @@
 # precision: the restraints of GROMACS bond function 10 in every region,
 # the restraint that makes no exclusion, and the forces of the restraints
 # alone and of three restraints exactly at up2, up1, and low against their
-# exact values (D[gromacs-restraint-bond]).
+# exact values (D477).
 #
 # REQUIRES: cuda, python-api
 #
