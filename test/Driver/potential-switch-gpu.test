@@ -1,4 +1,4 @@
-# The potential switch on the GPU (D[lj-potential-switch]): the checks of
+# The potential switch on the GPU (D478): the checks of
 # potential-switch.test on the matrix and the groups, double and mixed, and
 # on TOWERS (mixed precision only, D428).
 # REQUIRES: cuda, hdf5

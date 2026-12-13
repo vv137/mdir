@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The potential switch of the Lennard-Jones against GROMACS and NumPy
-(D[lj-potential-switch], #1073).
+(D478, #1073).
 
 A Lennard-Jones fluid of two types, A and B, with an override of the pair
 A-B as [ nonbond_params ] gives it, and chains A-C-C-B of four particles

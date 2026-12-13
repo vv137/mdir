@@ -79,7 +79,7 @@ mlir::Value mdir::driver::builder::buildLennardJonesIR(OpBuilder &builder,
       return raw;
     if (modifier == Truncation::PotentialSwitch) {
       // The potential switch of the GROMACS manual [GromacsManual2025],
-      // D[lj-potential-switch]: S(t) = 1 − 10t³ + 15t⁴ − 6t⁵, t the place in
+      // D478: S(t) = 1 − 10t³ + 15t⁴ − 6t⁵, t the place in
       // [rs, rc], the quintic with S = 1 and S' = S'' = 0 at t = 0, and
       // S = S' = S'' = 0 at t = 1. It is written in the factored form
       // (1 − t)³ (1 + 3t + 6t²), which has no cancellation as S → 0 near

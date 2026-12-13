@@ -135,7 +135,7 @@ struct PairOverride {
 /// SquaredDistanceSwitch multiplies the topology Lennard-Jones potential
 /// by a cubic in squared distance [Brooks1983]. PotentialSwitch multiplies
 /// it by the quintic in distance of `potential-switch` [GromacsManual2025],
-/// D[lj-potential-switch].
+/// D478.
 enum class Truncation {
   None, Shift, Switch, ForceSwitch, PowerForceSwitch, SquaredDistanceSwitch,
   PotentialSwitch

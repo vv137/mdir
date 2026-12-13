@@ -1,5 +1,5 @@
 """Independent potential-switch energy and analytic derivative, in kcal/mol
-and Å (D[lj-potential-switch]).
+and Å (D478).
 
 Generate isolated ordinary and 1-4 pairs around both boundaries, then check
 the actual run's energies, checkpoint forces, and diagonal virial. The

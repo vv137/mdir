@@ -1,4 +1,4 @@
-"""`Truncation.PotentialSwitch` of the Python model (D[lj-potential-switch]):
+"""`Truncation.PotentialSwitch` of the Python model (D478):
 two particles of a GROMACS topology inside the window, against the quintic
 of the GROMACS manual, on the CPU in double precision; without
 switch_distance below the cutoff it is refused, as in the control file."""

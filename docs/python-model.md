@@ -671,7 +671,7 @@ real-space Coulomb term of PME shifted to zero at the cutoff
 with cutoff electrostatics and the shift raises `InputError` at
 `compile`. `System.truncation` remains the Lennard-Jones modifier;
 `Truncation.PotentialSwitch` is `lennard_jones_modifier =
-"POTENTIAL_SWITCH"` (D[lj-potential-switch]), the potential switch of
+"POTENTIAL_SWITCH"` (D478), the potential switch of
 GROMACS, for a topology, with `System.switch_distance` below the cutoff.
 
 `System.coulomb_constant` (D472, #1047) is the control

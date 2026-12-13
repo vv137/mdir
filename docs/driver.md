@@ -1367,7 +1367,7 @@ function 1; CMAP of function 1 (D121, [charmm.md](charmm.md)). The
 Lennard-Jones of a topology takes `lennard_jones_modifier` in its kernel:
 `POTENTIAL_SHIFT`, `FORCE_SWITCH` (the polynomial of GROMACS),
 `POTENTIAL_SWITCH` (the quintic potential switch of GROMACS,
-D[lj-potential-switch]), or
+D478), or
 `POWER_FORCE_SWITCH` (VFSWITCH of CHARMM, which also switches the pairs
 three bonds apart). The section `[ intermolecular_interactions ]`, whose
 terms number the atoms of the whole system, is refused; its terms can be

@@ -1,4 +1,4 @@
-# gromacs-potential-switch.test on the GPU (D[lj-potential-switch]): the
+# gromacs-potential-switch.test on the GPU (D478): the
 # matrix and the groups, double and mixed, and TOWERS (mixed only, D428).
 # REQUIRES: cuda, hdf5, python-api
 # RUN: rm -rf %t && mkdir -p %t

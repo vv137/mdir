@@ -146,7 +146,7 @@ parameters after `[ nonbond_params ]`, scales ε by `fudgeLJ`, and then
 applies `[ pairtypes ]` as they are; the reader does the same, and the
 three agree with a rerun of GROMACS 2026.3 (`gromacs-nbfix-pairs.test`).
 
-**The potential switch of the Lennard-Jones** (D[lj-potential-switch],
+**The potential switch of the Lennard-Jones** (D478,
 `scripts/validation/gromacs/potential-switch.py`,
 `gromacs-potential-switch.test` and `-gpu.test`). A Lennard-Jones fluid of
 two types with an override of their pair, and chains whose pair 1-4 lies

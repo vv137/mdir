@@ -1,5 +1,5 @@
 # The potential switch of GROMACS for the Lennard-Jones of a topology
-# (D[lj-potential-switch], #1073): an independent quintic energy and slope
+# (D478, #1073): an independent quintic energy and slope
 # for ordinary pairs below, at, inside, at the end of, and beyond the
 # window, the 1-4 pairs unswitched, Coulomb unswitched, the continuity of
 # S, S', and S'' at both ends, and the refusals.

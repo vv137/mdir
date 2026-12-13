@@ -1,5 +1,5 @@
 # The potential switch against a rerun of GROMACS 2026.3
-# (D[lj-potential-switch], #1073, scripts/validation/gromacs/potential-switch.py):
+# (D478, #1073, scripts/validation/gromacs/potential-switch.py):
 # 560 + 80 particles of a Lennard-Jones fluid with an override of a pair of
 # types, chains whose pair 1-4 lies inside the window or below it, r_s =
 # 10 Å, r_c = 12 Å. LJ (SR) and LJ-14 against the stored energies of

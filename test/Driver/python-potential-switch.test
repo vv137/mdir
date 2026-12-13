@@ -1,4 +1,4 @@
-# Truncation.PotentialSwitch of the Python model (D[lj-potential-switch]).
+# Truncation.PotentialSwitch of the Python model (D478).
 # REQUIRES: python-api
 # RUN: rm -rf %t
 # RUN: %mdir_python %S/Inputs/python_potential_switch.py %t | FileCheck %s

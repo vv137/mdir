@@ -56,7 +56,7 @@ never modified by it.
 | `NONE` | $u(r)$ | as they are | `vdw-modifier = None` | — |
 | `POTENTIAL_SHIFT` | $u(r) - u(r_c)$ | as they are | `vdw-modifier = Potential-shift` | — |
 | `FORCE_SWITCH` | a cubic in $r - r_s$ added to the force (ops.md, Section 4.8) | as they are | `vdw-modifier = Force-switch` | — |
-| `POTENTIAL_SWITCH` | $u(r)\,S(t)$, $S = 1 - 10t^3 + 15t^4 - 6t^5$, $t = (r - r_s)/(r_c - r_s)$ (D[lj-potential-switch]) | as they are | `vdw-modifier = Potential-switch`, or `vdw-type = switch` | — |
+| `POTENTIAL_SWITCH` | $u(r)\,S(t)$, $S = 1 - 10t^3 + 15t^4 - 6t^5$, $t = (r - r_s)/(r_c - r_s)$ (D478) | as they are | `vdw-modifier = Potential-switch`, or `vdw-type = switch` | — |
 | `POWER_FORCE_SWITCH` | the force of each power switched (D121) | switched | — | VFSWITCH |
 | `SQUARED_DISTANCE_SWITCH` | $u(r)\,S_2(r)$, a cubic in $r^2$ (D175) | switched | — | VSWITCH |
 

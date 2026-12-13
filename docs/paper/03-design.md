@@ -370,7 +370,7 @@ and virial tests cover both boundaries, CPU and GPU, mixed and double;
 the independent two-POPC CHARMM comparison is documented in
 `docs/charmm.md`, Section 8.
 
-**Potential switching in distance (D[lj-potential-switch]).**
+**Potential switching in distance (D478).**
 `POTENTIAL_SWITCH` selects $u(r)S(t)$ for the topology Lennard-Jones, with
 $t = (r - r_s)/(r_c - r_s)$ and $S$ the switch of `potential-switch` in the
 GROMACS manual [[GromacsManual2025]](references.md#gromacsmanual2025).
