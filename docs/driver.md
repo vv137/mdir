@@ -1348,7 +1348,14 @@ agrees with them to 5 × 10⁻⁵ kcal/mol (`gromacs-leap-order.test`).
 
 The functions read are those of the Amber, CHARMM, OPLS-AA, and GROMOS
 force fields: bonds of function 1, and of function 2, the quartic bond of
-GROMOS, a term given by an expression (D136); angles of function 1, of
+GROMOS, a term given by an expression (D136); bonds of function 10, the
+restraint potential of the GROMACS manual
+[[GromacsManual2025]](references.md#gromacsmanual2025) ("Distance
+restraints"), $\tfrac12 k (r - r_0)^2$ below `low` $= r_0$, 0 up to
+`up1` $= r_1$, $\tfrac12 k (r - r_1)^2$ up to `up2` $= r_2$, and the
+tangent $\tfrac12 k (r_2 - r_1)(2r - r_2 - r_1)$ beyond, the term
+`restraint_bond` given by an expression, which makes no exclusions and
+needs $0 \le r_0 \le r_1 \le r_2$ (D[gromacs-restraint-bond]); angles of function 1, of
 function 2, the angle of GROMOS in its cosine, a term given by an
 expression as well, and of function 5, whose Urey–Bradley
 term ½ k_UB (r₁₃ − r13)² between the outer atoms becomes a set of pairs of
@@ -1360,7 +1367,10 @@ function 1; CMAP of function 1 (D121, [charmm.md](charmm.md)). The
 Lennard-Jones of a topology takes `lennard_jones_modifier` in its kernel:
 `POTENTIAL_SHIFT`, `FORCE_SWITCH` (the polynomial of GROMACS), or
 `POWER_FORCE_SWITCH` (VFSWITCH of CHARMM, which also switches the pairs
-three bonds apart).
+three bonds apart). The section `[ intermolecular_interactions ]`, whose
+terms number the atoms of the whole system, is refused; its terms can be
+given in the control file as `[[energy.bond]]`, `[[energy.angle]]`, and
+`[[energy.dihedral]]` (D[gromacs-restraint-bond]).
 
 A topology of Amber is read in either format (D133): with `%FLAG` lines,
 or in the format before Amber 7, a title, 30 pointers in lines of 12, and

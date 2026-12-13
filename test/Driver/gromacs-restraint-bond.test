@@ -1,0 +1,231 @@
+# Bonds of GROMACS function 10, the restraint potential of the GROMACS
+# reference manual ("Distance restraints"), which the reader takes as the
+# term restraint_bond (D[gromacs-restraint-bond]): ½ k (r − low)² below low,
+# 0 up to up1, ½ k (r − up1)² up to up2, and the tangent beyond up2.
+#
+# Molecule R holds five restraints, one in each region: below low (r 0.15,
+# low 0.20 nm, k 2000, 2.5 kJ/mol), flat (r 0.25), harmonic (r 0.62, up1
+# 0.40, k 1000, 24.2 kJ/mol, with an equal state B), linear (r 1.30, up2
+# 0.90, 325 kJ/mol), and linear from [ bondtypes ] (r 0.45, up2 0.30, k
+# 5000, 100 kJ/mol). Molecule Q, charged, with nrexcl 3, has a chemical bond
+# 1-2 and a restraint 2-3 (harmonic, 5.625 kJ/mol): the restraint makes no
+# exclusion, so 1-3 stays a nonbonded pair. In all 457.325 kJ/mol =
+# 109.303298 kcal/mol. GROMACS 2026.3 (mdrun -rerun) gives Restraint Pot.
+# 457.325 kJ/mol, LJ (SR) -0.349535 kJ/mol (-0.083541 kcal/mol), and
+# Coulomb (SR) -30.5226 kJ/mol (-7.29508 kcal/mol, the sum of the three
+# Coulomb terms of the reaction field below); excluding 1-3 would change
+# both. The forces of the restraints alone (bare.top, no charges or
+# Lennard-Jones) are checked against their exact values, which GROMACS
+# reproduces to its printed digits, in double and in mixed precision.
+# tie.top puts three restraints exactly at up2, at up1, and at low, where
+# min and max switch branch: the force there is k (up2 − up1), 0, and 0,
+# whichever branch they differentiate.
+#
+# REQUIRES: python-api
+#
+# RUN: rm -rf %t && mkdir -p %t && split-file %s %t && cd %t
+# RUN: sed -e 's/ A 0.30 0.50$/ A 0.0 0.0/; s/ A 0.32 0.60$/ A 0.0 0.0/' -e 's/^\([123] Q[AB] 1 Q [A-Z0-9]* 1\) *-\{0,1\}0\.[0-9]*/\1 0.0/' restraint.top > bare.top
+# RUN: mdir run run.toml | FileCheck %s
+# RUN: sed 's/restraint.top/bare.top/; s/run.h5/bare.h5/' run.toml > bare.toml
+# RUN: mdir run bare.toml | FileCheck %s --check-prefix=BARE
+# RUN: %mdir_python forces.py bare.h5 1e-9 | FileCheck %s --check-prefix=FORCES
+# RUN: sed 's/bare.h5/bare-mixed.h5/; s/^precision = "DOUBLE"$/precision = "MIXED"/' bare.toml > bare-mixed.toml
+# RUN: mdir run bare-mixed.toml | FileCheck %s --check-prefix=BARE
+# RUN: %mdir_python forces.py bare-mixed.h5 3e-4 | FileCheck %s --check-prefix=FORCES
+# RUN: sed 's/restraint.top/tie.top/; s/restraint.gro/tie.gro/; s/run.h5/tie.h5/' run.toml > tie.toml
+# RUN: mdir run tie.toml | FileCheck %s --check-prefix=TIE
+# RUN: %mdir_python forces.py tie.h5 1e-9 tie | FileCheck %s --check-prefix=FORCES
+#
+# Refusals, each with the file and the line.
+# RUN: sed 's/^ 1  2 10 0.20 0.30 0.50 2000.0$/ 1  2 10 0.20 0.30 0.50/' restraint.top > count.top
+# RUN: sed 's/^ 5  6 10 0.0 0.40 0.90 1000.0 0.0 0.40 0.90 1000.0$/ 5  6 10 0.0 0.40 0.90 1000.0 0.0 0.40 0.90 900.0/' restraint.top > stateb.top
+# RUN: sed 's/^ 1  2 10 0.20 0.30 0.50 2000.0$/ 1  2 10 0.35 0.30 0.50 2000.0/' restraint.top > low.top
+# RUN: sed 's/^ 1  2 10 0.20 0.30 0.50 2000.0$/ 1  2 10 0.20 0.60 0.50 2000.0/' restraint.top > up.top
+# RUN: sed 's/^ 1  2 10 0.20 0.30 0.50 2000.0$/ 1  2 10 -0.1 0.30 0.50 2000.0/' restraint.top > negative.top
+# RUN: sed 's/^ 1  2 10 0.20 0.30 0.50 2000.0$/ 1  2 6 0.20 2000.0/' restraint.top > six.top
+# RUN: cat restraint.top inter.itp > inter.top
+# RUN: sed s/restraint.top/count.top/ run.toml > count.toml
+# RUN: sed s/restraint.top/stateb.top/ run.toml > stateb.toml
+# RUN: sed s/restraint.top/low.top/ run.toml > low.toml
+# RUN: sed s/restraint.top/up.top/ run.toml > up.toml
+# RUN: sed s/restraint.top/negative.top/ run.toml > negative.toml
+# RUN: sed s/restraint.top/six.top/ run.toml > six.toml
+# RUN: sed s/restraint.top/inter.top/ run.toml > inter.toml
+# RUN: not mdir check count.toml 2>&1 | FileCheck %s --check-prefix=COUNT
+# RUN: not mdir check stateb.toml 2>&1 | FileCheck %s --check-prefix=STATEB
+# RUN: not mdir check low.toml 2>&1 | FileCheck %s --check-prefix=LOW
+# RUN: not mdir check up.toml 2>&1 | FileCheck %s --check-prefix=UP
+# RUN: not mdir check negative.toml 2>&1 | FileCheck %s --check-prefix=NEGATIVE
+# RUN: not mdir check six.toml 2>&1 | FileCheck %s --check-prefix=SIX
+# RUN: not mdir check inter.toml 2>&1 | FileCheck %s --check-prefix=INTER
+
+# CHECK: MDIR:   Lennard-Jones -0.083541
+# CHECK: MDIR:   Coulomb -2.283095
+# CHECK: MDIR:   Coulomb excluded 15.335669
+# CHECK: MDIR:   restraint_bond 109.303298
+# CHECK: MDIR:   Coulomb self -20.347659
+
+# BARE: MDIR:   restraint_bond 109.3032
+# TIE: MDIR:   restraint_bond 4.78011
+
+# FORCES: forces agree
+
+# COUNT: count.top:25: expected 4 parameters of a bond of function 10 (low, up1, up2, k)
+# STATEB: stateb.top:27: a bond of the state B (free energy) is not supported
+# LOW: low.top:25: a bond of function 10 needs 0 <= low <= up1 <= up2, not 0.35, 0.3, 0.5
+# UP: up.top:25: a bond of function 10 needs 0 <= low <= up1 <= up2, not 0.2, 0.6, 0.5
+# NEGATIVE: negative.top:25: a bond of function 10 needs 0 <= low <= up1 <= up2, not -0.1, 0.3, 0.5
+# SIX: six.top:25: only bonds of functions 1, 2, and 10 are supported, not 6
+# INTER: inter.top:45: [ intermolecular_interactions ] is not supported; give its terms in the control file as {{\[\[}}energy.bond]], {{\[\[}}energy.angle]], or {{\[\[}}energy.dihedral]]
+
+#--- run.toml
+[input]
+topology    = "restraint.top"
+coordinates = "restraint.gro"
+[output]
+energy_interval = 1
+checkpoint = "run.h5"
+checkpoint_interval = 1
+[energy]
+cutoff            = 9.0
+pairlist_distance = 10.0
+electrostatics    = "REACTION_FIELD"
+reaction_field_dielectric = 78.5
+dispersion_correction = "NONE"
+[constraints]
+hydrogen_bonds = false
+[dynamics]
+integrator = "VELOCITY_VERLET"
+time_step  = 1e-9
+steps      = 1
+[ensemble]
+ensemble    = "NVE"
+temperature = 0.0
+[boundary]
+type = "PERIODIC"
+[execution]
+precision = "DOUBLE"
+#--- restraint.top
+[ defaults ]
+1 2 no 0.5 0.8333
+[ atomtypes ]
+RX 6 12.011 0.0 A 0.0 0.0
+RY 6 12.011 0.0 A 0.0 0.0
+QA 8 15.999 0.0 A 0.30 0.50
+QB 7 14.007 0.0 A 0.32 0.60
+[ bondtypes ]
+RX RY 10 0.10 0.20 0.30 5000.0
+[ moleculetype ]
+R 3
+[ atoms ]
+ 1 RX 1 R A1 1 0.0 12.011
+ 2 RX 1 R A2 1 0.0 12.011
+ 3 RX 1 R A3 1 0.0 12.011
+ 4 RX 1 R A4 1 0.0 12.011
+ 5 RX 1 R A5 1 0.0 12.011
+ 6 RX 1 R A6 1 0.0 12.011
+ 7 RX 1 R A7 1 0.0 12.011
+ 8 RX 1 R A8 1 0.0 12.011
+ 9 RX 1 R A9 1 0.0 12.011
+10 RY 1 R B0 1 0.0 12.011
+[ bonds ]
+; below low, flat, harmonic (state B equal), linear, linear from [ bondtypes ]
+ 1  2 10 0.20 0.30 0.50 2000.0
+ 3  4 10 0.20 0.30 0.50 2000.0
+ 5  6 10 0.0 0.40 0.90 1000.0 0.0 0.40 0.90 1000.0
+ 7  8 10 0.0 0.40 0.90 1000.0
+ 9 10 10
+[ moleculetype ]
+Q 3
+[ atoms ]
+1 QA 1 Q O1 1  0.40 15.999
+2 QB 1 Q N2 1 -0.70 14.007
+3 QA 1 Q O3 1  0.30 15.999
+[ bonds ]
+; a chemical bond, then a restraint: 1-3 must stay a nonbonded pair
+1 2 1 0.10 1000.0
+2 3 10 0.0 0.30 0.60 500.0
+[ system ]
+restraint bonds
+[ molecules ]
+R 1
+Q 1
+#--- inter.itp
+[ intermolecular_interactions ]
+[ bonds ]
+1 11 10 0.0 0.30 0.60 500.0
+#--- restraint.gro
+restraint bonds
+   13
+    1R       A1    1   0.60000   1.00000   1.20000
+    1R       A2    2   0.69000   1.07200   1.29600
+    1R       A3    3   1.30000   1.50000   1.20000
+    1R       A4    4   1.21000   1.70000   1.32000
+    1R       A5    5   2.00000   1.00000   1.20000
+    1R       A6    6   2.00000   1.37200   0.70400
+    1R       A7    7   2.70000   1.50000   1.20000
+    1R       A8    8   3.32400   0.72000   2.03200
+    1R       A9    9   3.40000   1.00000   1.20000
+    1R       B0   10   3.76000   1.00000   1.47000
+    2Q       O1   11   1.50000   3.30000   3.00000
+    2Q       N2   12   1.60000   3.30000   3.00000
+    2Q       O3   13   1.60000   3.57000   3.36000
+   6.00000   6.00000   6.00000
+#--- tie.top
+[ defaults ]
+1 2 no 0.5 0.8333
+[ atomtypes ]
+RX 6 12.011 0.0 A 0.0 0.0
+[ moleculetype ]
+R 3
+[ atoms ]
+1 RX 1 R A1 1 0.0 12.011
+2 RX 1 R A2 1 0.0 12.011
+3 RX 1 R A3 1 0.0 12.011
+4 RX 1 R A4 1 0.0 12.011
+5 RX 1 R A5 1 0.0 12.011
+6 RX 1 R A6 1 0.0 12.011
+[ bonds ]
+1 2 10 0.25 0.30 0.50 1000.0
+3 4 10 0.25 0.30 0.50 1000.0
+5 6 10 0.25 0.30 0.50 1000.0
+[ system ]
+tie
+[ molecules ]
+R 1
+#--- tie.gro
+Restraints at up2, up1, and low
+    6
+    1R       A1    1   1.00000   1.00000   1.00000
+    1R       A2    2   1.50000   1.00000   1.00000
+    1R       A3    3   1.00000   2.00000   1.00000
+    1R       A4    4   1.30000   2.00000   1.00000
+    1R       A5    5   1.00000   3.00000   1.00000
+    1R       A6    6   1.25000   3.00000   1.00000
+   6.00000   6.00000   6.00000
+#--- forces.py
+# The forces (kJ/mol/nm), exact. bare.top: each restraint pulls along its
+# pair with k (r − low), 0, k (r − up1), or k (up2 − up1); GROMACS 2026.3
+# gives the same to its printed digits. Atoms 11 and 12 are 0.1 nm apart,
+# the length of their chemical bond. tie.top: k (up2 − up1) = 200 at up2,
+# 0 at up1 and at low.
+import sys
+import mdir
+import numpy as np
+
+if sys.argv[3:] == ["tie"]:
+    expected = np.zeros((6, 3))
+    pulls = [(0, (200, 0, 0))]
+else:
+    expected = np.zeros((13, 3))
+    pulls = [(0, (-60, -48, -64)), (4, (0, 132, -176)), (6, (240, -300, 320)),
+             (8, (400, 0, 300)), (11, (0, 45, 60))]
+for i, f in pulls:
+    expected[i] = f
+    expected[i + 1] = -np.array(f)
+forces = np.array(mdir.read_checkpoint(sys.argv[1]).forces)
+error = np.abs(forces - expected).max()
+if error > float(sys.argv[2]):
+    print(f"forces differ by {error:.3e}:\n{forces}")
+    sys.exit(1)
+print("forces agree")
