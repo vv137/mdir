@@ -1527,6 +1527,63 @@ negative for every in-cutoff pair. Its sign sets the source bit just as in
 the matrix evaluation. The subsequent physical cutoff and force computation
 use the original staged coordinates.
 
+The screen also drops candidates whose pair term is zero at every distance
+(D[towers-pair-roles]). Let $y_{ij}$ be any output of the pair region at
+the pair $\{i,j\}$: a force component, an energy, or a virial component.
+A *role* $c\in\{1,\dots,m_\mathrm r\}$ ($m_\mathrm r\le4$) is a predicate
+of one particle's inputs, either a scalar input that is not zero (a charge
+$q_i\ne0$), or a type whose row of a table indexed by both types has a
+nonzero entry (a Lennard-Jones type). $\mathsf r_i$ is the set of roles
+that particle $i$ takes. The compiler proves, from the IR of the region,
+that
+$$\mathsf r_i\cap\mathsf r_j=\varnothing\ \Rightarrow\ y_{ij}=\pm0\quad\text{for every }r_{ij}<r_c.$$
+It gives each value $v$ of the region a set $Z(v)$ of clauses. A clause is
+a conjunction of atoms "endpoint $e$ lacks role $c$", and $v$ is $\pm0$
+whenever one of its clauses holds. A load of the role's input at endpoint
+$e$ takes the clause of its own atom. A product $ab$ takes $Z(a)$ if $b$
+is finite, and $Z(b)$ if $a$ is finite, since a zero times a finite number
+is a signed zero, while $0\cdot\infty$ is NaN. The analysis therefore also
+tracks which values can be infinite: division by a value that may be zero,
+and negative powers, are not finite. A sum or difference is zero only when
+both terms are, so $Z(a\pm b)$ takes the conjunctions of a clause of each.
+A select $x=0\,?\,0:w$ is zero on $Z(x)$ and on $Z(w)$. A table entry
+$T[t_i,t_j]$ is zero when endpoint $i$ lacks the role of $T$, and also
+when endpoint $j$ lacks it, because both conditions empty the row of $t_i$
+or the column of $t_j$. The roles that a pair with disjoint role sets lacks
+are one lacking endpoint per role in $\mathsf r_i\cup\mathsf r_j$. The
+analysis checks every one of these $2^{m_\mathrm r}$ assignments against
+every output, and an assignment must satisfy a clause. Any value that is
+not covered (a custom expression, a soft-core term, an unknown operation)
+leaves the region without roles, and the screen is the one above.
+
+In a mixed run the forces of the pair loop are rounded to integer words
+of the scale $2^{18}$, and the energy and the fused virial are kept in
+integer limbs. Since $\pm0$ rounds to the word 0, a dropped candidate's
+contribution is the integer 0, and integer sums do not depend on their
+order. The exclusion pass evaluates every excluded pair whatever the
+screen kept, and subtracts the region's own value there. That value is
+also $\pm0$ for disjoint role sets. Forces, energy, and virial are
+therefore the same bits with and without the roles. Statistical mechanics
+asks nothing further: $u_{ij}(r)\equiv0$ for these pairs, so $U$, every
+$\mathbf F_i$, and the virial $\sum\mathbf d_{ij}\otimes\mathbf f_{ij}$
+are the sums of before term by term, and every ensemble average is
+unchanged.
+
+Each launch stages one role byte per slot from the inputs that the tile
+already stages: the charge beside the position, and the slot's type. It
+looks up a per-type role word from the table as it stands at that launch.
+A NaN or a type outside the table takes the role, so such a pair is kept.
+A source group of 32 slots votes one mask per role, $\mathsf b_c$, in one
+warp ballot each. A target with roles $\mathsf r$ keeps the candidate bits
+$\mathsf b\wedge\bigvee_{c\in\mathsf r}\mathsf b_c$. The records, the rank
+partition among the workers, and the order of the bits are those of the
+screen. The masks are recomputed from the data at every launch, so charges
+or tables that change during a run (free-energy $\lambda$, a Python update,
+a reused compilation) change them too. At setup, `pair_roles = "AUTO"`
+takes the roles when two particles of the setup frame share none.
+Otherwise, on JAC for example, where every particle is charged, the force
+kernels are those without roles.
+
 Each surviving record holds a source mask and a header identifying
 the target, source group and candidate prefix. Dividing the prefix range
 among workers assigns each set bit to one worker. Bits in one record share

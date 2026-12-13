@@ -553,6 +553,17 @@ The optional `screen` field accepts `"AUTO"` (default), `"MMA"`, or
 binary32 fused multiply-adds on older devices. Requesting MMA on an older
 device fails during preflight. The setup record gives `effective.screen`
 and `screen_reason` (D442).
+The optional `pair_roles` field accepts `"AUTO"` (default), `"ON"`, or
+`"OFF"` (D[towers-pair-roles]). With the roles, the screen drops the
+candidates whose particles share no interaction: the compiler proves from
+the pair region which inputs make a pair contribute (a charge that is not
+zero, a type whose row of the Lennard-Jones table is not zero), and each
+launch stages them from the data it reads, so changed charges or tables
+change the masks too. AUTO takes the roles when two particles of the setup
+frame share none, as an oxygen and a hydrogen of four-site water do; ON is
+refused for a region that the analysis does not prove. `pair_roles_choice`
+gives the request, the value, the reason, the roles found, the particles by
+role set, and `pairs_sharing_none`.
 
 The `MDIR: TOWERS launch shape` log line and the manifest's
 `effective.towers_shape` hold the setup report. Its `requested` and `source`
