@@ -162,14 +162,25 @@ public:
   /// The descriptor of the subdirectory `kind` ("host" or "gpu"), made if
   /// `create`, or -1. Kept with the directory.
   int getSubdirectory(llvm::StringRef kind, bool create);
+  /// Drops the kept directory and subdirectory descriptors and reopens the
+  /// directory once (applying the default directory checks when `isDefault`).
+  /// Returns whether reopening succeeded; on refusal for a default directory,
+  /// writes the reason to `refused`.
+  bool reopen(bool create, std::string &refused);
 
 private:
   CacheDirectory() = default;
+  void retireAllLocked();
+  int openRootLocked(bool create, std::string &refused);
   std::string path;
   bool isDefault = false;
   std::mutex mutex;
   int descriptor = -1;
   std::map<std::string, int> subdirectories;
+  /// Stale descriptors replaced after an external removal: kept open until
+  /// destruction so callers holding a previously returned descriptor never
+  /// observe a closed or reused number (#842).
+  std::vector<int> retired;
 };
 
 /// Where the compile cache lives, as the environment says

@@ -30,6 +30,7 @@
 #include "llvm/TargetParser/SubtargetFeature.h"
 #include <chrono>
 #include <cstdlib>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -638,6 +639,78 @@ int main(int argc, char **argv) {
       }
       check(state() == "list-ilp x1",
             "the scheduler of the command line stays after a run");
+    }
+  }
+
+  // Removing the cache directory or a subdirectory between compilations in
+  // one process: kept descriptors reopen once, and a default directory
+  // re-runs its ownership/symlink checks (#842).
+  {
+    SmallString<256> namedRoot(directory);
+    sys::path::append(namedRoot, "reopen-named");
+    CacheDirectory named(namedRoot.str().str());
+    std::string k1 = cache.getKey(*one), k2 = cache.getKey(*two);
+    std::string n1 = HostObjectCache::getEntryName(k1);
+    std::string n2 = HostObjectCache::getEntryName(k2);
+    check(!writeCacheEntry(named, "host", n1, k1, object, 1.0),
+          "named cache stores first entry");
+    int oldHostFd = named.getSubdirectory("host", /*create=*/false);
+    struct stat beforeRemove {};
+    check(oldHostFd >= 0 && ::fstat(oldHostFd, &beforeRemove) == 0,
+          "kept host subdirectory descriptor is stat-able before removal");
+    cantFail(errorCodeToError(sys::fs::remove_directories(namedRoot)));
+    check(!writeCacheEntry(named, "host", n2, k2, object, 2.0),
+          "named cache reopens after root directory removal");
+    int newHostFd = named.getSubdirectory("host", /*create=*/false);
+    struct stat afterReopen {};
+    check(newHostFd >= 0 && newHostFd != oldHostFd &&
+              ::fstat(oldHostFd, &afterReopen) == 0 &&
+              afterReopen.st_ino == beforeRemove.st_ino &&
+              afterReopen.st_nlink == 0,
+          "reopening retires old descriptor without closing or reusing it");
+    double s = 0.0;
+    bool rej = true;
+    auto hit = readCacheEntry(named, "host", n2, k2, s, rej);
+    check(hit && hit->getBuffer() == object && !rej,
+          "reopened named cache reads stored entry back");
+    SmallString<256> hostSub(namedRoot);
+    sys::path::append(hostSub, "host");
+    cantFail(errorCodeToError(sys::fs::remove_directories(hostSub)));
+    check(!writeCacheEntry(named, "host", n1, k1, object, 1.5),
+          "named cache reopens after host subdirectory removal");
+    hit = readCacheEntry(named, "host", n1, k1, s, rej);
+    check(hit && hit->getBuffer() == object && !rej,
+          "reopened host subdirectory reads stored entry back");
+
+    SmallString<256> defaultBase(directory);
+    sys::path::append(defaultBase, "reopen-default");
+    SmallString<256> defaultDir(defaultBase);
+    sys::path::append(defaultDir, "mdir", "compile");
+    std::string refused;
+    auto def = CacheDirectory::openDefault(defaultDir, /*create=*/true, refused);
+    check(def != nullptr, "default cache directory opens");
+    if (def) {
+      check(!writeCacheEntry(*def, "host", n1, k1, object, 1.0),
+            "default cache stores first entry");
+      cantFail(errorCodeToError(sys::fs::remove_directories(defaultDir)));
+      check(!writeCacheEntry(*def, "host", n2, k2, object, 2.0),
+            "default cache reopens after removal");
+      hit = readCacheEntry(*def, "host", n2, k2, s, rej);
+      check(hit && hit->getBuffer() == object && !rej,
+            "reopened default cache reads stored entry back");
+      // Replace the removed default directory with a symbolic link: reopening
+      // must re-run the default directory checks and refuse it.
+      cantFail(errorCodeToError(sys::fs::remove_directories(defaultDir)));
+      SmallString<256> targetDir(defaultBase);
+      sys::path::append(targetDir, "symlink-target");
+      cantFail(errorCodeToError(sys::fs::create_directories(targetDir)));
+      cantFail(errorCodeToError(
+          sys::fs::create_link(targetDir, defaultDir)));
+      Error symErr = writeCacheEntry(*def, "host", n1, k1, object, 1.0);
+      bool refusedSymlink = static_cast<bool>(symErr);
+      consumeError(std::move(symErr));
+      check(refusedSymlink,
+            "reopening default cache refuses a symlink replacement");
     }
   }
 
