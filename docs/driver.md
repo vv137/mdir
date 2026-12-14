@@ -560,7 +560,9 @@ the pair region which inputs make a pair contribute (a charge that is not
 zero, a type whose row of the Lennard-Jones table is not zero), and each
 launch stages them from the data it reads, so changed charges or tables
 change the masks too. AUTO takes the roles when two particles of the setup
-frame share none, as an oxygen and a hydrogen of four-site water do; ON is
+frame share none, as an oxygen and a hydrogen of four-site water do, and
+keeps them off when a fully pinned launch would lose resident blocks to
+their shared memory; ON is
 refused for a region that the analysis does not prove. `pair_roles_choice`
 gives the request, the value, the reason, the roles found, the particles by
 role set, and `pairs_sharing_none`.

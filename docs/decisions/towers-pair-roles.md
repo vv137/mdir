@@ -44,7 +44,7 @@ The pair loop rounds each force component to a Q18 integer word, and keeps the e
 
 `[execution] towers_shape` takes the field `pair_roles`:
 
-- `"AUTO"` (the default) takes the roles when the force region is proven and two particles of the setup frame share no role.
+- `"AUTO"` (the default) takes the roles when the force region is proven and two particles of the setup frame share no role. A launch pinned in full that keeps its `blocks_per_sm` only without the roles keeps them off, so an input that ran before still runs (Cellulose with the shape pinned by `step-graph-size.test` is one).
 - `"ON"` takes them whenever the region is proven. It is refused otherwise, by `mdir check` and `mdir run`, and when there is no force-only region.
 - `"OFF"` keeps the screen of before.
 

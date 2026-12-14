@@ -770,10 +770,32 @@ mdir::compiler::checkTowersShape(const Control &control, const System &system,
     auto roles = spec->resolvePairRoles(given.pairRoles, on);
     if (!roles)
       return roles.takeError();
-    result["pair_roles_choice"] = std::move(*roles);
     for (auto &candidate : candidates)
       candidate.pairRoles = on ? "ON" : "OFF";
     shape->pairRoles = on ? "ON" : "OFF";
+#if MDIR_HAS_CUDA
+    // The roles take shared memory of their own. A launch that was pinned
+    // in full and fits without them keeps them off under AUTO, so that an
+    // input that ran before still runs.
+    if (on && given.pairRoles == "AUTO" && candidates.size() == 1) {
+      auto images = spec->compileForces({*shape}, /*includeRetries=*/false);
+      if (!images)
+        return images.takeError();
+      auto check = checkRegisters((*limits)->device, *shape,
+                                  (*images)[0].force, timedVirial,
+                                  /*require=*/false);
+      if (!check)
+        return check.takeError();
+      if (check->getInteger("resident_blocks").value_or(0) <
+          shape->blocksPerSM) {
+        candidates[0].pairRoles = shape->pairRoles = "OFF";
+        (*roles)["value"] = "OFF";
+        (*roles)["reason"] =
+            "the pinned launch does not keep its resident blocks with them";
+      }
+    }
+#endif
+    result["pair_roles_choice"] = std::move(*roles);
   } else {
     if (given.pairRoles == "ON")
       return refusal("pair_roles = \"ON\" needs a force-only pair region");
