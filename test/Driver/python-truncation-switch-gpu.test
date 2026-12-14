@@ -1,0 +1,11 @@
+# Python `Truncation.Switch` on a topology computes the quintic potential
+# switch on a GPU in double and mixed precision (#1118).
+#
+# REQUIRES: python-api, cuda
+#
+# RUN: rm -rf %t && split-file %S/python-truncation-switch.test %t
+# RUN: %mdir_python %t/probe.py GPU Double | FileCheck %s --check-prefix=DOUBLE
+# RUN: %mdir_python %t/probe.py GPU Mixed | FileCheck %s --check-prefix=MIXED
+#
+# DOUBLE: GPU Double: ok
+# MIXED: GPU Mixed: ok

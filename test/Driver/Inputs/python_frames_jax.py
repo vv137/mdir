@@ -335,11 +335,21 @@ def run_gate():
             lambda t, e=e: wf(wparams, wx, wh + t * e),
             lambda t, e=e: np.asarray(jax.grad(wf, argnums=2)(wparams, wx, wh + t * e)) * lower,
             e))
+    # PME charge spreading accumulates onto a 2^-40 fixed-point grid
+    # (deterministic mode), which leaves ~1e-8 kJ/mol of quantization
+    # roughness in the energy as cell edges vary at fixed Cartesian positions.
+    # For dipeptide, |dU/dL| is ~114 to 193 kJ/(mol*nm), so at steps around
+    # 3e-5 to 4e-5 nm that floor contributes ~1e-6 relative to a central
+    # difference and up to ~2.4e-6 after Ridders extrapolation (1.3e-6 even
+    # without Lennard-Jones switching; with Electrostatics.Cutoff the quintic
+    # potential switch matches central differences to 2.4e-11 relative).
+    tolerances = {"the edges of the cell": 5e-6}
     for kind, (error, low, high) in worst.items():
+        tolerance = tolerances.get(kind, 1e-6)
         print(f"{mode}: central differences in {kind}: largest relative error {error:.1e} "
-              f"(tolerance 1e-06; steps {low:.1e} to {high:.1e})")
+              f"(tolerance {tolerance:.0e}; steps {low:.1e} to {high:.1e})")
     for kind, (error, low, high) in worst.items():
-        assert error <= 1e-6, (kind, error)
+        assert error <= tolerances.get(kind, 1e-6), (kind, error)
 
     # jax.test_util.check_grads, first order, forward and reverse, in one
     # random direction of its own. Its difference is a plain central one,
