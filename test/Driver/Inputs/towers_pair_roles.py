@@ -4,12 +4,14 @@ Alanine dipeptide in OPC water mixes the three role sets of a charge and
 Lennard-Jones: the oxygens of the waters take Lennard-Jones alone, their
 hydrogens and extra points charge alone, and most solute atoms both. The
 screen with the roles drops the pairs of an oxygen with a charged site of
-another water, whose every term is zero, and must give the forces, the
-potential and the virial of the screen without them, bit for bit, at the
-input frame: the pair terms of TOWERS are integer words, independent of the
-order of their sums, and the exclusion pass re-evaluates every excluded
-pair whatever the screen keeps. Electrostatics by a plain cutoff keep PME's
-spread, whose atomics add in no fixed order, out of the comparison.
+another water, whose every term is zero. At the input frame the forces on
+the waters, which take the pair terms alone, must be those of the screen
+without the roles bit for bit: the pair terms of TOWERS are integer words,
+independent of the order of their sums, and the exclusion pass
+re-evaluates every excluded pair whatever the screen keeps. The solute's
+bonded terms add with atomics in no fixed order, so its forces and the
+energies are held within binary32 roundings. Electrostatics by a plain
+cutoff keep PME's spread out of the comparison.
 
 A screen that dropped a pair with a shared role (a lost charge or
 Lennard-Jones mask, or the masks of the two roles joined by "and") changes
