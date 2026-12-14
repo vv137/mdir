@@ -746,6 +746,7 @@ private:
   /// files continue, the step through which the energy file keeps its rows
   /// and the trajectory and frames the checkpoint counts.
   int64_t runFirstStep = 0, runPartNumber = 1, outputsPart = 0;
+  double runFirstTime = 0.0;
   std::optional<int64_t> keepThrough;
   std::string continuedTrajectory;
   int64_t continuedFrames = 0;

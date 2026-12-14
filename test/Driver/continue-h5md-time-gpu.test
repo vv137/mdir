@@ -1,0 +1,11 @@
+# A continued GPU run agrees bit for bit with the uninterrupted run in all
+# H5MD and checkpoint `time` datasets, in double and mixed precision (#838).
+#
+# REQUIRES: hdf5, h5py, cuda
+#
+# RUN: rm -rf %t && split-file %S/continue-h5md-time.test %t
+# RUN: %h5md_python %t/check.py mdir %S %t GPU DOUBLE | FileCheck %s --check-prefix=DOUBLE
+# RUN: %h5md_python %t/check.py mdir %S %t GPU MIXED | FileCheck %s --check-prefix=MIXED
+#
+# DOUBLE: GPU DOUBLE: ok
+# MIXED: GPU MIXED: ok

@@ -78,7 +78,9 @@ struct Checkpoint {
   double timestep = 0.0;
   uint64_t seed = 0;
   /// The run that wrote the checkpoint (D129): the step it began at, which
-  /// `mdir run --continue` counts its `steps` from; the part of the run,
+  /// `mdir run --continue` counts its `steps` from; the time at that step
+  /// (`firstTime`, so a continued run computes step times from the same origin
+  /// without last-bit rounding drift, #838); the part of the run,
   /// 1 for the first and one more for each continuation; and the file
   /// name of the trajectory that its frames went to, with the number of
   /// frames that file holds at this state (D130). Without a trajectory the
@@ -86,6 +88,7 @@ struct Checkpoint {
   /// the run go to, `<name>.partNNNN<ext>`, or 0 for the names of the
   /// control file (D149).
   int64_t firstStep = 0;
+  double firstTime = 0.0;
   int64_t part = 1;
   int64_t outputsPart = 0;
   std::string trajectory;

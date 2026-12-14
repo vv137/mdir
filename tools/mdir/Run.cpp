@@ -1033,6 +1033,14 @@ static int runControlImpl(StringRef controlFile, Emit emit,
   // part: a run that begins from the checkpoint of another begins at its
   // step, whose counter and time it continues (D129).
   int64_t runFirstStep = own ? own->firstStep : firstStep;
+  bool sameTimeOrigin =
+      own && own->timestep == control->timestep &&
+      own->firstTime +
+              static_cast<double>(own->step - own->firstStep) * own->timestep ==
+          own->time;
+  int64_t timeOriginStep = sameTimeOrigin ? own->firstStep : firstStep;
+  double timeOrigin = sameTimeOrigin ? own->firstTime : firstTime;
+  double runFirstTime = timeOrigin;
   int64_t part = own ? own->part + 1 : 1;
 
   // The files of the outputs (D149): those of the control file, or those
@@ -1817,6 +1825,8 @@ static int runControlImpl(StringRef controlFile, Emit emit,
                           &output.soluteFull, &output.solventFull})
     mean->plan(temperatureRows);
   output.firstTime = firstTime;
+  output.timeOriginStep = timeOriginStep;
+  output.timeOrigin = timeOrigin;
   output.timestep = control->timestep;
   // Langevin dynamics exchanges energy with the bath in every step, which
   // the run does not count (D135): its log has no conserved energy.
@@ -2051,6 +2061,7 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     checkpoint.timestep = control->timestep;
     checkpoint.seed = control->seed;
     checkpoint.firstStep = runFirstStep;
+    checkpoint.firstTime = runFirstTime;
     checkpoint.part = part;
     checkpoint.outputsPart = outputsPart;
     checkpoint.trajectory = output.trajectoryName;

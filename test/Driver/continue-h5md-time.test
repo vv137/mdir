@@ -1,0 +1,208 @@
+# A continued run computes frame and checkpoint times from the origin of the
+# run rather than from the continuation checkpoint, so H5MD and checkpoint
+# `time` datasets agree bit for bit with the uninterrupted run (#838).
+# With time_step = 0.002 and a checkpoint at step 100 (0.2 ps), step 300
+# rounds `0.2 + 200 * 0.002` differently from `300 * 0.002` by 2 ulp, and
+# intermediate frames differ by 1--2 ulp. Also checks a second stage with
+# non-zero `first_step` and `first_time`, and continuing from a legacy
+# checkpoint without `first_time` whose `state_sha256` excludes it.
+#
+# REQUIRES: hdf5, h5py
+#
+# RUN: rm -rf %t && split-file %s %t
+# RUN: %h5md_python %t/check.py mdir %S %t CPU DOUBLE | FileCheck %s --check-prefix=DOUBLE
+# RUN: %h5md_python %t/check.py mdir %S %t CPU MIXED | FileCheck %s --check-prefix=MIXED
+#
+# DOUBLE: CPU DOUBLE: ok
+# MIXED: CPU MIXED: ok
+
+#--- check.py
+import hashlib, os, re, shutil, struct, subprocess, sys
+import h5py
+import numpy as np
+
+mdir, src, work, target, precision = sys.argv[1:6]
+run_dir = os.path.join(work, f"{target}_{precision}")
+os.makedirs(run_dir, exist_ok=True)
+
+base = open(os.path.join(src, "mixture.toml")).read()
+base = base.replace("Inputs/", os.path.join(src, "Inputs") + "/")
+base = re.sub(r"(?m)^time_step\s*=.*", "time_step = 0.002", base)
+base = re.sub(r"(?m)^steps\s*=.*", "steps = 300", base)
+base = re.sub(r"(?m)^energy_interval\s*=.*", "energy_interval = 10", base)
+
+extra = (
+    'trajectory = "whole.h5md"\n'
+    'trajectory_interval = 10\n'
+    'checkpoint = "whole.h5"\n'
+    'checkpoint_interval = 100\n'
+    '[execution]\n'
+    f'target = "{target}"\n'
+    f'precision = "{precision}"\n'
+    'deterministic = true\n'
+)
+whole_toml = os.path.join(run_dir, "whole.toml")
+part_toml = os.path.join(run_dir, "part.toml")
+open(whole_toml, "w").write(base + "\n" + extra)
+open(part_toml, "w").write(base + "\n" + extra.replace("whole", "part"))
+
+res = subprocess.run([mdir, "run", whole_toml], cwd=run_dir, capture_output=True, text=True)
+assert res.returncode == 0, res.stderr
+
+res1 = subprocess.run([mdir, "run", "--continue", "--max-walltime", "0.000001", part_toml],
+                      cwd=run_dir, capture_output=True, text=True)
+assert res1.returncode == 75, (res1.returncode, res1.stderr)
+
+res2 = subprocess.run([mdir, "run", "--continue", part_toml],
+                      cwd=run_dir, capture_output=True, text=True)
+assert res2.returncode == 0, res2.stderr
+
+cmp_res = subprocess.run(
+    [sys.executable, os.path.join(src, "Inputs", "compare_h5_contents.py"),
+     os.path.join(run_dir, "whole.h5md"), os.path.join(run_dir, "part.h5md")],
+    capture_output=True, text=True)
+assert cmp_res.returncode == 0, cmp_res.stdout + cmp_res.stderr
+
+with h5py.File(os.path.join(run_dir, "whole.h5"), "r") as a, \
+     h5py.File(os.path.join(run_dir, "part.h5"), "r") as b:
+    for key in ("particles/all/position/time",
+                "particles/all/velocity/time",
+                "particles/all/force/time"):
+        av, bv = a[key][()], b[key][()]
+        assert av.tobytes() == bv.tobytes(), (key, av, bv)
+
+# Multi-stage continuation (first_step != 0, first_time != 0) plus legacy
+# checkpoint compatibility (first_time absent and excluded from state_sha256).
+def strip_first_time_and_rehash(path):
+    with h5py.File(path, "r+") as f:
+        m = f["parameters/mdir"]
+        assert "first_time" in m.attrs, list(m.attrs)
+        del m.attrs["first_time"]
+        h = hashlib.sha256()
+        def num(fmt, v):
+            h.update(struct.pack(fmt, v))
+        def nums(arr, dtype):
+            a = np.ascontiguousarray(arr, dtype=dtype).ravel()
+            num("<Q", a.size)
+            h.update(a.tobytes())
+        def txt(s):
+            if isinstance(s, bytes):
+                b = s
+            else:
+                b = str(s).encode("utf-8")
+            num("<Q", len(b))
+            h.update(b)
+        def attr_str(name):
+            v = m.attrs[name]
+            if isinstance(v, bytes):
+                return v.decode("utf-8")
+            return str(v)
+
+        num("<q", int(f["particles/all/position/step"][0]))
+        num("<d", float(f["particles/all/position/time"][0]))
+        nums(f["particles/all/position/value"][0], "<f8")
+        nums(f["particles/all/velocity/value"][0], "<f8")
+        if "particles/all/force" in f:
+            nums(f["particles/all/force/value"][0], "<f8")
+        else:
+            nums([], "<f8")
+        nums(f["particles/all/mass"][()], "<f8")
+        nums(f["particles/all/species"][()], "<i4")
+        edges = np.asarray(f["particles/all/box/edges"][()], dtype="<f8").ravel()
+        if edges.size == 9:
+            box = np.array([edges[0], edges[4], edges[8]], dtype="<f8")
+            tilt = np.array([edges[3], edges[6], edges[7]], dtype="<f8")
+        else:
+            box = edges[:3]
+            tilt = np.zeros(3, dtype="<f8")
+        h.update(box.tobytes())
+        h.update(tilt.tobytes())
+        num("<B", 1 if int(m.attrs["periodic"]) != 0 else 0)
+        txt(attr_str("integrator"))
+        if "towers_cell_height" in m.attrs:
+            txt(attr_str("towers_cell_height"))
+        num("<d", float(m.attrs["velocity_offset"]))
+        txt(attr_str("precision"))
+        num("<d", float(m.attrs["timestep"]))
+        num("<Q", int(m.attrs["seed"]))
+        num("<q", int(m.attrs["first_step"]))
+        # Legacy format: first_time is absent and omitted from state_sha256.
+        num("<q", int(m.attrs["part"]))
+        num("<q", int(m.attrs["outputs_part"]))
+        txt(attr_str("trajectory"))
+        num("<q", int(m.attrs["frames"]))
+        num("<d", float(m.attrs["bath"]))
+        if "master_cell" in m:
+            nums(m["master_cell"][()], "<f8")
+        if "barostat_state" in m:
+            nums(m["barostat_state"][()], "<f8")
+        else:
+            nums([], "<f8")
+        if "thermostat_state" in m:
+            nums(m["thermostat_state"][()], "<f8")
+        else:
+            nums([], "<f8")
+        if "forced_continuations" in m.attrs:
+            txt(attr_str("forced_continuations"))
+        if "minimization_stop" in m.attrs:
+            txt(attr_str("minimization_stop"))
+        for grp in ("physics", "coupling", "execution"):
+            raw = f[f"parameters/mdir/fingerprint/{grp}"][()]
+            txt(raw)
+        digest = h.hexdigest().encode("ascii")
+        del m.attrs["state_sha256"]
+        m.attrs.create("state_sha256", np.bytes_(digest), dtype=f"S{len(digest)}")
+
+stage1_base = re.sub(r"(?m)^time_step\s*=.*", "time_step = 0.003", base)
+stage1_base = re.sub(r"(?m)^steps\s*=.*", "steps = 50", stage1_base)
+stage1_toml = os.path.join(run_dir, "stage1.toml")
+open(stage1_toml, "w").write(
+    stage1_base + '\ncheckpoint = "stage1.h5"\ncheckpoint_interval = 50\n'
+    f'[execution]\ntarget = "{target}"\nprecision = "{precision}"\ndeterministic = true\n'
+)
+r = subprocess.run([mdir, "run", stage1_toml], cwd=run_dir, capture_output=True, text=True)
+assert r.returncode == 0, r.stderr
+
+stage2_base = re.sub(r'(?m)^coordinates\s*=.*', r'\g<0>\ncheckpoint = "stage1.h5"', base)
+whole2_toml = os.path.join(run_dir, "whole2.toml")
+part2_toml = os.path.join(run_dir, "part2.toml")
+legacy_toml = os.path.join(run_dir, "legacy.toml")
+open(whole2_toml, "w").write(stage2_base + "\n" + extra.replace("whole", "whole2"))
+open(part2_toml, "w").write(stage2_base + "\n" + extra.replace("whole", "part2"))
+open(legacy_toml, "w").write(stage2_base + "\n" + extra.replace("whole", "legacy"))
+
+r = subprocess.run([mdir, "run", whole2_toml], cwd=run_dir, capture_output=True, text=True)
+assert r.returncode == 0, r.stderr
+
+r1 = subprocess.run([mdir, "run", "--continue", "--max-walltime", "0.000001", part2_toml],
+                    cwd=run_dir, capture_output=True, text=True)
+assert r1.returncode == 75, (r1.returncode, r1.stderr)
+r2 = subprocess.run([mdir, "run", "--continue", part2_toml],
+                    cwd=run_dir, capture_output=True, text=True)
+assert r2.returncode == 0, r2.stderr
+cmp2 = subprocess.run(
+    [sys.executable, os.path.join(src, "Inputs", "compare_h5_contents.py"),
+     os.path.join(run_dir, "whole2.h5md"), os.path.join(run_dir, "part2.h5md")],
+    capture_output=True, text=True)
+assert cmp2.returncode == 0, cmp2.stdout + cmp2.stderr
+
+# Stop legacy run at step 150 (first_step = 50, time = 0.35 ps), remove
+# first_time and rehash as main wrote it, then continue to step 350.
+rl1 = subprocess.run([mdir, "run", "--continue", "--max-walltime", "0.000001", legacy_toml],
+                     cwd=run_dir, capture_output=True, text=True)
+assert rl1.returncode == 75, (rl1.returncode, rl1.stderr)
+strip_first_time_and_rehash(os.path.join(run_dir, "legacy.h5"))
+rl2 = subprocess.run([mdir, "run", "--continue", legacy_toml],
+                     cwd=run_dir, capture_output=True, text=True)
+assert rl2.returncode == 0, rl2.stderr
+with h5py.File(os.path.join(run_dir, "whole2.h5"), "r") as a, \
+     h5py.File(os.path.join(run_dir, "legacy.h5"), "r") as b:
+    ta, tb = float(a["particles/all/position/time"][0]), float(b["particles/all/position/time"][0])
+    assert abs(ta - tb) <= 1e-15, (ta, tb)
+with h5py.File(os.path.join(run_dir, "legacy.h5md"), "r") as f:
+    steps = f["particles/all/position/step"][:]
+    times = f["particles/all/position/time"][:]
+    expected = 0.15 + (steps - 50) * 0.002
+    assert np.allclose(times, expected, atol=1e-15, rtol=0.0), (times - expected)
+
+print(f"{target} {precision}: ok")

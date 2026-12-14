@@ -4097,6 +4097,7 @@ llvm::Error Simulation::saveCheckpoint(const std::string &path,
   checkpoint.timestep = control.timestep;
   checkpoint.seed = control.seed;
   checkpoint.firstStep = runFirstStep;
+  checkpoint.firstTime = runFirstTime;
   checkpoint.part = runPartNumber;
   checkpoint.outputsPart = outputsPart;
   if (output->hasTrajectory && output->trajectory) {
@@ -4322,6 +4323,17 @@ Simulation::continueFrom(const Checkpoint &checkpoint, bool stage,
     // files (D129, D130, D149).
     output->bath = checkpoint.bath;
     runFirstStep = checkpoint.firstStep;
+    bool sameTimeOrigin =
+        checkpoint.timestep == control.timestep &&
+        checkpoint.firstTime +
+                static_cast<double>(checkpoint.step - checkpoint.firstStep) *
+                    checkpoint.timestep ==
+            checkpoint.time;
+    output->timeOriginStep =
+        sameTimeOrigin ? checkpoint.firstStep : checkpoint.step;
+    output->timeOrigin =
+        sameTimeOrigin ? checkpoint.firstTime : checkpoint.time;
+    runFirstTime = output->timeOrigin;
     runPartNumber = checkpoint.part + 1;
     outputsPart = append ? checkpoint.outputsPart : runPartNumber;
     if (append) {
@@ -4332,6 +4344,9 @@ Simulation::continueFrom(const Checkpoint &checkpoint, bool stage,
   } else {
     output->bath = 0.0;
     runFirstStep = checkpoint.step;
+    runFirstTime = checkpoint.time;
+    output->timeOriginStep = checkpoint.step;
+    output->timeOrigin = checkpoint.time;
     runPartNumber = 1;
     outputsPart = 0;
   }
