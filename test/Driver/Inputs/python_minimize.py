@@ -229,7 +229,6 @@ def against_cli(precision):
     start.cell = state.cell
     start = start.draw_velocities(system, 300.0, SEED)
     integrator, ensemble = mdir.Integrator(), mdir.Ensemble()
-    ensemble.com_period = 0  # the default of before D248
     integrator.timestep, ensemble.temperature, ensemble.seed = 0.0005, 300.0, SEED
     ensemble.kind = mdir.EnsembleKind.NVT
     # The reference of the restraints is that of the control file.
@@ -239,10 +238,7 @@ def against_cli(precision):
     nvt.run(10, energy=True)
     energies = nvt.state().energies
     mine = {column: "%.6f" % (energies[column] / scale) for column, scale in DYNAMICS.items()}
-    if precision == "Double":
-        compare("nvt", mine, nvt_rows[10], None)
-    else:
-        compare("nvt", mine, nvt_rows[10], bound_of(precision, nvt_rows[10], double_nvt[10], 0))
+    compare("nvt", mine, nvt_rows[10], None)
     print(f"{target_name} {precision}: NVT from the minimized state, step 10: python "
           f"{mine}; mdir run {nvt_rows[10]}")
 
