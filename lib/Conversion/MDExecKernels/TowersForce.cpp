@@ -1,6 +1,7 @@
 // Rectangular particle traversal [Shaw2005]. The quantized screen, prefix
 // records and rank partition are the stage 4n GPU implementation of D428.
 #include "mdir/Conversion/TowersForce.h"
+#include "mdir/Conversion/TowersRoles.h"
 #include "NeighborBuildCode.h"
 #include "mdir/Conversion/CompactionEmitter.h"
 #include "mdir/Conversion/MDExecKernels.h"
@@ -45,7 +46,8 @@ public:
         cartesianPositions(shape.cartesianPositions),
         typeCount(shape.typeCount), emitRetryCounter(shape.emitRetryCounter),
         retryCounterOnly(shape.retryCounterOnly),
-        v3(VectorType::get({3}, f32)), v4(VectorType::get({4}, f32)) {}
+        v3(VectorType::get({3}, f32)), v4(VectorType::get({4}, f32)),
+        requestRoles(shape.pairRoles) {}
   LogicalResult emit();
 
 private:
@@ -167,6 +169,14 @@ private:
   Values parameters, tileParameters;
   int positionParameter = -1, typeParameter = -1;
   Value slotTypes;
+  // The roles of D[towers-pair-roles]: one bit per role in a byte per slot,
+  // and for a table role the types whose row or column is not zero.
+  bool requestRoles;
+  TowersPairRoles roleInfo;
+  Value roles, typeRoles;
+  void stageTypeRoles();
+  Value slotRole(Value p, ArrayRef<Value> values);
+  Value roleMask(Value group, Value targetRole);
   int64_t fixedBytes = 0;
   void stageParameters(gpu::GPUFuncOp fn);
   Value pos, id, features, bias, records, totals, keptSlots, accum, coarse;
@@ -1438,6 +1448,7 @@ void Force::stage(ArrayRef<Value> starts, ArrayRef<Value> counts, Value begin,
     Value p = point(addr, indexCast(index, field));
     Value atom = load(atomIds, {addr});
     store(atom, id, {slot});
+    SmallVector<Value> values(parameters.size());
     for (auto [j, src, dst] : llvm::enumerate(parameters, tileParameters)) {
       if (!src || (movingDispatch && int(j) == positionParameter))
         continue;
@@ -1445,12 +1456,15 @@ void Force::stage(ArrayRef<Value> starts, ArrayRef<Value> counts, Value begin,
           movingDispatch && int(j) == typeParameter
               ? load(slotTypes, {addr})
               : load(src, {packedChargeType ? addr : indexCast(index, atom)});
+      values[j] = value;
       if (dst)
         store(value, dst, {slot});
       else
         p = vector::InsertOp::create(b, loc, value, p, 3);
     }
     store(p, pos, {slot});
+    if (roles)
+      store(slotRole(p, values), roles, {slot});
     Values q;
     for (int a = 0; a < 3; ++a)
       q.push_back(roundeven(mulf(extract(p, a), scale)));
@@ -1610,6 +1624,118 @@ void Force::mark(int phase) {
   });
 }
 
+// The role byte of a staged particle: bit k for role k of roleInfo.
+Value Force::slotRole(Value p, ArrayRef<Value> values) {
+  Value role = ci(0);
+  int table = 0;
+  for (auto [k, c] : llvm::enumerate(roleInfo.classes)) {
+    Value bit;
+    if (!c.table) {
+      // Staging packs the first f32 input beside the position.
+      Value value = c.parameter == positionParameter ? extract(p, 3)
+                                                     : values[c.parameter];
+      // A NaN takes the role, so that its pairs stay.
+      bit = cmpf(CmpFPredicate::UNE, value, cf(0));
+    } else {
+      Value type = values[c.parameter];
+      Value word = load(typeRoles, {cx(table++)});
+      Value inside = cmpi(CmpIPredicate::ult, type, ci(c.types));
+      Value set = cmpi(CmpIPredicate::ne,
+                       andi(shrui(word, andi(type, ci(31))), ci(1)), ci(0));
+      // A type outside the table takes the role.
+      bit = ori(notNarrow(inside), set);
+    }
+    role = ori(role, select(bit, ci(1 << k), ci(0)));
+  }
+  return arith::TruncIOp::create(b, loc, b.getI8Type(), role);
+}
+
+// The sources of the group that share a role with the lane's target. Every
+// lane of the warp screens the same group, and lane l votes for source l.
+Value Force::roleMask(Value group, Value targetRole) {
+  Value slot = minui(addi(group, indexCast(index, lane)), cx(panel - 1));
+  Value source = arith::ExtUIOp::create(b, loc, i32, load(roles, {slot}));
+  Value target = arith::ExtUIOp::create(b, loc, i32, targetRole);
+  Value allowed = ci(0);
+  for (int k = 0; k < int(roleInfo.classes.size()); ++k) {
+    auto has = [&](Value r) {
+      return cmpi(CmpIPredicate::ne, andi(r, ci(1 << k)), ci(0));
+    };
+    Value votes = emitWarpBallot(b, loc, has(source));
+    allowed = ori(allowed, select(has(target), votes, ci(0)));
+  }
+  return allowed;
+}
+
+// The types whose row or column of a table role has an entry that is not
+// zero, from the table that the region reads at this launch.
+void Force::stageTypeRoles() {
+  int tables = llvm::count_if(
+      roleInfo.classes, [](const TowersRoleClass &c) { return bool(c.table); });
+  if (!tables)
+    return;
+  ifThen(cmpi(CmpIPredicate::eq, tid, cx(0)), [&] {
+    for (int k = 0; k < tables; ++k)
+      store(ci(0), typeRoles, {cx(k)});
+  });
+  gpu::BarrierOp::create(b, loc);
+  int k = 0;
+  for (auto &c : roleInfo.classes) {
+    if (!c.table)
+      continue;
+    Value table = mapping.lookup(c.table);
+    auto type = cast<MemRefType>(table.getType());
+    int64_t n = c.types;
+    Value bits = forLoop(tid, cx(n * n), cx(workers), {ci(0)},
+                         [&](Value i, ValueRange acc) {
+      Value row = divui(i, cx(n)), column = remui(i, cx(n));
+      auto read = [&] {
+        Value value = load(table, {row, column});
+        Value nonzero = cb(false);
+        if (auto vec = dyn_cast<VectorType>(value.getType())) {
+          for (int e = 0; e < vec.getNumElements(); ++e)
+            nonzero = ori(nonzero,
+                          cmpf(CmpFPredicate::UNE, extract(value, e),
+                               createZero(b, loc, vec.getElementType())));
+        } else
+          nonzero = cmpf(CmpFPredicate::UNE, value,
+                         createZero(b, loc, value.getType()));
+        Value pair = ori(shli(ci(1), indexCast(i32, row)),
+                         shli(ci(1), indexCast(i32, column)));
+        return Values{select(nonzero, pair, ci(0))};
+      };
+      Values found;
+      if (type.hasStaticShape())
+        found = read();
+      else {
+        Value inside =
+            andi(cmpi(CmpIPredicate::ult, row,
+                      memref::DimOp::create(b, loc, table, 0)),
+                 cmpi(CmpIPredicate::ult, column,
+                      memref::DimOp::create(b, loc, table, 1)));
+        found = ifElse({i32}, inside, read, [&] { return Values{ci(0)}; });
+      }
+      return Values{ori(acc[0], found[0])};
+    })[0];
+    for (int d : {16, 8, 4, 2, 1})
+      bits = ori(bits,
+                 shuffle(gpu::ShuffleMode::XOR, bits, ci(d), ci(32)).first);
+    Value slot = cx(k++);
+    ifThen(andi(cmpi(CmpIPredicate::eq, lane, ci(0)),
+                cmpi(CmpIPredicate::ne, bits, ci(0))),
+           [&] {
+             Value ptr = LLVM::IntToPtrOp::create(
+                 b, loc, LLVM::LLVMPointerType::get(context, 3),
+                 addi(baseAddress(typeRoles),
+                      muli(indexCast(i64, slot), cl(4))));
+             LLVM::AtomicRMWOp::create(b, loc, LLVM::AtomicBinOp::_or, ptr,
+                                       bits, LLVM::AtomicOrdering::monotonic,
+                                       "block");
+           });
+  }
+  gpu::BarrierOp::create(b, loc);
+}
+
 Value Force::visitTile(Value sc, Value tc, Value sb, Value tb, Value home,
                        Value lower, Value lastTile) {
   auto barrier = [&] { gpu::BarrierOp::create(b, loc); };
@@ -1692,6 +1818,8 @@ Value Force::visitTile(Value sc, Value tc, Value sb, Value tb, Value home,
   // Empty warps take no target loads, matrix instructions or mask counts.
   auto screen = [&]() {
     Values operands = targetOperands(target);
+    Value targetRole =
+        roles ? load(roles, {addi(cx(panel), target)}) : Value();
     Values masks;
     Value counts = ci(0);
     for (int j = 0; j < groups; ++j) {
@@ -1716,6 +1844,8 @@ Value Force::visitTile(Value sc, Value tc, Value sb, Value tb, Value home,
               LLVM::AsmDialectAttr(), ArrayAttr())
               .getResult(0);
       m = select(keep, andi(m, range), ci(0));
+      if (roles)
+        m = andi(m, roleMask(cx(32 * j), targetRole));
       masks.push_back(m);
       counts = addi(counts, addi(select(cmpi(CmpIPredicate::ne, m, ci(0)),
                                         ci(1 << 18), ci(0)),
@@ -2066,6 +2196,16 @@ void Force::bind(ValueRange args) {
 // their original addresses and types.
 void Force::stageParameters(gpu::GPUFuncOp fn) {
   int64_t fixed = fixedBytes + (separateResidual() ? 12 * (panel + stripe) : 0);
+  roles = typeRoles = Value();
+  if (roleInfo) {
+    roles = shared(fn, {panel + stripe}, b.getI8Type());
+    int tables = llvm::count_if(
+        roleInfo.classes, [](const TowersRoleClass &c) { return bool(c.table); });
+    if (tables)
+      typeRoles = shared(fn, {tables}, i32);
+    // From the table of this launch, before it is staged.
+    stageTypeRoles();
+  }
   for (auto [i, v] : llvm::enumerate(parameters)) {
     Type t = term.getKernel().front().getArgument(2 + 2 * i).getType();
     tileParameters.push_back(static_cast<int>(i) == positionParameter
@@ -2767,6 +2907,49 @@ LogicalResult Force::emit() {
   if (!g.host && fixedBytes > 48 * 1024)
     return term.emitError("TOWERS force tile exceeds static workgroup storage");
   getUsedValuesDefinedAbove(term.getKernel(), term.getKernel(), captures);
+  // The roles are a property of the region's IR; a region without proven
+  // roles keeps the screen of before (D[towers-pair-roles]).
+  if (requestRoles && !g.host) {
+    roleInfo = analyzeTowersPairRoles(term, typeCount);
+    for (auto &c : roleInfo.classes) {
+      bool ok = c.table ? !matchPattern(c.table, m_Constant()) &&
+                              llvm::is_contained(captures, c.table) &&
+                              body.getArgument(2 + 2 * c.parameter)
+                                  .getType()
+                                  .isInteger(32)
+                        : body.getArgument(2 + 2 * c.parameter).getType() == f32;
+      if (!ok) {
+        roleInfo = {};
+        roleInfo.reason = "a role input is not an f32 field or an i32 type "
+                          "indexing a run-time table";
+        break;
+      }
+    }
+    int64_t bytes = panel + stripe + 4 * towersMaxRoles;
+    if (roleInfo && fixedBytes + bytes > 48 * 1024) {
+      roleInfo = {};
+      roleInfo.reason = "the role arrays would take the tile past 48 KiB of "
+                        "static shared memory";
+    }
+    if (roleInfo)
+      fixedBytes += bytes;
+    // The decision of this kernel, for the setup report and the refusal of
+    // a requested "ON" (D[towers-pair-roles]).
+    if (auto top = b.getBlock()->getParentOp()->getParentOfType<ModuleOp>()) {
+      Builder a(top.getContext());
+      top->setAttr("mdir.towers_pair_roles_decision",
+                   a.getDictionaryAttr(
+                       {a.getNamedAttr("kernel",
+                                       a.getStringAttr(observer() ? observerName()
+                                                       : fused()  ? "towers_force_virial"
+                                                                  : "towers_force")),
+                        a.getNamedAttr("value",
+                                       a.getStringAttr(roleInfo ? "ON" : "OFF")),
+                        a.getNamedAttr("reason",
+                                       a.getStringAttr(roleInfo ? "proven"
+                                                               : roleInfo.reason))}));
+    }
+  }
   if (correction)
     getUsedValuesDefinedAbove(correction.getKernel(), correction.getKernel(),
                               captures);

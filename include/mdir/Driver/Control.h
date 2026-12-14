@@ -271,6 +271,9 @@ struct TowersShape {
   std::string cellHeight;
   std::string pack;
   std::string screen = "AUTO";
+  /// Whether the screen drops the pairs whose particles share no role of the
+  /// pair region: "AUTO", "ON", or "OFF" (D[towers-pair-roles]).
+  std::string pairRoles = "AUTO";
 };
 
 /// The pins of an inline table, with strings in their original spelling.

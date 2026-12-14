@@ -35,6 +35,10 @@ struct TowersForceShape {
   /// Leave certified per-atom force words for the following bonded kernel.
   bool keepForceWords = false;
   bool scalarScreen = false;
+  /// Drop the candidates whose particles share no role of the pair region
+  /// (D[towers-pair-roles]). Without roles proven from the region's IR the
+  /// screen stays as it is.
+  bool pairRoles = false;
 
   // Compact only lists that can fill 128 four-row blocks. Smaller lists
   // need the parallelism of one thread per pair (D431).

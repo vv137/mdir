@@ -67,6 +67,12 @@ llvm::Expected<std::string> mdir::tool::getExecutionPins(StringRef path) {
         return llvm::createStringError("invalid TOWERS pack");
       os << "pack = \"" << *pack << "\", ";
     }
+    // Whether the screen took the roles (D[towers-pair-roles]).
+    if (auto roles = shape->getString("pair_roles")) {
+      if (roles != "ON" && roles != "OFF" && roles != "AUTO")
+        return llvm::createStringError("invalid TOWERS pair roles");
+      os << "pair_roles = \"" << *roles << "\", ";
+    }
     // The screen resolved for the device (D442), which AUTO may choose
     // differently on another one (D460).
     auto screen = shape->getString("screen");

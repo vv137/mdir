@@ -7,6 +7,7 @@
 #include "mdir/Conversion/TowersBuild.h"
 #include "mdir/Dialect/MDExec/MDExecOps.h"
 #include "mdir/Driver/System.h"
+#include "llvm/Support/JSON.h"
 #include <memory>
 #include <string>
 #include <vector>
@@ -27,6 +28,13 @@ struct TowersSpecialization {
 
   std::string fingerprint() const;
   llvm::Expected<TowersBuffers> bindInputs() const;
+  /// The setup rule of D[towers-pair-roles] for a requested "AUTO", "ON" or
+  /// "OFF": the report, and in `on` whether the screen takes the roles.
+  llvm::Expected<llvm::json::Object> resolvePairRoles(llvm::StringRef requested,
+                                                      bool &on) const;
+  /// Whether each TOWERS kernel of the program (force, force with virial,
+  /// energy, virial) takes the roles at `shape`, and if not, why.
+  llvm::json::Array pairRoleKernels(const driver::TowersShape &shape) const;
   llvm::Expected<std::string> compileRebuild(bool widePack) const;
   llvm::Expected<std::vector<TowersCandidateImages>>
   compileForces(llvm::ArrayRef<driver::TowersShape> shapes,

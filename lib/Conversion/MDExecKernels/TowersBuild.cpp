@@ -971,6 +971,7 @@ public:
                            forceRecords, forceResidency, packedChargeType,
                            certifyForce, exclusions,     forceSplit};
     shape.scalarScreen = scalarScreen;
+    shape.pairRoles = pairRoles;
     auto emit = [&](ArrayRef<mdir::md_exec::PairForOp> regions,
                     TowersOutput output) {
       shape.output = output;

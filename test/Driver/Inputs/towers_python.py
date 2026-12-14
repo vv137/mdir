@@ -140,7 +140,10 @@ def against_cli(box, ensemble):
     assert program.plan["neighbor_structure"] == effective["neighbor_structure"] == "towers"
     for field in ("requested", "source", "effective", "selection", "grid_bins"):
         assert program.plan["towers_shape"][field] == effective["towers_shape"][field], field
-    assert program.plan["towers_shape"]["effective"] == dict(PINS, screen="SCALAR")
+    # Every particle of these waters is charged: AUTO keeps the roles off
+    # (D[towers-pair-roles]).
+    assert program.plan["towers_shape"]["effective"] == dict(
+        PINS, screen="SCALAR", pair_roles="OFF")
     assert program.plan["towers_cell_height"] == effective["towers_cell_height"] == "FULL"
 
     simulation = mdir.Simulation(program)
@@ -183,7 +186,7 @@ def auto_and_reuse():
     assert report["requested"] == "AUTO", report
     assert report["selection"] in ("setup trial", "single candidate",
                                    "derived shape (no force-only region)"), report
-    assert set(report["effective"]) == set(PINS), report
+    assert set(report["effective"]) == set(PINS) | {"pair_roles"}, report
     assert program.plan["towers_cell_height"] == report["effective"]["cell_height"]
     assert program.plan["step_graph"] == "LAUNCH"
     first = mdir.Simulation(program)
@@ -276,7 +279,7 @@ def validation():
             lambda: setattr(execution, "towers_shape", unknown),
             "unknown keyword 'other' in [towers_shape]\n"
             "valid keywords: threads, blocks_per_sm, stripe, panel, records, split, "
-            "cell_height, pack, screen\n"
+            "cell_height, pack, screen, pair_roles\n"
             "try 'mdir template md' or 'mdir template amber' for a control file "
             "with the supported keywords")
     bad = {"pack": "HUGE"}

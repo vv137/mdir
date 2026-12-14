@@ -327,6 +327,9 @@ Object fields(const TowersShape &s, bool provenance) {
                               : Value(s.pack.empty() ? "AUTO" : s.pack);
   result["screen"] = provenance ? Value(s.screen == "AUTO" ? "AUTO" : "control")
                                 : Value(s.screen);
+  result["pair_roles"] =
+      provenance ? Value(s.pairRoles == "AUTO" ? "AUTO" : "control")
+                 : Value(s.pairRoles);
   result["cell_height"] =
       provenance ? Value(s.cellHeight.empty() ? "AUTO" : "control")
                  : Value(s.cellHeight.empty() ? "AUTO" : s.cellHeight);
@@ -760,6 +763,48 @@ mdir::compiler::checkTowersShape(const Control &control, const System &system,
                                           cache, &timedVirial);
   if (!spec)
     return spec.takeError();
+  // The screen's roles (D[towers-pair-roles]), resolved before the trial
+  // so that it times the kernels that the run takes.
+  if (*spec) {
+    bool on = false;
+    auto roles = spec->resolvePairRoles(given.pairRoles, on);
+    if (!roles)
+      return roles.takeError();
+    for (auto &candidate : candidates)
+      candidate.pairRoles = on ? "ON" : "OFF";
+    shape->pairRoles = on ? "ON" : "OFF";
+#if MDIR_HAS_CUDA
+    // The roles take shared memory of their own. A launch that was pinned
+    // in full and fits without them keeps them off under AUTO, so that an
+    // input that ran before still runs.
+    if (on && given.pairRoles == "AUTO" && candidates.size() == 1) {
+      auto images = spec->compileForces({*shape}, /*includeRetries=*/false);
+      if (!images)
+        return images.takeError();
+      auto check = checkRegisters((*limits)->device, *shape,
+                                  (*images)[0].force, timedVirial,
+                                  /*require=*/false);
+      if (!check)
+        return check.takeError();
+      if (check->getInteger("resident_blocks").value_or(0) <
+          shape->blocksPerSM) {
+        candidates[0].pairRoles = shape->pairRoles = "OFF";
+        (*roles)["value"] = "OFF";
+        (*roles)["reason"] =
+            "the pinned launch does not keep its resident blocks with them";
+      }
+    }
+#endif
+    result["pair_roles_choice"] = std::move(*roles);
+  } else {
+    if (given.pairRoles == "ON")
+      return refusal("pair_roles = \"ON\" needs a force-only pair region");
+    shape->pairRoles = "OFF";
+    result["pair_roles_choice"] =
+        Object{{"requested", given.pairRoles},
+               {"value", "OFF"},
+               {"reason", "no force-only region"}};
+  }
   if (!*spec) {
     if (setup) {
       auto frame = createTowersTrial((*limits)->device, system, layout, {});
@@ -879,6 +924,23 @@ mdir::compiler::checkTowersShape(const Control &control, const System &system,
         return occupancyRefusal(firstRegs, firstBlocks, shape->blocksPerSM);
     }
     result["register_check"] = std::move(*compiled);
+    // Each kernel's own decision at the chosen launch (D[towers-pair-roles]):
+    // a requested "ON" refuses a kernel without the roles, and AUTO records
+    // why that kernel keeps the screen of before.
+    if (shape->pairRoles == "ON") {
+      llvm::json::Array kernels = spec->pairRoleKernels(*shape);
+      for (const llvm::json::Value &k : kernels) {
+        const Object *entry = k.getAsObject();
+        if (given.pairRoles == "ON" && entry->getString("value") != "ON")
+          return refusal(("pair_roles = \"ON\", but the " +
+                          entry->getString("kernel").value_or("").str() +
+                          " kernel takes no roles: " +
+                          entry->getString("reason").value_or("").str())
+                             .c_str());
+      }
+      if (auto *choice = result.getObject("pair_roles_choice"))
+        (*choice)["kernels"] = std::move(kernels);
+    }
   }
   if (resolved) {
     resolved->launch = *shape;

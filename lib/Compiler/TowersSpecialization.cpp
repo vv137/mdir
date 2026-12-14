@@ -4,6 +4,7 @@
 #include "mdir/Conversion/GPUToBinary.h"
 #include "mdir/Conversion/MDExecKernels.h"
 #include "mdir/Conversion/TowersForce.h"
+#include "mdir/Conversion/TowersRoles.h"
 #include "mdir/Dialect/MD/MDOps.h"
 #include "mdir/Driver/RigidUnits.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
@@ -19,9 +20,11 @@
 #include "mlir/Transforms/RegionUtils.h"
 #include "llvm/ADT/bit.h"
 #include "llvm/ADT/StringSet.h"
+#include "llvm/Support/FormatVariadic.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/Support/Format.h"
 #include <algorithm>
+#include <map>
 
 using namespace mlir;
 using namespace mdir;
@@ -76,7 +79,8 @@ std::string shapeModuleStem(const TowersShape &shape) {
           llvm::Twine(std::min<int64_t>(2, shape.blocksPerSM)) + "_s" +
           llvm::Twine(shape.split) + "_p" + llvm::Twine(shape.panel) + "_st" +
           llvm::Twine(shape.stripe) + "_r" + llvm::Twine(shape.records) + "_" +
-          (shape.screen == "SCALAR" ? "scalar" : "mma"))
+          (shape.screen == "SCALAR" ? "scalar" : "mma") +
+          (shape.pairRoles == "ON" ? "_roles" : ""))
       .str();
 }
 
@@ -219,6 +223,191 @@ mdir::compiler::TowersSpecialization::bindInputs() const {
                                captures.getArrayRef());
 }
 
+// The setup rule of D[towers-pair-roles]: the roles that the IR of the pair
+// region proves, and the particles that take each of them in the setup
+// frame's inputs. "AUTO" takes the roles when two particles share none.
+llvm::Expected<llvm::json::Object>
+mdir::compiler::TowersSpecialization::resolvePairRoles(
+    llvm::StringRef requested, bool &on) const {
+  using llvm::json::Object;
+  on = false;
+  Object report{{"requested", requested.str()}};
+  if (requested == "OFF") {
+    report["value"] = "OFF";
+    report["reason"] = "control";
+    return report;
+  }
+  auto roles = kernels::analyzeTowersPairRoles(impl->term, impl->typeCount);
+  Block &body = impl->term.getKernel().front();
+  for (auto &c : roles.classes) {
+    Type t = body.getArgument(2 + 2 * c.parameter).getType();
+    if (c.table ? !t.isInteger(32) : !t.isF32()) {
+      roles = {};
+      roles.reason = "a role input of an unsupported type";
+      break;
+    }
+  }
+  if (!roles) {
+    if (requested == "ON")
+      return llvm::createStringError(
+          "towers_shape: pair_roles = \"ON\" needs a pair region that is "
+          "zero by the roles of its particles: %s",
+          roles.reason.c_str());
+    report["value"] = "OFF";
+    report["reason"] = roles.reason;
+    return report;
+  }
+  SmallVector<Value> tables;
+  for (auto &c : roles.classes)
+    if (c.table)
+      tables.push_back(c.table);
+  auto fields = bindTowersTrialInputs(impl->program, impl->fields, {});
+  if (!fields)
+    return fields.takeError();
+  auto data = bindTowersTrialInputs(impl->program, {}, tables);
+  if (!data)
+    return data.takeError();
+  // The types that take each table role.
+  SmallVector<uint32_t> typeRoles;
+  for (auto [k, table] : llvm::enumerate(tables)) {
+    auto type = cast<MemRefType>(table.getType());
+    auto vec = dyn_cast<VectorType>(type.getElementType());
+    int64_t width = vec ? vec.getNumElements() : 1;
+    int64_t rows = type.getDimSize(0), columns = type.getDimSize(1);
+    const auto &bytes = data->values[k];
+    if (int64_t(bytes.size()) != rows * columns * width * 4)
+      return llvm::createStringError("towers_shape: unexpected type table");
+    const float *x = reinterpret_cast<const float *>(bytes.data());
+    uint32_t bits = 0;
+    for (int64_t i = 0; i < rows; ++i)
+      for (int64_t j = 0; j < columns; ++j)
+        for (int64_t e = 0; e < width; ++e)
+          if (!(x[(i * columns + j) * width + e] == 0.0f))
+            bits |= (1u << i) | (1u << j);
+    typeRoles.push_back(bits);
+  }
+  int64_t n = impl->layout.atoms;
+  std::map<unsigned, int64_t> patterns;
+  for (int64_t i = 0; i < n; ++i) {
+    unsigned role = 0;
+    int table = 0;
+    for (auto [k, c] : llvm::enumerate(roles.classes)) {
+      const auto &bytes = fields->values[c.parameter];
+      bool has;
+      if (c.table) {
+        int32_t type = reinterpret_cast<const int32_t *>(bytes.data())[i];
+        has = type < 0 || type >= c.types || (typeRoles[table] >> type) & 1;
+        ++table;
+      } else {
+        has = !(reinterpret_cast<const float *>(bytes.data())[i] == 0.0f);
+      }
+      role |= unsigned(has) << k;
+    }
+    ++patterns[role];
+  }
+  bool disjoint = false;
+  for (auto [p, np] : patterns)
+    for (auto [q, nq] : patterns)
+      if (!(p & q) && (p != q || np > 1))
+        disjoint = true;
+  llvm::json::Array classes;
+  for (auto &c : roles.classes)
+    classes.push_back(Object{
+        {"input", c.parameter},
+        {"kind", c.table ? "type with a nonzero row of a table" : "nonzero"},
+        {"types", c.table ? llvm::json::Value(c.types) : llvm::json::Value(nullptr)}});
+  Object counts;
+  for (auto [p, np] : patterns) {
+    std::string key = "{";
+    for (int k = 0; k < int(roles.classes.size()); ++k)
+      if (p >> k & 1)
+        key += (key.size() > 1 ? "," : "") + std::to_string(k);
+    counts[key + "}"] = np;
+  }
+  report["roles"] = std::move(classes);
+  report["particles_by_roles"] = std::move(counts);
+  report["pairs_sharing_none"] = disjoint;
+  on = requested == "ON" || disjoint;
+  report["value"] = on ? "ON" : "OFF";
+  report["reason"] = requested == "ON" ? "control"
+                     : disjoint ? "two particles of the setup frame share no role"
+                                : "every two particles share a role";
+  return report;
+}
+
+// Emit each pair region's kernels as the run lowers them (TowersDispatch)
+// and read the decision that the emitter records (D[towers-pair-roles]).
+llvm::json::Array mdir::compiler::TowersSpecialization::pairRoleKernels(
+    const TowersShape &shape) const {
+  using llvm::json::Object;
+  llvm::json::Array kernels;
+  llvm::StringSet<> seen;
+  SmallVector<md_exec::PairForOp> regions;
+  impl->module->walk([&](md_exec::PairForOp op) {
+    // The correction is the setup's own clone over the excluded set, not a
+    // kernel of the run.
+    if (op != impl->correction)
+      regions.push_back(op);
+  });
+  auto components = [](Type type) -> int64_t {
+    if (auto vector = dyn_cast<VectorType>(type))
+      return vector.getNumElements();
+    return 1;
+  };
+  for (md_exec::PairForOp op : regions) {
+    kernels::TowersForceShape launch{
+        int(shape.panel), int(shape.stripe), int(shape.threads),
+        int(shape.records), int(std::min<int64_t>(2, shape.blocksPerSM)),
+        false, true, impl->exclusions, int(shape.split)};
+    launch.scalarScreen = shape.screen == "SCALAR";
+    launch.pairRoles = true;
+    launch.movingDispatch = true;
+    launch.indexedExclusions = impl->exclusions != 0;
+    launch.typeCount = impl->typeCount;
+    for (auto [j, type] : llvm::enumerate(op.getResultTypes()))
+      if (op.getOuts().size() == 1 && isa<VectorType>(type) &&
+          (components(type) == 3 || components(type) == 9))
+        launch.virialYield = 1 + j;
+    unsigned count = op.getKernel().front().getTerminator()->getNumOperands();
+    for (unsigned i = 0; i < count; ++i) {
+      bool force = i < op.getOuts().size();
+      if (int(i) == launch.virialYield)
+        continue;
+      unsigned reduction = i - op.getOuts().size();
+      Type type = force ? Type() : op.getResult(reduction).getType();
+      launch.output = force                    ? kernels::TowersOutput::Force
+                      : !isa<VectorType>(type) ? kernels::TowersOutput::Energy
+                      : components(type) == 9  ? kernels::TowersOutput::TensorVirial
+                                               : kernels::TowersOutput::DiagonalVirial;
+      launch.yieldIndex = i;
+      std::string diagnostic;
+      ScopedDiagnosticHandler handler(&impl->context, [&](Diagnostic &d) {
+        diagnostic += d.str();
+      });
+      OwningOpRef<ModuleOp> temp(ModuleOp::create(op.getLoc()));
+      Object entry;
+      if (failed(kernels::emitTowersBuild(*temp, impl->layout)) ||
+          failed(kernels::emitTowersForce(*temp, impl->layout, op, launch,
+                                          false, {}))) {
+        entry = Object{{"kernel", "unknown"},
+                       {"value", "UNCHECKED"},
+                       {"reason", "could not emit at setup: " + diagnostic}};
+      } else if (auto d = (*temp)->getAttrOfType<DictionaryAttr>(
+                     "mdir.towers_pair_roles_decision")) {
+        entry = Object{{"kernel", d.getAs<StringAttr>("kernel").str()},
+                       {"value", d.getAs<StringAttr>("value").str()},
+                       {"reason", d.getAs<StringAttr>("reason").str()}};
+      } else {
+        continue;
+      }
+      std::string key = llvm::formatv("{0}", llvm::json::Value(Object(entry))).str();
+      if (seen.insert(key).second)
+        kernels.push_back(std::move(entry));
+    }
+  }
+  return kernels;
+}
+
 llvm::Expected<std::string>
 mdir::compiler::TowersSpecialization::compileRebuild(bool widePack) const {
   std::string diagnostic;
@@ -272,6 +461,7 @@ mdir::compiler::TowersSpecialization::compileForces(
         impl->exclusions,
         int(shape.split)};
     launch.scalarScreen = shape.screen == "SCALAR";
+    launch.pairRoles = shape.pairRoles == "ON";
     launch.movingDispatch = true;
     launch.indexedExclusions = impl->exclusions != 0;
     launch.typeCount = impl->typeCount;

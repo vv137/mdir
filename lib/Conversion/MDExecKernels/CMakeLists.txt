@@ -6,6 +6,7 @@ add_mlir_conversion_library(MDIRMDExecKernels
   GroupsBuild.cpp
   TowersBuild.cpp
   TowersForce.cpp
+  TowersRoles.cpp
   MatrixBuild.cpp
   HostPairLanes.cpp
   MDAlgLowering.cpp

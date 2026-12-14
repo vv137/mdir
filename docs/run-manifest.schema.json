@@ -573,6 +573,7 @@
                 "split": {"enum": [1, 2]},
                 "pack": {"enum": ["COMPACT", "WIDE", "AUTO"]},
                 "screen": {"enum": ["MMA", "SCALAR"]},
+                "pair_roles": {"enum": ["ON", "OFF"]},
                 "cell_height": {
                   "enum": [
                     "FULL",
@@ -635,6 +636,30 @@
                 },
                 "launch_candidates": {"type": "array", "items": {"type": "object"}},
                 "screen_reason": {"type": "string"},
+                "pair_roles_choice": {
+                  "type": "object",
+                  "required": ["requested", "value", "reason"],
+                  "properties": {
+                    "requested": {"enum": ["AUTO", "ON", "OFF"]},
+                    "value": {"enum": ["ON", "OFF"]},
+                    "reason": {"type": "string"},
+                    "roles": {"type": "array", "items": {"type": "object"}},
+                    "particles_by_roles": {"type": "object"},
+                    "pairs_sharing_none": {"type": "boolean"},
+                    "kernels": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["kernel", "value", "reason"],
+                        "properties": {
+                          "kernel": {"type": "string"},
+                          "value": {"enum": ["ON", "OFF", "UNCHECKED"]},
+                          "reason": {"type": "string"}
+                        }
+                      }
+                    }
+                  }
+                },
                 "register_check": {
                   "type": ["object", "string"],
                   "properties": {
