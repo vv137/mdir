@@ -1528,7 +1528,7 @@ the matrix evaluation. The subsequent physical cutoff and force computation
 use the original staged coordinates.
 
 The screen also drops candidates whose pair term is zero at every distance
-(D[towers-pair-roles]). Let $y_{ij}$ be any output of the pair region at
+(D480). Let $y_{ij}$ be any output of the pair region at
 the pair $\{i,j\}$: a force component, an energy, or a virial component.
 A *role* $c\in\{1,\dots,m_\mathrm r\}$ ($m_\mathrm r\le4$) is a predicate
 of one particle's inputs, either a scalar input that is not zero (a charge

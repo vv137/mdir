@@ -225,7 +225,7 @@ The multi-block sequence remains available for parallel wide recovery.
 D442 uses the same lattice, padded cutoff and source masks
 on devices with the matrix instruction and on devices with the scalar screen.
 
-With `towers_shape.pair_roles` on (D[towers-pair-roles]), each source
+With `towers_shape.pair_roles` on (D480), each source
 group also votes one mask per role of the pair region (at most four, from
 `analyzeTowersPairRoles` in `lib/Conversion/MDExecKernels/TowersRoles.cpp`).
 The screen ANDs the candidate mask with the masks of the roles the target

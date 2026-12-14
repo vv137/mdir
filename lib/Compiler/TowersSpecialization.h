@@ -28,7 +28,7 @@ struct TowersSpecialization {
 
   std::string fingerprint() const;
   llvm::Expected<TowersBuffers> bindInputs() const;
-  /// The setup rule of D[towers-pair-roles] for a requested "AUTO", "ON" or
+  /// The setup rule of D480 for a requested "AUTO", "ON" or
   /// "OFF": the report, and in `on` whether the screen takes the roles.
   llvm::Expected<llvm::json::Object> resolvePairRoles(llvm::StringRef requested,
                                                       bool &on) const;

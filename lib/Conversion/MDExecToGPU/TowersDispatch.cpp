@@ -250,7 +250,7 @@ struct Dispatch {
         failed(emitTowersForce(*temp, g, op, shape, false, {})))
       return failure();
     // A kernel that does not take the roles, under a requested "ON"
-    // (D[towers-pair-roles]).
+    // (D480).
     if (auto decision = (*temp)->getAttrOfType<DictionaryAttr>(
             "mdir.towers_pair_roles_decision");
         decision && module->hasAttr("mdir.towers_pair_roles_required") &&

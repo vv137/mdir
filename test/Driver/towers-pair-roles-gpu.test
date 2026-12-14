@@ -1,5 +1,5 @@
 # REQUIRES: python-api, cuda
-# The roles of the TOWERS screen (D[towers-pair-roles]): with and without
+# The roles of the TOWERS screen (D480): with and without
 # them, the forces on the waters of alanine dipeptide in OPC water at the
 # input frame are identical, under NVT and NPT, with both screens (the
 # solute's and the energies within binary32 roundings of other terms); AUTO

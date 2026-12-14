@@ -36,7 +36,7 @@ struct TowersForceShape {
   bool keepForceWords = false;
   bool scalarScreen = false;
   /// Drop the candidates whose particles share no role of the pair region
-  /// (D[towers-pair-roles]). Without roles proven from the region's IR the
+  /// (D480). Without roles proven from the region's IR the
   /// screen stays as it is.
   bool pairRoles = false;
 

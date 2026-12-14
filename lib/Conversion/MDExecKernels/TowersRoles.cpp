@@ -1,4 +1,4 @@
-// The roles of a TOWERS pair region (D[towers-pair-roles]).
+// The roles of a TOWERS pair region (D480).
 //
 // For every value v of the region the analysis keeps a set Z(v) of clauses.
 // A clause is a conjunction of atoms "particle e of the pair lacks role c",

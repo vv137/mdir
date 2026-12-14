@@ -1,4 +1,4 @@
-"""The roles of the TOWERS screen (D[towers-pair-roles]).
+"""The roles of the TOWERS screen (D480).
 
 Alanine dipeptide in OPC water mixes the three role sets of a charge and
 Lennard-Jones: the oxygens of the waters take Lennard-Jones alone, their

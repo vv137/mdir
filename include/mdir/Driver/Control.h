@@ -272,7 +272,7 @@ struct TowersShape {
   std::string pack;
   std::string screen = "AUTO";
   /// Whether the screen drops the pairs whose particles share no role of the
-  /// pair region: "AUTO", "ON", or "OFF" (D[towers-pair-roles]).
+  /// pair region: "AUTO", "ON", or "OFF" (D480).
   std::string pairRoles = "AUTO";
 };
 

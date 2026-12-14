@@ -1,6 +1,6 @@
 // The roles of the particles of a TOWERS pair region: the interactions that
 // a pair contributes only when both of its particles take part in them
-// (D[towers-pair-roles]).
+// (D480).
 #pragma once
 
 #include "mdir/Dialect/MDExec/MDExecOps.h"

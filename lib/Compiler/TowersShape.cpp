@@ -763,7 +763,7 @@ mdir::compiler::checkTowersShape(const Control &control, const System &system,
                                           cache, &timedVirial);
   if (!spec)
     return spec.takeError();
-  // The screen's roles (D[towers-pair-roles]), resolved before the trial
+  // The screen's roles (D480), resolved before the trial
   // so that it times the kernels that the run takes.
   if (*spec) {
     bool on = false;
@@ -924,7 +924,7 @@ mdir::compiler::checkTowersShape(const Control &control, const System &system,
         return occupancyRefusal(firstRegs, firstBlocks, shape->blocksPerSM);
     }
     result["register_check"] = std::move(*compiled);
-    // Each kernel's own decision at the chosen launch (D[towers-pair-roles]):
+    // Each kernel's own decision at the chosen launch (D480):
     // a requested "ON" refuses a kernel without the roles, and AUTO records
     // why that kernel keeps the screen of before.
     if (shape->pairRoles == "ON") {

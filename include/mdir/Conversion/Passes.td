@@ -642,7 +642,7 @@ def AddTowersBuild : Pass<"add-towers-build", "::mlir::ModuleOp"> {
     Option<"scalarScreen", "scalar-screen", "bool", "false", "Use the scalar lattice screen">,
     Option<"pairRoles", "pair-roles", "bool", "false",
            "Drop the candidates whose particles share no role of the pair "
-           "region (D[towers-pair-roles])">,
+           "region (D480)">,
     Option<"forcePanel", "force-panel", "int", "128", "Source slots per panel">,
     Option<"forceStripe", "force-stripe", "int", "128", "Target slots per stripe">,
     Option<"forceWorkers", "force-workers", "int", "128", "Threads per tower">,

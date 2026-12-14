@@ -42,7 +42,7 @@ shape = check('{threads=512, blocks_per_sm=2, panel=352, stripe=384, records=153
 assert shape["source"].pop("screen") == shape["requested"].pop("screen") == "AUTO"
 assert shape["effective"].pop("screen") == ("MMA" if device_capability() >= 75 else "SCALAR")
 # Argon: every particle takes Lennard-Jones, so AUTO keeps the roles off
-# (D[towers-pair-roles]).
+# (D480).
 assert shape["source"].pop("pair_roles") == shape["requested"].pop("pair_roles") == "AUTO"
 assert shape["effective"].pop("pair_roles") == "OFF", shape["pair_roles_choice"]
 assert shape["requested"] == shape["effective"]

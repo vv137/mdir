@@ -141,7 +141,7 @@ def against_cli(box, ensemble):
     for field in ("requested", "source", "effective", "selection", "grid_bins"):
         assert program.plan["towers_shape"][field] == effective["towers_shape"][field], field
     # Every particle of these waters is charged: AUTO keeps the roles off
-    # (D[towers-pair-roles]).
+    # (D480).
     assert program.plan["towers_shape"]["effective"] == dict(
         PINS, screen="SCALAR", pair_roles="OFF")
     assert program.plan["towers_cell_height"] == effective["towers_cell_height"] == "FULL"

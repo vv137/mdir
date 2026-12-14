@@ -223,7 +223,7 @@ mdir::compiler::TowersSpecialization::bindInputs() const {
                                captures.getArrayRef());
 }
 
-// The setup rule of D[towers-pair-roles]: the roles that the IR of the pair
+// The setup rule of D480: the roles that the IR of the pair
 // region proves, and the particles that take each of them in the setup
 // frame's inputs. "AUTO" takes the roles when two particles share none.
 llvm::Expected<llvm::json::Object>
@@ -336,7 +336,7 @@ mdir::compiler::TowersSpecialization::resolvePairRoles(
 }
 
 // Emit each pair region's kernels as the run lowers them (TowersDispatch)
-// and read the decision that the emitter records (D[towers-pair-roles]).
+// and read the decision that the emitter records (D480).
 llvm::json::Array mdir::compiler::TowersSpecialization::pairRoleKernels(
     const TowersShape &shape) const {
   using llvm::json::Object;

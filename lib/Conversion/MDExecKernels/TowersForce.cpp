@@ -169,7 +169,7 @@ private:
   Values parameters, tileParameters;
   int positionParameter = -1, typeParameter = -1;
   Value slotTypes;
-  // The roles of D[towers-pair-roles]: one bit per role in a byte per slot,
+  // The roles of D480: one bit per role in a byte per slot,
   // and for a table role the types whose row or column is not zero.
   bool requestRoles;
   TowersPairRoles roleInfo;
@@ -2908,7 +2908,7 @@ LogicalResult Force::emit() {
     return term.emitError("TOWERS force tile exceeds static workgroup storage");
   getUsedValuesDefinedAbove(term.getKernel(), term.getKernel(), captures);
   // The roles are a property of the region's IR; a region without proven
-  // roles keeps the screen of before (D[towers-pair-roles]).
+  // roles keeps the screen of before (D480).
   if (requestRoles && !g.host) {
     roleInfo = analyzeTowersPairRoles(term, typeCount);
     for (auto &c : roleInfo.classes) {
@@ -2934,7 +2934,7 @@ LogicalResult Force::emit() {
     if (roleInfo)
       fixedBytes += bytes;
     // The decision of this kernel, for the setup report and the refusal of
-    // a requested "ON" (D[towers-pair-roles]).
+    // a requested "ON" (D480).
     if (auto top = b.getBlock()->getParentOp()->getParentOfType<ModuleOp>()) {
       Builder a(top.getContext());
       top->setAttr("mdir.towers_pair_roles_decision",
