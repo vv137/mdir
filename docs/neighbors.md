@@ -236,7 +236,13 @@ records, the ranks and the exclusion blocks keep their order; the dropped
 pairs are those whose every output is $\pm0$ (Section 4.8 of the paper).
 On ubiquitin in OPC water at 9 Å the candidates of a force launch fall
 from 5.28 to 3.42 million (−35.1 %); on JAC, where every particle is
-charged, AUTO keeps the screen without roles.
+charged, AUTO keeps the screen without roles. Each kernel (force, force
+with virial, energy, virial) decides for itself and records why it goes
+without the roles: its region is not proven, a role input fails the type
+and capture check of the emitter, or the tile would pass 48 KiB of static
+shared memory. `pair_roles_choice.kernels` lists the decisions; ON from the
+control file refuses a build with any kernel off. A table role takes at
+most 32 types.
 
 Set `neighbor_structure = "TOWERS"` in `[execution]` for a periodic GPU run
 in mixed precision with deterministic mode off. The optional

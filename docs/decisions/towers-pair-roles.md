@@ -24,7 +24,11 @@ Each value of the region gets a set of clauses. A clause is a conjunction of ato
 
 The yields must be zero for each of the $2^{m_\mathrm r}$ choices of one lacking endpoint per role. A region that the analysis does not cover gets no roles, and its screen is the screen of before. Examples are a custom pair expression that does not vanish with the charges, a soft-core term, or an operation that the analysis does not know. No molecule or residue names enter. Virtual sites are particles (D68) and take their own roles.
 
-Each kernel analyzes its own region (force, force with virial, energy). Only a kernel whose region is proven takes the roles.
+Each kernel analyzes its own region (force, force with virial, energy, virial). Only a kernel whose region is proven takes the roles. A kernel goes without them for one of three reasons, which it records: the analysis does not prove its region; a role input is not an f32 field or an i32 type indexing a run-time table (the type and capture check of the emitter); or the role arrays would take its tile past 48 KiB of static shared memory. The setup emits every TOWERS kernel of the program at the chosen launch and lists each one's decision in `pair_roles_choice.kernels` (kernel, value, reason), in the log line and the manifest. `pair_roles = "ON"` from the control file refuses a build in which any kernel goes without the roles, at setup and again when the run is lowered; AUTO keeps them where they are proven and records the others.
+
+The limits are four roles per region and 32 types for a table role. A region with more than four roles, or a Lennard-Jones table of more than 32 types, gets no role from the excess: with more than 32 types the Lennard-Jones table gives no role, and AUTO then decides from the charge role alone, which proves nothing for a region whose Lennard-Jones term does not vanish with the charges. No system of the Amber suite reaches that bound (Lennard-Jones types: JAC 16, Factor IX 19, Cellulose 8, STMV 20), nor ubiquitin-OPC (18); a force field with more types (CHARMM36 with many residues, say) takes no roles until the bound is raised.
+
+The finiteness rules take data as finite: a table entry and a loaded value are bounded, and so are $\sqrt{x}$ and a remainder, which the regions take of $r^2\ge0$ and by a nonzero period only. An infinite table entry (an infinite $C_{12}$ with a zero charge, say) would give NaN on the full pair list and zero under the screen; the tables of a force field are finite.
 
 ## 3. In the kernel
 
@@ -45,7 +49,7 @@ The pair loop rounds each force component to a Q18 integer word, and keeps the e
 `[execution] towers_shape` takes the field `pair_roles`:
 
 - `"AUTO"` (the default) takes the roles when the force region is proven and two particles of the setup frame share no role. A launch pinned in full that keeps its `blocks_per_sm` only without the roles keeps them off, so an input that ran before still runs (Cellulose with the shape pinned by `step-graph-size.test` is one).
-- `"ON"` takes them whenever the region is proven. It is refused otherwise, by `mdir check` and `mdir run`, and when there is no force-only region.
+- `"ON"` takes them whenever the region is proven. It is refused otherwise, by `mdir check` and `mdir run`, when there is no force-only region, and when any kernel of the build goes without the roles (section 2).
 - `"OFF"` keeps the screen of before.
 
 The log line `MDIR: TOWERS launch shape` and the manifest carry `pair_roles_choice`. It holds the request, the value, the reason, the roles (input number and kind), the particles by role set, and `pairs_sharing_none`. The effective shape gives `pair_roles`, which the replayed `[execution]` of a manifest pins. The shape cache keys the candidates with it, and the compiled module carries the attribute `mdir.towers_pair_roles`. Python takes the field in `Execution.towers_shape`.
@@ -69,6 +73,8 @@ Only the evaluations at an input frame are comparable. After the first step, the
 | ubiquitin-OPC, MMA | 3 | NVT, NPT | identical (6/6) | identical (6/6) | identical (6/6) |
 | ubiquitin-OPC, SCALAR | 1 | NVT | identical | identical | identical |
 | JAC, `ON` | 3 | NVT, NPT | identical (6/6) | identical (6/6) | identical (6/6) |
+
+The ubiquitin-OPC rows were rerun after the energy and force-with-virial kernels took the roles as well (`pair_roles_choice.kernels`: `towers_force`, `towers_force_virial` and `towers_energy` all on), against the same `main`: the force words, the energy limbs of both energy evaluations and the fused virial limbs at the input frame are identical in all seven runs.
 
 **Candidates of the screen** (the pairs that the body runs for), at the input frame, at the same pinned shape:
 

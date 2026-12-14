@@ -19,7 +19,11 @@ the forces by the size of a pair term, and the test fails.
 
 The refusals: `pair_roles = "ON"` for a pair region that the analysis
 cannot prove zero by roles (a custom pair term of a sum of an energy that
-does not vanish with the charges), and a value that is not a choice.
+does not vanish with the charges), for a build in which a kernel that
+evaluates the energy goes without the roles while the force-only kernel
+takes them (a constant energy within the cutoff), and a value that is not a
+choice. Under AUTO that build keeps the roles and records the kernels
+without them, with the reason.
 """
 
 import json
@@ -124,6 +128,7 @@ def refused(name, toml, expected):
     text = run.stdout + run.stderr
     assert run.returncode != 0 and expected in text, text
     print(f"{name} refused: {expected}")
+    return text
 
 
 BASE = f"""[input]
@@ -162,4 +167,39 @@ refused("invalid", BASE.format(pair="", roles='"MAYBE"'), "pair_roles")
 shifted = BASE.format(pair='[[energy.pair]]\nname = "shift"\n'
                       'expression = "0.001*r^2"\n', roles='"ON"')
 refused("unproven", shifted, "needs a pair region that is zero by the roles")
+# A constant energy within the cutoff: its force is zero, so the force-only
+# kernel keeps the roles, but the kernels that evaluate the energy cannot
+# drop a pair that shares no role. ON refuses the build; AUTO keeps the
+# roles where they are proven and records why the others go without them.
+constant = '[[energy.pair]]\nname = "constant"\nexpression = "0.001"\n'
+text = refused("energy kernel", BASE.format(pair=constant, roles='"ON"'),
+               "kernel takes no roles: no part of the pair region is zero")
+assert "towers_force kernel" not in text, text
+directory = work / "energy-auto"
+directory.mkdir(exist_ok=True)
+(directory / "run.toml").write_text(BASE.format(pair=constant, roles='"AUTO"'))
+run = subprocess.run([cli, "check", "--json", "run.toml"], cwd=directory,
+                     capture_output=True, text=True)
+assert run.returncode == 0, run.stdout + run.stderr
+
+
+def find(value, key):
+    if isinstance(value, dict):
+        if key in value:
+            return value[key]
+        value = list(value.values())
+    if isinstance(value, list):
+        for v in value:
+            if (found := find(v, key)) is not None:
+                return found
+    return None
+
+
+choice = find(json.loads(run.stdout), "pair_roles_choice")
+assert choice and choice["value"] == "ON", choice
+kernels = {k["kernel"]: k for k in choice["kernels"]}
+assert kernels["towers_force"]["value"] == "ON", kernels
+off = [k for k in choice["kernels"] if k["value"] == "OFF"]
+assert off and all("no part of the pair region" in k["reason"] for k in off), kernels
+print("AUTO records " + ", ".join(sorted(k["kernel"] for k in off)) + " without the roles")
 print("pair roles passed")

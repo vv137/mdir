@@ -645,7 +645,19 @@
                     "reason": {"type": "string"},
                     "roles": {"type": "array", "items": {"type": "object"}},
                     "particles_by_roles": {"type": "object"},
-                    "pairs_sharing_none": {"type": "boolean"}
+                    "pairs_sharing_none": {"type": "boolean"},
+                    "kernels": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["kernel", "value", "reason"],
+                        "properties": {
+                          "kernel": {"type": "string"},
+                          "value": {"enum": ["ON", "OFF", "UNCHECKED"]},
+                          "reason": {"type": "string"}
+                        }
+                      }
+                    }
                   }
                 },
                 "register_check": {

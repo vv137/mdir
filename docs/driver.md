@@ -565,7 +565,14 @@ keeps them off when a fully pinned launch would lose resident blocks to
 their shared memory; ON is
 refused for a region that the analysis does not prove. `pair_roles_choice`
 gives the request, the value, the reason, the roles found, the particles by
-role set, and `pairs_sharing_none`.
+role set, and `pairs_sharing_none`; with the roles on, `kernels` lists each
+TOWERS kernel (`towers_force`, `towers_force_virial`, `towers_energy`,
+`towers_virial`) with its `value` and `reason`: `"proven"`, or why it goes
+without them (its region is not proven, a role input fails the type and
+capture check, or the 48 KiB limit of static shared memory). ON from the
+control file refuses a build in which any kernel goes without the roles;
+AUTO keeps them where proven. A region takes at most four roles, and a
+table role at most 32 types.
 
 The `MDIR: TOWERS launch shape` log line and the manifest's
 `effective.towers_shape` hold the setup report. Its `requested` and `source`

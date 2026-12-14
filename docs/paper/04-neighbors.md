@@ -1554,7 +1554,14 @@ are one lacking endpoint per role in $\mathsf r_i\cup\mathsf r_j$. The
 analysis checks every one of these $2^{m_\mathrm r}$ assignments against
 every output, and an assignment must satisfy a clause. Any value that is
 not covered (a custom expression, a soft-core term, an unknown operation)
-leaves the region without roles, and the screen is the one above.
+leaves the region without roles, and the screen is the one above. Tables
+and the values loaded from them are taken as finite, as are $\sqrt{x}$ and
+a remainder, which the regions take of $r^2\ge0$ and by a nonzero period:
+an infinite table entry would give NaN on the full pair list and zero under
+the screen. Each kernel (force, force with virial, energy, virial) runs
+the analysis on its own region, and takes the roles only if its region is
+proven, its role inputs are an f32 field or an i32 type indexing a run-time
+table, and its tile stays within 48 KiB of static shared memory with them.
 
 In a mixed run the forces of the pair loop are rounded to integer words
 of the scale $2^{18}$, and the energy and the fused virial are kept in
@@ -1582,7 +1589,9 @@ or tables that change during a run (free-energy $\lambda$, a Python update,
 a reused compilation) change them too. At setup, `pair_roles = "AUTO"`
 takes the roles when two particles of the setup frame share none.
 Otherwise, on JAC for example, where every particle is charged, the force
-kernels are those without roles.
+kernels are those without roles. The setup records each kernel's decision
+and reason; `pair_roles = "ON"` refuses a build in which any kernel goes
+without them.
 
 Each surviving record holds a source mask and a header identifying
 the target, source group and candidate prefix. Dividing the prefix range
