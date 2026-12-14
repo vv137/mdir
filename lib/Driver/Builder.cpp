@@ -46,6 +46,9 @@ llvm::Error Builder::build() {
       module->setAttr("mdir.towers_scalar_screen", b.getUnitAttr());
     if (setup.launch.pairRoles == "ON")
       module->setAttr("mdir.towers_pair_roles", b.getUnitAttr());
+    // A requested "ON" refuses a kernel without the roles.
+    if (setup.launch.pairRoles == "ON" && control.towersShape.pairRoles == "ON")
+      module->setAttr("mdir.towers_pair_roles_required", b.getUnitAttr());
     if (setup.adaptiveGrid)
       module->setAttr("mdir.towers_adaptive_grid", b.getUnitAttr());
     if (control.stepGraph == "GRAPH")

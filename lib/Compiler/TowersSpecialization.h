@@ -32,6 +32,9 @@ struct TowersSpecialization {
   /// "OFF": the report, and in `on` whether the screen takes the roles.
   llvm::Expected<llvm::json::Object> resolvePairRoles(llvm::StringRef requested,
                                                       bool &on) const;
+  /// Whether each TOWERS kernel of the program (force, force with virial,
+  /// energy, virial) takes the roles at `shape`, and if not, why.
+  llvm::json::Array pairRoleKernels(const driver::TowersShape &shape) const;
   llvm::Expected<std::string> compileRebuild(bool widePack) const;
   llvm::Expected<std::vector<TowersCandidateImages>>
   compileForces(llvm::ArrayRef<driver::TowersShape> shapes,

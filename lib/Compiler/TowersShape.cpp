@@ -924,6 +924,23 @@ mdir::compiler::checkTowersShape(const Control &control, const System &system,
         return occupancyRefusal(firstRegs, firstBlocks, shape->blocksPerSM);
     }
     result["register_check"] = std::move(*compiled);
+    // Each kernel's own decision at the chosen launch (D[towers-pair-roles]):
+    // a requested "ON" refuses a kernel without the roles, and AUTO records
+    // why that kernel keeps the screen of before.
+    if (shape->pairRoles == "ON") {
+      llvm::json::Array kernels = spec->pairRoleKernels(*shape);
+      for (const llvm::json::Value &k : kernels) {
+        const Object *entry = k.getAsObject();
+        if (given.pairRoles == "ON" && entry->getString("value") != "ON")
+          return refusal(("pair_roles = \"ON\", but the " +
+                          entry->getString("kernel").value_or("").str() +
+                          " kernel takes no roles: " +
+                          entry->getString("reason").value_or("").str())
+                             .c_str());
+      }
+      if (auto *choice = result.getObject("pair_roles_choice"))
+        (*choice)["kernels"] = std::move(kernels);
+    }
   }
   if (resolved) {
     resolved->launch = *shape;

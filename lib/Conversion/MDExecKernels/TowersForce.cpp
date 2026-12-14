@@ -2920,14 +2920,35 @@ LogicalResult Force::emit() {
                         : body.getArgument(2 + 2 * c.parameter).getType() == f32;
       if (!ok) {
         roleInfo = {};
+        roleInfo.reason = "a role input is not an f32 field or an i32 type "
+                          "indexing a run-time table";
         break;
       }
     }
     int64_t bytes = panel + stripe + 4 * towersMaxRoles;
-    if (roleInfo && fixedBytes + bytes <= 48 * 1024)
-      fixedBytes += bytes;
-    else
+    if (roleInfo && fixedBytes + bytes > 48 * 1024) {
       roleInfo = {};
+      roleInfo.reason = "the role arrays would take the tile past 48 KiB of "
+                        "static shared memory";
+    }
+    if (roleInfo)
+      fixedBytes += bytes;
+    // The decision of this kernel, for the setup report and the refusal of
+    // a requested "ON" (D[towers-pair-roles]).
+    if (auto top = b.getBlock()->getParentOp()->getParentOfType<ModuleOp>()) {
+      Builder a(top.getContext());
+      top->setAttr("mdir.towers_pair_roles_decision",
+                   a.getDictionaryAttr(
+                       {a.getNamedAttr("kernel",
+                                       a.getStringAttr(observer() ? observerName()
+                                                       : fused()  ? "towers_force_virial"
+                                                                  : "towers_force")),
+                        a.getNamedAttr("value",
+                                       a.getStringAttr(roleInfo ? "ON" : "OFF")),
+                        a.getNamedAttr("reason",
+                                       a.getStringAttr(roleInfo ? "proven"
+                                                               : roleInfo.reason))}));
+    }
   }
   if (correction)
     getUsedValuesDefinedAbove(correction.getKernel(), correction.getKernel(),

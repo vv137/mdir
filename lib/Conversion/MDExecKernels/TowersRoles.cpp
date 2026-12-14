@@ -251,15 +251,26 @@ struct Analysis {
       if (r >= 0)
         c = {atom(r, 0), atom(r, 1)};
       unbound = false;
-    } else if (isa<vector::LoadOp, arith::BitcastOp, arith::SIToFPOp,
-                   arith::UIToFPOp, arith::CmpFOp, arith::CmpIOp>(op) ||
+    } else if (isa<vector::LoadOp, memref::GetGlobalOp>(op) ||
+               isa<MemRefType>(result.getType())) {
+      // A table and the data loaded from it are taken as finite, like the
+      // role tables above: a table entry that is infinite (an infinite C12
+      // with a zero charge, say) gives NaN on the full pair list and zero
+      // under the screen. The tables of the force field are finite.
+      unbound = false;
+    } else if (isa<arith::BitcastOp, arith::SIToFPOp, arith::UIToFPOp,
+                   arith::CmpFOp, arith::CmpIOp>(op) ||
                isa<IntegerType, IndexType>(
                    getElementTypeOrSelf(result.getType()))) {
       // Data and integer arithmetic: finite, and not known to be zero.
     } else if (isa<math::SqrtOp, math::ErfOp, math::ErfcOp, math::TanhOp,
                    math::SinOp, math::CosOp, math::AbsFOp, arith::RemFOp>(
                    op)) {
-      // Finite for finite operands, and not known to be zero.
+      // Finite for finite operands, and not known to be zero. sqrt of a
+      // negative operand and remf by zero give NaN; the regions take sqrt
+      // of r^2 >= 0 and remf by a nonzero period only, so these are taken
+      // as finite rather than marked unbounded, which would drop the
+      // charge role of every Ewald and reaction-field region.
     } else {
       unbound = true;
     }

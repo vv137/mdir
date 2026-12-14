@@ -249,6 +249,16 @@ struct Dispatch {
     if (failed(emitTowersBuild(*temp, g)) ||
         failed(emitTowersForce(*temp, g, op, shape, false, {})))
       return failure();
+    // A kernel that does not take the roles, under a requested "ON"
+    // (D[towers-pair-roles]).
+    if (auto decision = (*temp)->getAttrOfType<DictionaryAttr>(
+            "mdir.towers_pair_roles_decision");
+        decision && module->hasAttr("mdir.towers_pair_roles_required") &&
+        decision.getAs<StringAttr>("value").getValue() != "ON")
+      return op.emitError("towers_shape: pair_roles = \"ON\", but the ")
+             << decision.getAs<StringAttr>("kernel").getValue()
+             << " kernel takes no roles: "
+             << decision.getAs<StringAttr>("reason").getValue();
     image = temp->lookupSymbol<gpu::GPUModuleOp>("towers");
     image.setSymName(
         ("towers_site_" + Twine(ordinal) + "_" + Twine(channel)).str());

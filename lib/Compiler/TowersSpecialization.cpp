@@ -20,6 +20,7 @@
 #include "mlir/Transforms/RegionUtils.h"
 #include "llvm/ADT/bit.h"
 #include "llvm/ADT/StringSet.h"
+#include "llvm/Support/FormatVariadic.h"
 #include "llvm/ADT/Twine.h"
 #include "llvm/Support/Format.h"
 #include <algorithm>
@@ -332,6 +333,79 @@ mdir::compiler::TowersSpecialization::resolvePairRoles(
                      : disjoint ? "two particles of the setup frame share no role"
                                 : "every two particles share a role";
   return report;
+}
+
+// Emit each pair region's kernels as the run lowers them (TowersDispatch)
+// and read the decision that the emitter records (D[towers-pair-roles]).
+llvm::json::Array mdir::compiler::TowersSpecialization::pairRoleKernels(
+    const TowersShape &shape) const {
+  using llvm::json::Object;
+  llvm::json::Array kernels;
+  llvm::StringSet<> seen;
+  SmallVector<md_exec::PairForOp> regions;
+  impl->module->walk([&](md_exec::PairForOp op) {
+    // The correction is the setup's own clone over the excluded set, not a
+    // kernel of the run.
+    if (op != impl->correction)
+      regions.push_back(op);
+  });
+  auto components = [](Type type) -> int64_t {
+    if (auto vector = dyn_cast<VectorType>(type))
+      return vector.getNumElements();
+    return 1;
+  };
+  for (md_exec::PairForOp op : regions) {
+    kernels::TowersForceShape launch{
+        int(shape.panel), int(shape.stripe), int(shape.threads),
+        int(shape.records), int(std::min<int64_t>(2, shape.blocksPerSM)),
+        false, true, impl->exclusions, int(shape.split)};
+    launch.scalarScreen = shape.screen == "SCALAR";
+    launch.pairRoles = true;
+    launch.movingDispatch = true;
+    launch.indexedExclusions = impl->exclusions != 0;
+    launch.typeCount = impl->typeCount;
+    for (auto [j, type] : llvm::enumerate(op.getResultTypes()))
+      if (op.getOuts().size() == 1 && isa<VectorType>(type) &&
+          (components(type) == 3 || components(type) == 9))
+        launch.virialYield = 1 + j;
+    unsigned count = op.getKernel().front().getTerminator()->getNumOperands();
+    for (unsigned i = 0; i < count; ++i) {
+      bool force = i < op.getOuts().size();
+      if (int(i) == launch.virialYield)
+        continue;
+      unsigned reduction = i - op.getOuts().size();
+      Type type = force ? Type() : op.getResult(reduction).getType();
+      launch.output = force                    ? kernels::TowersOutput::Force
+                      : !isa<VectorType>(type) ? kernels::TowersOutput::Energy
+                      : components(type) == 9  ? kernels::TowersOutput::TensorVirial
+                                               : kernels::TowersOutput::DiagonalVirial;
+      launch.yieldIndex = i;
+      std::string diagnostic;
+      ScopedDiagnosticHandler handler(&impl->context, [&](Diagnostic &d) {
+        diagnostic += d.str();
+      });
+      OwningOpRef<ModuleOp> temp(ModuleOp::create(op.getLoc()));
+      Object entry;
+      if (failed(kernels::emitTowersBuild(*temp, impl->layout)) ||
+          failed(kernels::emitTowersForce(*temp, impl->layout, op, launch,
+                                          false, {}))) {
+        entry = Object{{"kernel", "unknown"},
+                       {"value", "UNCHECKED"},
+                       {"reason", "could not emit at setup: " + diagnostic}};
+      } else if (auto d = (*temp)->getAttrOfType<DictionaryAttr>(
+                     "mdir.towers_pair_roles_decision")) {
+        entry = Object{{"kernel", d.getAs<StringAttr>("kernel").str()},
+                       {"value", d.getAs<StringAttr>("value").str()},
+                       {"reason", d.getAs<StringAttr>("reason").str()}};
+      } else {
+        continue;
+      }
+      std::string key = llvm::formatv("{0}", llvm::json::Value(Object(entry))).str();
+      if (seen.insert(key).second)
+        kernels.push_back(std::move(entry));
+    }
+  }
+  return kernels;
 }
 
 llvm::Expected<std::string>
