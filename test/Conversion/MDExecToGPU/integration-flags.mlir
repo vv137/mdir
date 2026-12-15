@@ -18,8 +18,13 @@ md.particle_set @atoms
 // CHECK:         %[[FLAG:[0-9]+]] = call @mdrtFlagMemory(
 // CHECK:         gpu.launch {{.*}} function(@integrate_particle_for_integration1_{{[0-9]+}})
 // CHECK:             memref.store %{{[a-z0-9_]+}}, %[[FLAG]][
-// CHECK:         gpu.launch {{.*}} function(@integrate_particle_for_integration1_{{[0-9]+}})
+// The second kernel takes a warp in each block and a block for every 1024
+// particles; the last block to count itself done clears the counts.
+// CHECK:         %[[TAIL:[0-9]+]] = arith.divui %{{[0-9]+}}, %c1024
+// CHECK:         gpu.launch blocks({{.*}}) in (%{{[a-z0-9_]+}} = %[[TAIL]], {{.*}} threads({{.*}}) in (%{{[a-z0-9_]+}} = %c32{{[_0-9]*}}, {{.*}} function(@integrate_particle_for_integration1_{{[0-9]+}})
 // CHECK:             memref.store %{{[a-z0-9_]+}}, %[[FLAG]][
+// CHECK:           gpu.barrier
+// CHECK:             llvm.atomicrmw add %{{[0-9]+}}, %c1_i32 syncscope("device") acq_rel
 // CHECK:         %[[SLOT:[0-9]+]] = call @mdrtFlagStart(
 // CHECK-NOT:     gpu.launch
 // CHECK:         call @mdrtFlagFinish(%[[SLOT]])

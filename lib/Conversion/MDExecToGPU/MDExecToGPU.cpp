@@ -2748,9 +2748,10 @@ LogicalResult Lowering::lowerIntegration(const kernels::IntegrationRun &given) {
           }
   };
   // The particles in no tuple and the tuples within a warp, which list
-  // the tuples across warps; then those. The count of the list is
-  // allocated once, where the function begins, and the second kernel
-  // leaves it zero.
+  // the tuples across warps; then those. The count of the list (word 0)
+  // and the count of the blocks of the second kernel that are done with
+  // it (word 1) are allocated once, where the function begins, and the
+  // second kernel leaves them zero.
   Type narrow = builder.getI32Type();
   Value acrossList = createDeviceBuffer(
       builder, loc, getDeviceType({ShapedType::kDynamic}, narrow),
@@ -2759,15 +2760,15 @@ LogicalResult Lowering::lowerIntegration(const kernels::IntegrationRun &given) {
   {
     Block &entry = current.getBody().front();
     OpBuilder atEntry(&entry, entry.begin());
-    acrossCount = createDeviceBuffer(atEntry, loc, getDeviceType({1}, narrow),
+    acrossCount = createDeviceBuffer(atEntry, loc, getDeviceType({2}, narrow),
                                      ValueRange());
-    launchOver(atEntry, loc, createIndex(atEntry, loc, 1),
-               [&](OpBuilder &body, Value) {
+    launchOver(atEntry, loc, createIndex(atEntry, loc, 2),
+               [&](OpBuilder &body, Value word) {
                  memref::StoreOp::create(
                      body, loc,
                      arith::ConstantOp::create(body, loc, narrow,
                                                body.getI32IntegerAttr(0)),
-                     acrossCount, ValueRange{createIndex(body, loc, 0)});
+                     acrossCount, ValueRange{word});
                });
   }
   int64_t stride = kernels::getIntegrationStride(run);
@@ -2780,12 +2781,65 @@ LogicalResult Lowering::lowerIntegration(const kernels::IntegrationRun &given) {
                                    acrossList, acrossCount, /*across=*/false,
                                    storeAfter);
   });
-  Value threads = createIndex(builder, loc, blockSize);
-  launchOver(builder, loc, threads, [&](OpBuilder &body, Value thread) {
-    kernels::emitIntegrationThread(body, run, boxes, inverses, thread,
-                                   threads, acrossList, acrossCount,
-                                   /*across=*/true, storeAfter);
-  });
+  // The second kernel: a warp in each block, one block for every 1024
+  // particles, so that the listed tuples, a thread each, spread over the
+  // multiprocessors instead of waiting in turns in one block. The last
+  // block to finish clears the counts; every block has read the count of
+  // the list before it counts itself done.
+  {
+    const int64_t tailBlock = 32, tailParticles = 1024;
+    Value one = createIndex(builder, loc, 1);
+    Value grid = createGroups(builder, loc, size, tailParticles);
+    Value block = createIndex(builder, loc, tailBlock);
+    auto launch =
+        gpu::LaunchOp::create(builder, loc, grid, one, one, block, one, one);
+    OpBuilder kernel = OpBuilder::atBlockEnd(&launch.getBody().front());
+    Value local = launch.getThreadIds().x;
+    Value thread = arith::AddIOp::create(
+        kernel, loc,
+        arith::MulIOp::create(kernel, loc, launch.getBlockIds().x, block),
+        local);
+    Value span = arith::MulIOp::create(kernel, loc, launch.getGridSize().x,
+                                       block);
+    kernels::emitIntegrationThread(kernel, run, boxes, inverses, thread, span,
+                                   acrossList, acrossCount, /*across=*/true,
+                                   storeAfter);
+    gpu::BarrierOp::create(kernel, loc);
+    Value first = arith::CmpIOp::create(kernel, loc, arith::CmpIPredicate::eq,
+                                        local, createIndex(kernel, loc, 0));
+    scf::IfOp::create(kernel, loc, first, [&](OpBuilder &b, Location) {
+      Type i64 = b.getI64Type();
+      Value base = arith::IndexCastOp::create(
+          b, loc, i64,
+          memref::ExtractAlignedPointerAsIndexOp::create(b, loc, acrossCount));
+      Value address = arith::AddIOp::create(
+          b, loc, base,
+          arith::ConstantOp::create(b, loc, i64, b.getI64IntegerAttr(4)));
+      Value pointer = LLVM::IntToPtrOp::create(
+          b, loc, LLVM::LLVMPointerType::get(b.getContext(), 1), address);
+      Value done = LLVM::AtomicRMWOp::create(
+          b, loc, LLVM::AtomicBinOp::add, pointer,
+          arith::ConstantOp::create(b, loc, narrow, b.getI32IntegerAttr(1)),
+          LLVM::AtomicOrdering::acq_rel, StringRef("device"));
+      Value blocks = arith::IndexCastOp::create(
+          b, loc, narrow,
+          arith::SubIOp::create(b, loc, launch.getGridSize().x,
+                                createIndex(b, loc, 1)));
+      Value last = arith::CmpIOp::create(b, loc, arith::CmpIPredicate::eq,
+                                         done, blocks);
+      scf::IfOp::create(b, loc, last, [&](OpBuilder &c, Location) {
+        Value zero = arith::ConstantOp::create(c, loc, narrow,
+                                               c.getI32IntegerAttr(0));
+        for (int64_t word = 0; word != 2; ++word)
+          memref::StoreOp::create(c, loc, zero, acrossCount,
+                                  ValueRange{createIndex(c, loc, word)});
+        scf::YieldOp::create(c, loc);
+      });
+      scf::YieldOp::create(b, loc);
+    });
+    gpu::TerminatorOp::create(kernel, loc);
+    bringIn(launch);
+  }
   {
     auto type = cast<MemRefType>(acrossList.getType());
     Value plain = memref::MemorySpaceCastOp::create(
