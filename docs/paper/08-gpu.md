@@ -177,7 +177,7 @@ the shuffles, and write nothing; they cost $1 - S/32$ of the lanes, 6% for
 water ($a_\text{max} = 3$) and 9% with methyl groups (4). The groups whose
 members do not follow one another are listed by their member at place 0,
 their members write their values of the loop before, and a second kernel
-takes them, a thread for each (D[constraint-tail-grid]). It has a block of
+takes them, a thread for each (D481). It has a block of
 one warp for every 1024 particles, so that the listed groups run at once on
 as many multiprocessors; a thread whose index exceeds the count of the list
 does nothing, and one below it takes every entry its index plus a multiple

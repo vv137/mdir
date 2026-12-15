@@ -1,4 +1,4 @@
-# The second kernel of an integration run (D110, D[constraint-tail-grid])
+# The second kernel of an integration run (D110, D481)
 # with groups for every one of its blocks. 400 propanes with their
 # hydrogens after their carbons (Inputs/gromacs/scrambled.py) and 100
 # waters, kept in the order of the input, leave 262 groups a run to the

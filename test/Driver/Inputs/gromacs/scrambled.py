@@ -9,7 +9,7 @@ With the four numbers, that many molecules in a box of EDGE nm on a lattice
 of SIDE^3 sites, and the script prints how many groups of constraints the
 first integration kernel of a device leaves to the second (D110, D111), the
 particles staying in the order of the input (`spatial_order = false`), and
-how many threads the second kernel has (D[constraint-tail-grid]).
+how many threads the second kernel has (D481).
 """
 import math
 import os

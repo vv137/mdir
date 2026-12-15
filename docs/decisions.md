@@ -776,6 +776,7 @@ specification follow those made with it.
 | [D478](decisions/D478.md) | `lennard_jones_modifier = "POTENTIAL_SWITCH"` multiplies the Lennard-Jones of a topology by the quintic potential switch of GROMACS, $S(t) = 1 - 10t^3 + 15t^4 - 6t^5$ with $t = (r - r_s)/(r_c - r_s)$, so that the energy, the force, and its derivative vanish at the cutoff. | 2026-12-13 |
 | [D479](decisions/D479.md) | The interval of the barostat (`[barostat] interval`, $N_P$) and that of the removal of the motion of the center of mass (`[dynamics] center_of_mass_interval`, $N_C$) may differ from the interval of the thermostat (`[thermostat] interval`, $N_T$). | 2026-12-13 |
 | [D480](decisions/D480.md) | The TOWERS screen drops a candidate whose two particles share no role of the pair region, a role being an input without which the compiler proves every output of the region is zero (a nonzero charge, a type with a nonzero row of the Lennard-Jones table). | 2026-12-14 |
+| [D481](decisions/D481.md) | The second kernel of an integration run (D110, D111) takes the listed groups in blocks of one warp, a block for every 1024 particles, and its last block to finish clears the count of the list; an empty list leaves the counts alone. | 2026-12-15 |
 <!-- end decisions-table -->
 
 
