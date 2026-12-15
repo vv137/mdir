@@ -177,6 +177,7 @@ llvm::Error Builder::emitPrograms() {
         double damping = std::exp(-control.friction * control.timestep);
         noise.parameters = {damping, std::sqrt((1.0 - damping * damping) * kT)};
       }
+      noise.normalsAhead = control.target == Target::GPU;
       auto nativeProgram = buildNativeStep(
           builder, {kind.name, withEnergy, withVirial, scales, measured, solvent,
                     scales && isTriclinic() && control.precision != Precision::Double,

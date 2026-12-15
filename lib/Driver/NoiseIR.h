@@ -14,8 +14,15 @@ struct NoiseIRInputs {
 struct NoiseIRConfig {
   double damping, spread;
 };
+/// The O step of Langevin dynamics on `velocities`. With `normals`, the
+/// normal deviates of each particle come from that field (`buildNormals`
+/// of the same step and seed) instead of being drawn here; the arithmetic
+/// is the same.
 mlir::Value buildNoise(mlir::OpBuilder &, const NoiseIRInputs &,
-                        const NoiseIRConfig &);
+                        const NoiseIRConfig &, mlir::Value normals = {});
+/// The three normal deviates of each particle at `step`, a field of the
+/// type of `velocities` (D[langevin-fuse]).
+mlir::Value buildNormals(mlir::OpBuilder &, const NoiseIRInputs &);
 mlir::Value buildBrownianDrift(mlir::OpBuilder &, mlir::Value forces,
                                 mlir::Value masses, double gamma);
 } // namespace mdir::driver::builder
