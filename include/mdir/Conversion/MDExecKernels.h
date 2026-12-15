@@ -227,7 +227,7 @@ struct IntegrationRun {
   /// constraints, D278), or no value.
   llvm::SmallVector<mlir::Value, 4> flags;
 
-  /// A further stage of a chained run (D[langevin-fuse]): loops over the
+  /// A further stage of a chained run (D482): loops over the
   /// tuples of the same sets, in the same order, that read what the loop
   /// after of the stage before wrote, and a loop over particles after
   /// them. The loop after of the stage before is its loop before: a

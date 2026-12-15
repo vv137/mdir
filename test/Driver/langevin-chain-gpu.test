@@ -1,5 +1,5 @@
 # The integration runs of a step of g-BAOAB (D265) chained into one pair of
-# kernels (D[langevin-fuse]): the kick, the projection of the velocities,
+# kernels (D482): the kick, the projection of the velocities,
 # the drift, SHAKE and SETTLE, O and its projection, the second drift and
 # its constraints, in one kernel and one block, the four passes over the
 # groups being stages of one run. Propane with its hydrogens after its

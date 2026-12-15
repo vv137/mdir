@@ -21,7 +21,7 @@ struct NoiseIRConfig {
 mlir::Value buildNoise(mlir::OpBuilder &, const NoiseIRInputs &,
                         const NoiseIRConfig &, mlir::Value normals = {});
 /// The three normal deviates of each particle at `step`, a field of the
-/// type of `velocities` (D[langevin-fuse]).
+/// type of `velocities` (D482).
 mlir::Value buildNormals(mlir::OpBuilder &, const NoiseIRInputs &);
 mlir::Value buildBrownianDrift(mlir::OpBuilder &, mlir::Value forces,
                                 mlir::Value masses, double gamma);

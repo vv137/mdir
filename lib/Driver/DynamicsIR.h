@@ -40,7 +40,7 @@ struct StepNoiseIR {
   double friction = 0.0;
   /// Under g-BAOAB, draw the normal deviates of the step in a loop of their
   /// own before the first projection, so that the O step reads them as a
-  /// field (D[langevin-fuse]); the arithmetic is the same.
+  /// field (D482); the arithmetic is the same.
   bool normalsAhead = false;
 };
 std::string describeStepCombination(bool leapfrog, const StepNoiseIR &,

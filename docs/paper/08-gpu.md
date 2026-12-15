@@ -223,7 +223,7 @@ evaluation of the forces between them, takes 0.1408: what remains is the
 sum of the forces, which closes a leapfrog step as a launch of its own and
 which velocity Verlet computes in the kernel of its second half kick.
 
-**Chains of runs** (D[langevin-fuse]). Langevin dynamics with
+**Chains of runs** (D482). Langevin dynamics with
 constraints (g-BAOAB, Section 6.3) constrains four times before the
 forces: it projects the velocities after the first half kick, constrains
 the positions after the first drift, projects after the friction and the

@@ -339,7 +339,7 @@ public:
   /// own kernel, a warp a group, where the refresh prunes, from
   /// `fusePruningGroups` groups (`fuse-pruning`, D284).
   bool fusePruning = false;
-  /// Whether an integration run takes further stages (D[langevin-fuse]).
+  /// Whether an integration run takes further stages (D482).
   bool chainIntegration = true;
   int64_t fusePruningGroups = 0;
   /// The entry of the launch policy for the target's architecture
@@ -2601,7 +2601,7 @@ bool Lowering::recordIntegration(ArrayRef<Operation *> run) {
   if (!before || !before.getReduce().empty() || before.getOuts().empty())
     return false;
   // A loop that is the loop after of a run is the loop before of a further
-  // stage of it (D[langevin-fuse]) where the loops take the tuples of the
+  // stage of it (D482) where the loops take the tuples of the
   // same sets, in the same order, and nothing lies between them and their
   // loop after; otherwise it stays there.
   kernels::IntegrationRun *chain = nullptr;
@@ -2732,7 +2732,7 @@ bool Lowering::recordIntegration(ArrayRef<Operation *> run) {
 LogicalResult Lowering::lowerIntegration(const kernels::IntegrationRun &given) {
   kernels::IntegrationRun run = given;
   // The kernels take the place of the last loop after, that of the last
-  // stage of a chain (D[langevin-fuse]).
+  // stage of a chain (D482).
   md_exec::ParticleForOp before = run.before,
                          after = run.chained.empty()
                                      ? run.after

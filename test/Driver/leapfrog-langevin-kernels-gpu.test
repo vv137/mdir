@@ -12,7 +12,7 @@
 # six. The state at the end is the same to the bit, in double and in
 # mixed precision. Both counts are of the runs as kernels of their own
 # (`chain-integration=false`). By default the runs of the first step are
-# stages of a chain (D[langevin-fuse]), whose loop that closes one run
+# stages of a chain (D482), whose loop that closes one run
 # opens the next; the plain steps keep the two loops between runs that
 # the option of `md-exec-fuse-loops` leaves apart, which a chain does not
 # join, and launch the same ten kernels. The state is the same to the bit.

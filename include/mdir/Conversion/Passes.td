@@ -447,7 +447,7 @@ def ConvertMDExecToGPU
            "Whether an integration run whose loop after is the loop before "
            "of loops over the tuples of the same sets takes them, and the "
            "loop over particles after them, as a further stage of its "
-           "kernels (D[langevin-fuse])">,
+           "kernels (D482)">,
     Option<"contract", "contract", "bool", /*default=*/"true",
            "Whether the arithmetic of the kernels may contract a product "
            "and a sum into a fused multiply-add, which rounds once "
