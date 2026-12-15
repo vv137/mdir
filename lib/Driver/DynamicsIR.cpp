@@ -350,10 +350,11 @@ llvm::Expected<mdir::dyn::ProgramOp> mdir::driver::builder::buildNativeStep(
   half = arith::MulFOp::create(builder, loc, half, args[5]);
   if (constraints) func::CallOp::create(builder, loc, "mdrtDeferStops", TypeRange{}, ValueRange{});
   Value time = timed ? buildSimulationTime(builder, args[stepSlot], args[5]) : Value{};
+  Value normals;
   auto applyNoise = [&](Value velocities) {
     return buildNoise(builder,
         {velocities, args[3], args[stepSlot + 1],
-         args[stepSlot], args[seedSlot]}, noise.parameters);
+         args[stepSlot], args[seedSlot]}, noise.parameters, normals);
   };
   auto parameter = [&](unsigned slot) { return args[parameterBase + slot]; };
   auto groupParameters = [&](const DescentConstraintGroupIR &group) {
@@ -419,6 +420,9 @@ llvm::Expected<mdir::dyn::ProgramOp> mdir::driver::builder::buildNativeStep(
   Value scalingCell = config.previousCell ? args[previousCellSlot] : args[4];
   Value shear = config.shear ? args[7] : Value{};
   if (geodesic) {
+    if (noise.normalsAhead)
+      normals = buildNormals(builder, {kicked, args[3], args[stepSlot + 1],
+                                       args[stepSlot], args[seedSlot]});
     kicked = project(args[0], kicked).velocities;
     Value drifted = buildDrift(builder, args[0], kicked, half);
     Value constrained = correct(args[0], drifted, false).positions;

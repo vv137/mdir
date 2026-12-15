@@ -223,6 +223,44 @@ evaluation of the forces between them, takes 0.1408: what remains is the
 sum of the forces, which closes a leapfrog step as a launch of its own and
 which velocity Verlet computes in the kernel of its second half kick.
 
+**Chains of runs** (D[langevin-fuse]). Langevin dynamics with
+constraints (g-BAOAB, Section 6.3) constrains four times before the
+forces: it projects the velocities after the first half kick, constrains
+the positions after the first drift, projects after the friction and the
+noise, and constrains the positions after the second drift. By the rule
+above, the first and third are runs, and the second and fourth, whose loop
+before is the loop after of the run before them, were loops over tuples
+alone, each followed by a loop over particles: five kernels besides the
+second kernels, which wrote and read every position and velocity between
+them. All four passes use the same constraint sets, so a group that a warp
+holds whole for one holds whole for all, and a group that it does not can
+be taken through all four by one thread of the second kernel. The pass
+therefore makes of runs over the same incidences, each beginning with the
+loop that closes the one before, *stages* of one chain: the kernel computes
+the loop after of a stage, keeps it in registers as the loop before of the
+next, and writes to memory what a later loop reads from there. A stage
+that was a kernel of its own takes its positions as stored, as that kernel
+did, so in the deterministic mode the state is the same to the bit as with
+the runs apart. Outside it, contraction may join a product of one stage
+with a sum of the next, as within a run, and the last digit can change.
+
+The second kernel of a chain takes a listed group through every stage in
+sequence, and the stage after the first constraint of the positions holds
+the friction and the noise. Drawn there, the normal deviates of the noise
+(Philox4x32-10 and the Box–Muller transform in binary64) were computed for
+each member of a listed group in turn: on TYK2, whose input numbers 1,504
+of its 16,234 groups apart, that kernel took 73.5 µs a step, and 30.3
+without any noise. The step now draws the deviates in a loop of its own
+before the first projection, which joins the first half kick, and the
+friction and the noise read them as a field of three numbers a particle;
+the words and the arithmetic are those of before. The kernels before the
+forces then take 28.2 instead of 43.2 µs a step on JAC, and 68.1 instead of
+71.0 on TYK2, whose second kernel takes 21.9 µs for the four stages
+against 4.5 to 4.6 for each of three runs apart (RTX 4090, 2 fs). A step of
+JAC takes 110.8 instead of 124.9 µs, of TYK2 240.7 instead of 242.7; a step
+with velocity rescaling, which has one run before the forces, does not
+change.
+
 *Table 8.1. Integration kernels (µs per step, the run of the positions
 plus the run of the velocities, RTX 3090).*
 

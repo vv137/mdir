@@ -339,6 +339,8 @@ public:
   /// own kernel, a warp a group, where the refresh prunes, from
   /// `fusePruningGroups` groups (`fuse-pruning`, D284).
   bool fusePruning = false;
+  /// Whether an integration run takes further stages (D[langevin-fuse]).
+  bool chainIntegration = true;
   int64_t fusePruningGroups = 0;
   /// The entry of the launch policy for the target's architecture
   /// (DevicePolicy.h, D420): the block memory of the
@@ -2596,9 +2598,27 @@ bool Lowering::recordIntegration(ArrayRef<Operation *> run) {
   // A loop of an other run (the loop after of the run before, in a
   // minimization) stays there.
   auto before = dyn_cast_or_null<md_exec::ParticleForOp>(previous);
-  if (!before || inRows.contains(before) || !before.getReduce().empty() ||
-      before.getOuts().empty())
+  if (!before || !before.getReduce().empty() || before.getOuts().empty())
     return false;
+  // A loop that is the loop after of a run is the loop before of a further
+  // stage of it (D[langevin-fuse]) where the loops take the tuples of the
+  // same sets, in the same order, and nothing lies between them and their
+  // loop after; otherwise it stays there.
+  kernels::IntegrationRun *chain = nullptr;
+  if (inRows.contains(before)) {
+    auto found = integrations.find(before);
+    if (!chainIntegration || found == integrations.end())
+      return false;
+    chain = &found->second;
+    if (chain->loops.size() != run.size())
+      return false;
+    for (auto [op, first] : llvm::zip(run, chain->loops)) {
+      auto loop = cast<md_exec::TupleForOp>(op);
+      if (loop.getIncidence() != first.getIncidence() ||
+          loop.getArity() != first.getArity())
+        return false;
+    }
+  }
   DenseSet<Value> beforeOuts(before.getOuts().begin(),
                              before.getOuts().end());
   DenseSet<Value> loopOuts;
@@ -2648,6 +2668,11 @@ bool Lowering::recordIntegration(ArrayRef<Operation *> run) {
     }
     if (next->hasTrait<OpTrait::IsTerminator>() || next->getNumRegions() != 0)
       return false;
+    // Between the loops of a chain and their loop after lie only ops
+    // without effects on memory (the scalars of the loop after): the
+    // kernels take the place of the last loop after.
+    if (chain && !isMemoryEffectFree(next))
+      return false;
     next = next->getNextNode();
   }
   if (!after || inRows.contains(after))
@@ -2659,6 +2684,36 @@ bool Lowering::recordIntegration(ArrayRef<Operation *> run) {
     readsLoops |= loopOuts.contains(in);
   if (!readsLoops || after.getIns().empty() || before.getIns().empty())
     return false;
+  SmallVector<SmallVector<bool, 2>, 4> keepOuts;
+  for (md_exec::TupleForOp loop : loops) {
+    SmallVector<bool, 2> keep;
+    for (Value out : loop.getOuts())
+      keep.push_back(!isDeadAfter(out, after));
+    keepOuts.push_back(keep);
+  }
+  if (chain) {
+    // Without the chain, a stage whose loop before was the loop after of
+    // a joined stage would have been lowered alone, and the next one
+    // joined: the stages alternate. A stage that would have been alone
+    // takes the positions as stored, as the kernel of the loops alone
+    // computes their displacements, so that the chain rounds as the
+    // kernels it replaces (#102).
+    bool previousJoined =
+        chain->chained.empty() || chain->chained.back().joinedWithoutChain;
+    kernels::IntegrationRun::Stage stage;
+    stage.loops = loops;
+    stage.after = after;
+    stage.keepOuts = keepOuts;
+    stage.joinedWithoutChain = !previousJoined;
+    stage.storedPositions = deterministic || !stage.joinedWithoutChain;
+    kernels::IntegrationRun extended = *chain;
+    extended.chained.push_back(stage);
+    integrations.erase(before);
+    integrations[after] = extended;
+    inRows.insert(run.begin(), run.end());
+    inRows.insert(after);
+    return true;
+  }
   kernels::IntegrationRun integration;
   // In the deterministic mode the joined kernel computes the displacements
   // of the tuples as the kernels of the loops alone do (#102).
@@ -2666,12 +2721,7 @@ bool Lowering::recordIntegration(ArrayRef<Operation *> run) {
   integration.before = before;
   integration.loops = loops;
   integration.after = after;
-  for (md_exec::TupleForOp loop : loops) {
-    SmallVector<bool, 2> keep;
-    for (Value out : loop.getOuts())
-      keep.push_back(!isDeadAfter(out, after));
-    integration.keepOuts.push_back(keep);
-  }
+  integration.keepOuts = keepOuts;
   integrations[after] = integration;
   inRows.insert(before);
   inRows.insert(run.begin(), run.end());
@@ -2681,27 +2731,46 @@ bool Lowering::recordIntegration(ArrayRef<Operation *> run) {
 
 LogicalResult Lowering::lowerIntegration(const kernels::IntegrationRun &given) {
   kernels::IntegrationRun run = given;
-  md_exec::ParticleForOp before = run.before, after = run.after;
+  // The kernels take the place of the last loop after, that of the last
+  // stage of a chain (D[langevin-fuse]).
+  md_exec::ParticleForOp before = run.before,
+                         after = run.chained.empty()
+                                     ? run.after
+                                     : run.chained.back().after;
   Location loc = after.getLoc();
   OpBuilder builder(after);
   setPurpose(before);
   purpose += "_integration" + std::to_string(run.loops.size());
+  if (!run.chained.empty())
+    purpose += "_chain" + std::to_string(run.chained.size() + 1);
+
+  // The loops over tuples of every stage, in order.
+  SmallVector<md_exec::TupleForOp> allLoops(run.loops.begin(),
+                                            run.loops.end());
+  for (const kernels::IntegrationRun::Stage &stage : run.chained)
+    allLoops.append(stage.loops.begin(), stage.loops.end());
 
   // The flag of each loop that tests its tuples (D278),
   // one of its own (D118).
   SmallVector<Flag> loopFlags;
-  for (md_exec::TupleForOp loop : run.loops) {
-    if (loop.getReduce().empty()) {
-      run.flags.push_back(Value());
-      continue;
+  auto flagsOf = [&](ArrayRef<md_exec::TupleForOp> loops,
+                     SmallVectorImpl<Value> &of) {
+    for (md_exec::TupleForOp loop : loops) {
+      if (loop.getReduce().empty()) {
+        of.push_back(Value());
+        continue;
+      }
+      loopFlags.push_back(getFlag(flags.size(), loc));
+      of.push_back(loopFlags.back().device);
     }
-    loopFlags.push_back(getFlag(flags.size(), loc));
-    run.flags.push_back(loopFlags.back().device);
-  }
+  };
+  flagsOf(run.loops, run.flags);
+  for (kernels::IntegrationRun::Stage &stage : run.chained)
+    flagsOf(stage.loops, stage.flags);
 
   // The cells of the loops over tuples, in the type of their kernels.
   SmallVector<Value> boxes, inverses;
-  for (md_exec::TupleForOp loop : run.loops) {
+  for (md_exec::TupleForOp loop : allLoops) {
     Type real = cast<MemRefType>(loop.getPositions().getType()).getElementType();
     Type computed =
         cast<VectorType>(loop.getKernel().front().getArgument(0).getType())
@@ -2882,7 +2951,7 @@ LogicalResult Lowering::lowerIntegration(const kernels::IntegrationRun &given) {
   // after them for all.
   if (!loopFlags.empty()) {
     SmallVector<Value> starts, results;
-    for (md_exec::TupleForOp loop : run.loops)
+    for (md_exec::TupleForOp loop : allLoops)
       if (!loop.getReduce().empty()) {
         starts.push_back(loop.getReduce().front());
         results.push_back(loop.getResult(0));
@@ -11864,6 +11933,11 @@ LogicalResult Lowering::lowerFunction(func::FuncOp function) {
         for (md_exec::TupleForOp loop : fused.loops)
           lowered.push_back(loop);
         lowered.push_back(fused.after);
+        for (const kernels::IntegrationRun::Stage &stage : fused.chained) {
+          for (md_exec::TupleForOp loop : stage.loops)
+            lowered.push_back(loop);
+          lowered.push_back(stage.after);
+        }
       }
       continue;
     }
@@ -12175,6 +12249,7 @@ public:
         getOperation(), blockSize == -1 ? policy.launch.blockSize : blockSize,
         rowLanes == -1 ? policy.launch.rowLanes : rowLanes, fuseRows,
         fuseIntegration, deterministic, tuplesOnce, fuseCenters);
+    lowering.chainIntegration = chainIntegration;
     lowering.launch = policy.launch;
     lowering.segmentsPolicy = policy.segments;
     lowering.segmentsColumnUnits = segmentsColumnUnits > 0

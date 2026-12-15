@@ -442,6 +442,12 @@ def ConvertMDExecToGPU
            "Whether a loop over particles, the loops over the tuples of a "
            "disjoint union that read it, and the loop over particles that "
            "reads them become one kernel (D110)">,
+    Option<"chainIntegration", "chain-integration", "bool",
+           /*default=*/"true",
+           "Whether an integration run whose loop after is the loop before "
+           "of loops over the tuples of the same sets takes them, and the "
+           "loop over particles after them, as a further stage of its "
+           "kernels (D[langevin-fuse])">,
     Option<"contract", "contract", "bool", /*default=*/"true",
            "Whether the arithmetic of the kernels may contract a product "
            "and a sum into a fused multiply-add, which rounds once "

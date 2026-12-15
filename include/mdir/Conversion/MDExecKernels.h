@@ -226,6 +226,30 @@ struct IntegrationRun {
   /// where the kernel yields true after the destinations (the test of the
   /// constraints, D278), or no value.
   llvm::SmallVector<mlir::Value, 4> flags;
+
+  /// A further stage of a chained run (D[langevin-fuse]): loops over the
+  /// tuples of the same sets, in the same order, that read what the loop
+  /// after of the stage before wrote, and a loop over particles after
+  /// them. The loop after of the stage before is its loop before: a
+  /// thread keeps its values in registers from one stage to the next, and
+  /// a tuple of members in two warps is taken by the second kernel
+  /// through every stage, since its members are those of the same tuple
+  /// in each. The step of g-BAOAB (D265) is such a chain: the projection
+  /// of the velocities, SHAKE, the projection after O, and SHAKE again.
+  struct Stage {
+    llvm::SmallVector<md_exec::TupleForOp, 4> loops;
+    md_exec::ParticleForOp after;
+    llvm::SmallVector<llvm::SmallVector<bool, 2>, 4> keepOuts;
+    /// As `storedPositions` above, for this stage: set where the loops of
+    /// the stage would have been lowered alone without the chain, so that
+    /// the chain rounds as the kernels it replaces.
+    bool storedPositions = false;
+    /// Whether the stage would have been joined to its loop before
+    /// without the chain (the stages alternate: the first is joined).
+    bool joinedWithoutChain = false;
+    llvm::SmallVector<mlir::Value, 4> flags;
+  };
+  llvm::SmallVector<Stage, 3> chained;
 };
 
 /// The particles that a warp of the first kernel of an integration run
@@ -237,10 +261,12 @@ int64_t getIntegrationStride(const IntegrationRun &run);
 /// for `thread`: the loop before, the tuple of the particle if any (at
 /// most one over the loops, the sets being disjoint), and the loop after,
 /// whose values of the loop before and of the tuple stay in registers.
-/// `boxes` and `inverses` are those of the loops over tuples, in the type
-/// of their kernels. `storeAfter` is
+/// The stages of a chained run follow, each with the values of the loop
+/// after of the stage before in registers. `boxes` and `inverses` are
+/// those of the loops over tuples of every stage, in order, in the type of
+/// their kernels. `storeAfter` is
 /// called for each particle whose values the thread writes, with the
-/// contributions of the loop after to its reductions, in their order.
+/// contributions of the last loop after to its reductions, in their order.
 ///
 /// The run takes two kernels. The first (`across` false, 32 threads for
 /// every `getIntegrationStride` of the `span` particles) handles the

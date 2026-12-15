@@ -1123,16 +1123,44 @@ void kernels::emitIntegrationThread(
     ArrayRef<Value> inverses, Value thread, Value span, Value acrossList,
     Value acrossCount, bool across,
     function_ref<void(OpBuilder &, Value, ArrayRef<Value>)> storeAfter) {
-  md_exec::ParticleForOp before = run.before, after = run.after;
-  SmallVector<md_exec::TupleForOp, 4> loops(run.loops.begin(),
-                                            run.loops.end());
-  Location loc = after.getLoc();
+  // The stages of the run: the first, then those of a chain, whose loop
+  // before is the loop after of the stage before. The closures below take
+  // the stage that `setStage` chose.
+  struct StageView {
+    md_exec::ParticleForOp before, after;
+    ArrayRef<md_exec::TupleForOp> loops;
+    ArrayRef<SmallVector<bool, 2>> keepOuts;
+    bool storedPositions;
+    ArrayRef<Value> flags;
+    unsigned firstBox;
+  };
+  SmallVector<StageView, 4> stages;
+  stages.push_back({run.before, run.after, run.loops, run.keepOuts,
+                    run.storedPositions, run.flags, 0});
+  for (const IntegrationRun::Stage &stage : run.chained) {
+    const StageView &previous = stages.back();
+    stages.push_back({previous.after, stage.after, stage.loops,
+                      stage.keepOuts, stage.storedPositions, stage.flags,
+                      unsigned(previous.firstBox + previous.loops.size())});
+  }
+  md_exec::ParticleForOp before, after;
+  SmallVector<md_exec::TupleForOp, 4> loops;
+  const StageView *current = nullptr;
+  unsigned beforeOuts = 0, afterOuts = 0;
+  auto setStage = [&](unsigned s) {
+    current = &stages[s];
+    before = current->before;
+    after = current->after;
+    loops.assign(current->loops.begin(), current->loops.end());
+    beforeOuts = before.getOuts().size();
+    afterOuts = after.getOuts().size();
+  };
+  setStage(0);
+  Location loc = stages.front().after.getLoc();
   Type i32 = builder.getI32Type();
   Value zero = createIndex(builder, loc, 0);
   Value width = arith::ConstantOp::create(builder, loc, i32,
                                           builder.getI32IntegerAttr(32));
-  unsigned beforeOuts = before.getOuts().size();
-  unsigned afterOuts = after.getOuts().size();
   auto toI32 = [&](OpBuilder &b, Value index) -> Value {
     return arith::IndexCastOp::create(b, loc, i32, index);
   };
@@ -1227,18 +1255,18 @@ void kernels::emitIntegrationThread(
   };
   // The cell of a loop in the type its kernel computes in.
   auto cellOf = [&](OpBuilder &, unsigned i) -> std::pair<Value, Value> {
-    return {boxes[i], inverses[i]};
+    return {boxes[current->firstBox + i], inverses[current->firstBox + i]};
   };
   // The flag of loop `i`, set by the member at place 0 of a tuple whose
   // kernel yields true after its destinations (D278).
   auto setFlag = [&](OpBuilder &b, unsigned i, const IRMapping &inside) {
-    if (i >= run.flags.size() || !run.flags[i])
+    if (i >= current->flags.size() || !current->flags[i])
       return;
     md_exec::TupleForOp loop = loops[i];
     Operation *yield = loop.getKernel().front().getTerminator();
     Value failed = inside.lookupOrDefault(
         yield->getOperand(loop.getOuts().size() * loop.getArity()));
-    Value flag = run.flags[i];
+    Value flag = current->flags[i];
     scf::IfOp::create(b, loc, failed, [&](OpBuilder &set, Location) {
       memref::StoreOp::create(
           set, loc,
@@ -1250,21 +1278,11 @@ void kernels::emitIntegrationThread(
 
   // The loop after for a member, its values of the loop before from
   // registers and those of the loops over tuples from `corrections` (one
-  // for each destination of each loop), and its contributions handed
-  // over; the destinations of the loops over tuples for the member, and
-  // those of the loop before that the loop after does not write, too.
-  auto evalAfter = [&](OpBuilder &b, Value member, ArrayRef<Value> values,
-                       ArrayRef<SmallVector<Value>> corrections) {
-    for (auto [i, loop] : llvm::enumerate(loops))
-      for (auto [o, out] : llvm::enumerate(loop.getOuts())) {
-        if (!run.keepOuts[i][o])
-          continue;
-        Value value = corrections[i][o];
-        if (!loop.overwrites(o))
-          value = arith::AddFOp::create(
-              b, loc, loadElement(b, loc, out, member), value);
-        storeElement(b, loc, value, out, member);
-      }
+  // for each destination of each loop): the values of its destinations and
+  // its contributions to its reductions. It writes nothing.
+  auto computeAfter = [&](OpBuilder &b, Value member, ArrayRef<Value> values,
+                          ArrayRef<SmallVector<Value>> corrections,
+                          SmallVectorImpl<Value> &contributions) {
     IRMapping local;
     Block &kernel = after.getKernel().front();
     for (auto [index, buffer] : llvm::enumerate(after.getIns())) {
@@ -1282,16 +1300,50 @@ void kernels::emitIntegrationThread(
     for (Operation &nested : kernel.without_terminator())
       b.clone(nested, local);
     Operation *yield = kernel.getTerminator();
+    SmallVector<Value> outs;
     for (unsigned i = 0; i != afterOuts; ++i)
-      storeElement(b, loc, local.lookupOrDefault(yield->getOperand(i)),
-                   after.getOuts()[i], member);
-    for (unsigned j = 0; j != beforeOuts; ++j)
-      if (!llvm::is_contained(after.getOuts(), before.getOuts()[j]))
-        storeElement(b, loc, values[j], before.getOuts()[j], member);
-    SmallVector<Value> contributions;
+      outs.push_back(local.lookupOrDefault(yield->getOperand(i)));
     for (unsigned i = afterOuts, e = yield->getNumOperands(); i != e; ++i)
       contributions.push_back(local.lookupOrDefault(yield->getOperand(i)));
-    storeAfter(b, member, contributions);
+    return outs;
+  };
+  // What the stage writes for a member: the destinations of the loops over
+  // tuples, those of the loop after, and, in the first stage, those of the
+  // loop before that the loop after does not write (in a later stage the
+  // loop before is the loop after of the stage before, which wrote them);
+  // the contributions of the last stage are handed over.
+  auto storeStage = [&](OpBuilder &b, Value member, ArrayRef<Value> values,
+                        ArrayRef<SmallVector<Value>> corrections,
+                        ArrayRef<Value> outs, ArrayRef<Value> contributions) {
+    for (auto [i, loop] : llvm::enumerate(loops))
+      for (auto [o, out] : llvm::enumerate(loop.getOuts())) {
+        if (!current->keepOuts[i][o])
+          continue;
+        Value value = corrections[i][o];
+        if (!loop.overwrites(o))
+          value = arith::AddFOp::create(
+              b, loc, loadElement(b, loc, out, member), value);
+        storeElement(b, loc, value, out, member);
+      }
+    for (unsigned i = 0; i != afterOuts; ++i)
+      storeElement(b, loc, outs[i], after.getOuts()[i], member);
+    if (current == &stages.front())
+      for (unsigned j = 0; j != beforeOuts; ++j)
+        if (!llvm::is_contained(after.getOuts(), before.getOuts()[j]))
+          storeElement(b, loc, values[j], before.getOuts()[j], member);
+    if (current == &stages.back())
+      storeAfter(b, member, contributions);
+  };
+  // The loop after for a member and what the stage writes for it; returns
+  // the values of the destinations of the loop after, the values of the
+  // loop before of the next stage.
+  auto evalAfter = [&](OpBuilder &b, Value member, ArrayRef<Value> values,
+                       ArrayRef<SmallVector<Value>> corrections) {
+    SmallVector<Value> contributions;
+    SmallVector<Value> outs =
+        computeAfter(b, member, values, corrections, contributions);
+    storeStage(b, member, values, corrections, outs, contributions);
+    return outs;
   };
 
   // The tuple of a particle in each loop, if any (at most one over the
@@ -1361,53 +1413,65 @@ void kernels::emitIntegrationThread(
       Value particle = arith::IndexCastOp::create(
           b, loc, b.getIndexType(),
           memref::LoadOp::create(b, loc, acrossList, ValueRange{entry}));
+      setStage(0);
       SmallVector<Row> rows =
           loadRows(b, particle, toI32(b, zero), particle, particle, True(b));
-      for (auto [i, loop] : llvm::enumerate(loops)) {
-        Row &row = rows[i];
+      // The stages of a chain take the same tuple, whose member at place 0
+      // takes it through every stage, the values of each stage in
+      // registers.
+      for (unsigned i = 0, e = loops.size(); i != e; ++i) {
+        setStage(0);
+        Row row = rows[i];
+        int64_t arity = loops[i].getArity();
         Value leads = arith::AndIOp::create(
             b, loc, row.inTuple,
             arith::CmpIOp::create(b, loc, arith::CmpIPredicate::eq,
                                   row.tuple.place, zero));
         scf::IfOp::create(b, loc, leads, [&](OpBuilder &c, Location) {
-          int64_t arity = loop.getArity();
-          EvaluatedTuple evaluated = row.tuple;
           SmallVector<SmallVector<Value>, 4> values;
           for (int64_t q = 0; q != arity; ++q)
-            values.push_back(loadBefore(c, evaluated.members[q]));
-          auto loadMember = [&](OpBuilder &d, Value buffer, Value member,
-                                Type type, bool) -> Value {
-            Value value;
-            if (int j = fromBefore(buffer); j < 0) {
-              value = loadElement(d, loc, buffer, member);
-            } else {
-              for (int64_t q = 0; q != arity && !value; ++q)
-                if (evaluated.members[q] == member)
-                  value = values[q][j];
-              assert(value && "a member of the tuple");
+            values.push_back(loadBefore(c, row.tuple.members[q]));
+          for (unsigned s = 0, n = stages.size(); s != n; ++s) {
+            setStage(s);
+            md_exec::TupleForOp loop = loops[i];
+            EvaluatedTuple evaluated = row.tuple;
+            auto loadMember = [&](OpBuilder &d, Value buffer, Value member,
+                                  Type type, bool) -> Value {
+              Value value;
+              if (int j = fromBefore(buffer); j < 0) {
+                value = loadElement(d, loc, buffer, member);
+              } else {
+                for (int64_t q = 0; q != arity && !value; ++q)
+                  if (evaluated.members[q] == member)
+                    value = values[q][j];
+                assert(value && "a member of the tuple");
+              }
+              if (type)
+                value = arith::TruncFOp::create(d, loc, type, value);
+              return value;
+            };
+            auto [box, inverse] = cellOf(c, i);
+            evaluateMembers(c, loop, evaluated, box, inverse, IRMapping(),
+                            loadMember);
+            setFlag(c, i, evaluated.inside);
+            Operation *yield = loop.getKernel().front().getTerminator();
+            SmallVector<SmallVector<Value>, 4> next;
+            for (int64_t q = 0; q != arity; ++q) {
+              SmallVector<SmallVector<Value>> corrections;
+              for (auto [k, other] : llvm::enumerate(loops)) {
+                SmallVector<Value> ofLoop;
+                SmallVector<Type> types = correctionTypes(other);
+                for (unsigned o = 0, e = types.size(); o != e; ++o)
+                  ofLoop.push_back(
+                      k == i ? evaluated.inside.lookupOrDefault(
+                                   yield->getOperand(o * arity + q))
+                             : createZero(c, loc, types[o]));
+                corrections.push_back(ofLoop);
+              }
+              next.push_back(SmallVector<Value>(evalAfter(
+                  c, evaluated.members[q], values[q], corrections)));
             }
-            if (type)
-              value = arith::TruncFOp::create(d, loc, type, value);
-            return value;
-          };
-          auto [box, inverse] = cellOf(c, i);
-          evaluateMembers(c, loop, evaluated, box, inverse, IRMapping(),
-                          loadMember);
-          setFlag(c, i, evaluated.inside);
-          Operation *yield = loop.getKernel().front().getTerminator();
-          for (int64_t q = 0; q != arity; ++q) {
-            SmallVector<SmallVector<Value>> corrections;
-            for (auto [k, other] : llvm::enumerate(loops)) {
-              SmallVector<Value> ofLoop;
-              SmallVector<Type> types = correctionTypes(other);
-              for (unsigned o = 0, e = types.size(); o != e; ++o)
-                ofLoop.push_back(
-                    k == i ? evaluated.inside.lookupOrDefault(
-                                 yield->getOperand(o * arity + q))
-                           : createZero(c, loc, types[o]));
-              corrections.push_back(ofLoop);
-            }
-            evalAfter(c, evaluated.members[q], values[q], corrections);
+            values = std::move(next);
           }
           scf::YieldOp::create(c, loc);
         });
@@ -1556,142 +1620,16 @@ void kernels::emitIntegrationThread(
   auto positionRequest = [&](unsigned i) {
     Value positions = loops[i].getPositions();
     Type real = cast<MemRefType>(positions.getType()).getElementType();
-    Type computed = getElementTypeOrSelf(boxes[i].getType());
-    if (!run.storedPositions &&
+    Type computed =
+        getElementTypeOrSelf(boxes[current->firstBox + i].getType());
+    if (!current->storedPositions &&
         computed.getIntOrFloatBitWidth() < real.getIntOrFloatBitWidth())
       return Request{positions, VectorType::get({3}, computed), true};
     return Request{positions, Type(), true};
   };
-  for (auto [i, loop] : llvm::enumerate(loops)) {
-    Block &kernel = loop.getKernel().front();
-    request(positionRequest(i));
-    unsigned argument = loop.getCoordinateKinds().size();
-    for (Value buffer : loop.getIns())
-      for (int64_t q = 0, arity = loop.getArity(); q != arity; ++q) {
-        BlockArgument in = kernel.getArgument(argument++);
-        if (!in.use_empty())
-          request({buffer, getNarrowedType(in), false});
-      }
-  }
-  SmallVector<SmallVector<Value, 4>> gathered;
-  for (auto [buffer, type, position] : requests) {
-    Value value;
-    if (int j = fromBefore(buffer); j >= 0)
-      value = own[j];
-    else
-      value = loadElement(builder, loc, buffer, particle);
-    if (position && type) {
-      Value origin = shuffleFrom(builder, value, leaderLane);
-      value = arith::TruncFOp::create(
-          builder, loc, type,
-          arith::SubFOp::create(builder, loc, value, origin));
-    } else if (type) {
-      value = arith::TruncFOp::create(builder, loc, type, value);
-    }
-    SmallVector<Value, 4> ofMembers;
-    for (Value source : sources)
-      ofMembers.push_back(shuffleFrom(builder, value, source));
-    gathered.push_back(ofMembers);
-  }
-
-  // The values of each loop for each member and destination, computed by
-  // the member at place 0 of its tuple.
-  SmallVector<SmallVector<Value>> computedOf;
-  for (auto [i, loop] : llvm::enumerate(loops)) {
-    Row &row = rows[i];
-    int64_t arity = loop.getArity();
-    SmallVector<Type> types = correctionTypes(loop);
-    Value leads = arith::AndIOp::create(
-        builder, loc, row.useWarp,
-        arith::CmpIOp::create(builder, loc, arith::CmpIPredicate::eq,
-                              row.tuple.place, zero));
-    auto computed = scf::IfOp::create(
-        builder, loc, leads,
-        [&](OpBuilder &b, Location) {
-          EvaluatedTuple evaluated = row.tuple;
-          Request place = positionRequest(i);
-          auto loadMember = [&](OpBuilder &, Value buffer, Value member,
-                                Type type, bool position) -> Value {
-            auto it = llvm::find(requests, position
-                                               ? place
-                                               : Request{buffer, type, false});
-            assert(it != requests.end() && "a value that was gathered");
-            for (int64_t q = 0; q != arity; ++q)
-              if (evaluated.members[q] == member)
-                return gathered[it - requests.begin()][q];
-            llvm_unreachable("a member of the tuple");
-          };
-          auto [box, inverse] = cellOf(b, i);
-          evaluateMembers(b, loop, evaluated, box, inverse, IRMapping(),
-                          loadMember);
-          setFlag(b, i, evaluated.inside);
-          Operation *yield = loop.getKernel().front().getTerminator();
-          SmallVector<Value> values;
-          for (int64_t q = 0; q != arity; ++q)
-            for (unsigned o = 0, e = types.size(); o != e; ++o)
-              values.push_back(evaluated.inside.lookupOrDefault(
-                  yield->getOperand(o * arity + q)));
-          scf::YieldOp::create(b, loc, values);
-        },
-        [&](OpBuilder &b, Location) {
-          SmallVector<Value> values;
-          for (int64_t q = 0; q != arity; ++q)
-            for (Type type : types)
-              values.push_back(createZero(b, loc, type));
-          scf::YieldOp::create(b, loc, values);
-        });
-    computedOf.push_back(SmallVector<Value>(computed.getResults()));
-  }
-
-  // Every member takes its values from the lane of the member at place 0:
-  // the loops whose destinations have the same types share the shuffles,
-  // the lane at place 0 holding the values of the one loop it leads.
-  SmallVector<SmallVector<Value>> mine(loops.size());
-  SmallVector<bool> done(loops.size(), false);
-  for (unsigned first = 0, e = loops.size(); first != e; ++first) {
-    if (done[first])
-      continue;
-    SmallVector<Type> types = correctionTypes(loops[first]);
-    SmallVector<unsigned> group;
-    for (unsigned i = first; i != e; ++i)
-      if (!done[i] && correctionTypes(loops[i]) == types) {
-        group.push_back(i);
-        done[i] = true;
-      }
-    int64_t arity = 0;
-    for (unsigned i : group)
-      arity = std::max<int64_t>(arity, loops[i].getArity());
-    SmallVector<Value> received(arity * types.size());
-    for (int64_t q = 0; q != arity; ++q)
-      for (unsigned o = 0, n = types.size(); o != n; ++o) {
-        Value held = createZero(builder, loc, types[o]);
-        for (unsigned i : group)
-          if (q < loops[i].getArity())
-            held = arith::SelectOp::create(builder, loc, rows[i].useWarp,
-                                           computedOf[i][q * n + o], held);
-        received[q * n + o] = shuffleFrom(builder, held, leaderLane);
-      }
-    for (unsigned i : group) {
-      Row &row = rows[i];
-      for (unsigned o = 0, n = types.size(); o != n; ++o) {
-        Value chosen = createZero(builder, loc, types[o]);
-        for (int64_t q = 0, a = loops[i].getArity(); q != a; ++q) {
-          Value here = arith::CmpIOp::create(
-              builder, loc, arith::CmpIPredicate::eq, row.tuple.place,
-              createIndex(builder, loc, q));
-          chosen = arith::SelectOp::create(builder, loc, here,
-                                           received[q * n + o], chosen);
-        }
-        mine[i].push_back(
-            arith::SelectOp::create(builder, loc, row.useWarp, chosen,
-                                    createZero(builder, loc, types[o])));
-      }
-    }
-  }
-
   // A particle in a tuple that lies across warps is left to the second
   // kernel, and its member at place 0 goes on the list; every other
-  // particle takes the loop after here.
+  // particle takes the loops after here.
   Value elsewhere, leadsAcross;
   for (Row &row : rows) {
     Value across = arith::AndIOp::create(
@@ -1705,37 +1643,204 @@ void kernels::emitIntegrationThread(
                                                      row.leadsAcross)
                               : row.leadsAcross;
   }
-  scf::IfOp::create(builder, loc, leadsAcross, [&](OpBuilder &b, Location) {
-    Value address = arith::IndexCastOp::create(
-        b, loc, b.getI64Type(),
-        memref::ExtractAlignedPointerAsIndexOp::create(b, loc, acrossCount));
-    Value pointer = LLVM::IntToPtrOp::create(
-        b, loc, LLVM::LLVMPointerType::get(b.getContext(), 1), address);
-    Value slot = LLVM::AtomicRMWOp::create(
-        b, loc, LLVM::AtomicBinOp::add, pointer,
-        arith::ConstantOp::create(b, loc, i32, b.getI32IntegerAttr(1)),
-        LLVM::AtomicOrdering::monotonic, StringRef("device"));
-    memref::StoreOp::create(
-        b, loc, toI32(b, particle), acrossList,
-        ValueRange{arith::IndexCastOp::create(b, loc, b.getIndexType(), slot)});
-    scf::YieldOp::create(b, loc);
-  });
-  // A particle left to the second kernel writes its values of the loop
-  // before, which that kernel takes.
-  scf::IfOp::create(
-      builder, loc, elsewhere,
-      [&](OpBuilder &b, Location) {
+  // Each stage: the tuples of its loops, then its loop after. A stage
+  // before the last computes the loop after in every lane, whose values
+  // the next stage takes from registers, and writes them for the particles
+  // of the warp.
+  for (unsigned s = 0, n = stages.size(); s != n; ++s) {
+    setStage(s);
+    requests.clear();
+    for (auto [i, loop] : llvm::enumerate(loops)) {
+      Block &kernel = loop.getKernel().front();
+      request(positionRequest(i));
+      unsigned argument = loop.getCoordinateKinds().size();
+      for (Value buffer : loop.getIns())
+        for (int64_t q = 0, arity = loop.getArity(); q != arity; ++q) {
+          BlockArgument in = kernel.getArgument(argument++);
+          if (!in.use_empty())
+            request({buffer, getNarrowedType(in), false});
+        }
+    }
+    SmallVector<SmallVector<Value, 4>> gathered;
+    for (auto [buffer, type, position] : requests) {
+      Value value;
+      if (int j = fromBefore(buffer); j >= 0)
+        value = own[j];
+      else
+        value = loadElement(builder, loc, buffer, particle);
+      if (position && type) {
+        Value origin = shuffleFrom(builder, value, leaderLane);
+        value = arith::TruncFOp::create(
+            builder, loc, type,
+            arith::SubFOp::create(builder, loc, value, origin));
+      } else if (type) {
+        value = arith::TruncFOp::create(builder, loc, type, value);
+      }
+      SmallVector<Value, 4> ofMembers;
+      for (Value source : sources)
+        ofMembers.push_back(shuffleFrom(builder, value, source));
+      gathered.push_back(ofMembers);
+    }
+
+    // The values of each loop for each member and destination, computed by
+    // the member at place 0 of its tuple.
+    SmallVector<SmallVector<Value>> computedOf;
+    for (auto [i, loop] : llvm::enumerate(loops)) {
+      Row &row = rows[i];
+      int64_t arity = loop.getArity();
+      SmallVector<Type> types = correctionTypes(loop);
+      Value leads = arith::AndIOp::create(
+          builder, loc, row.useWarp,
+          arith::CmpIOp::create(builder, loc, arith::CmpIPredicate::eq,
+                                row.tuple.place, zero));
+      auto computed = scf::IfOp::create(
+          builder, loc, leads,
+          [&](OpBuilder &b, Location) {
+            EvaluatedTuple evaluated = row.tuple;
+            Request place = positionRequest(i);
+            auto loadMember = [&](OpBuilder &, Value buffer, Value member,
+                                  Type type, bool position) -> Value {
+              auto it = llvm::find(requests, position
+                                                 ? place
+                                                 : Request{buffer, type, false});
+              assert(it != requests.end() && "a value that was gathered");
+              for (int64_t q = 0; q != arity; ++q)
+                if (evaluated.members[q] == member)
+                  return gathered[it - requests.begin()][q];
+              llvm_unreachable("a member of the tuple");
+            };
+            auto [box, inverse] = cellOf(b, i);
+            evaluateMembers(b, loop, evaluated, box, inverse, IRMapping(),
+                            loadMember);
+            setFlag(b, i, evaluated.inside);
+            Operation *yield = loop.getKernel().front().getTerminator();
+            SmallVector<Value> values;
+            for (int64_t q = 0; q != arity; ++q)
+              for (unsigned o = 0, e = types.size(); o != e; ++o)
+                values.push_back(evaluated.inside.lookupOrDefault(
+                    yield->getOperand(o * arity + q)));
+            scf::YieldOp::create(b, loc, values);
+          },
+          [&](OpBuilder &b, Location) {
+            SmallVector<Value> values;
+            for (int64_t q = 0; q != arity; ++q)
+              for (Type type : types)
+                values.push_back(createZero(b, loc, type));
+            scf::YieldOp::create(b, loc, values);
+          });
+      computedOf.push_back(SmallVector<Value>(computed.getResults()));
+    }
+
+    // Every member takes its values from the lane of the member at place 0:
+    // the loops whose destinations have the same types share the shuffles,
+    // the lane at place 0 holding the values of the one loop it leads.
+    SmallVector<SmallVector<Value>> mine(loops.size());
+    SmallVector<bool> done(loops.size(), false);
+    for (unsigned first = 0, e = loops.size(); first != e; ++first) {
+      if (done[first])
+        continue;
+      SmallVector<Type> types = correctionTypes(loops[first]);
+      SmallVector<unsigned> group;
+      for (unsigned i = first; i != e; ++i)
+        if (!done[i] && correctionTypes(loops[i]) == types) {
+          group.push_back(i);
+          done[i] = true;
+        }
+      int64_t arity = 0;
+      for (unsigned i : group)
+        arity = std::max<int64_t>(arity, loops[i].getArity());
+      SmallVector<Value> received(arity * types.size());
+      for (int64_t q = 0; q != arity; ++q)
+        for (unsigned o = 0, n = types.size(); o != n; ++o) {
+          Value held = createZero(builder, loc, types[o]);
+          for (unsigned i : group)
+            if (q < loops[i].getArity())
+              held = arith::SelectOp::create(builder, loc, rows[i].useWarp,
+                                             computedOf[i][q * n + o], held);
+          received[q * n + o] = shuffleFrom(builder, held, leaderLane);
+        }
+      for (unsigned i : group) {
+        Row &row = rows[i];
+        for (unsigned o = 0, n = types.size(); o != n; ++o) {
+          Value chosen = createZero(builder, loc, types[o]);
+          for (int64_t q = 0, a = loops[i].getArity(); q != a; ++q) {
+            Value here = arith::CmpIOp::create(
+                builder, loc, arith::CmpIPredicate::eq, row.tuple.place,
+                createIndex(builder, loc, q));
+            chosen = arith::SelectOp::create(builder, loc, here,
+                                             received[q * n + o], chosen);
+          }
+          mine[i].push_back(
+              arith::SelectOp::create(builder, loc, row.useWarp, chosen,
+                                      createZero(builder, loc, types[o])));
+        }
+      }
+    }
+
+    if (s == 0) {
+      scf::IfOp::create(builder, loc, leadsAcross, [&](OpBuilder &b, Location) {
+        Value address = arith::IndexCastOp::create(
+            b, loc, b.getI64Type(),
+            memref::ExtractAlignedPointerAsIndexOp::create(b, loc, acrossCount));
+        Value pointer = LLVM::IntToPtrOp::create(
+            b, loc, LLVM::LLVMPointerType::get(b.getContext(), 1), address);
+        Value slot = LLVM::AtomicRMWOp::create(
+            b, loc, LLVM::AtomicBinOp::add, pointer,
+            arith::ConstantOp::create(b, loc, i32, b.getI32IntegerAttr(1)),
+            LLVM::AtomicOrdering::monotonic, StringRef("device"));
+        memref::StoreOp::create(
+            b, loc, toI32(b, particle), acrossList,
+            ValueRange{arith::IndexCastOp::create(b, loc, b.getIndexType(), slot)});
+        scf::YieldOp::create(b, loc);
+      });
+    }
+    if (s + 1 == n) {
+      if (s == 0) {
+        // A particle left to the second kernel writes its values of the
+        // loop before, which that kernel takes.
+        scf::IfOp::create(
+            builder, loc, elsewhere,
+            [&](OpBuilder &b, Location) {
+              for (unsigned j = 0; j != beforeOuts; ++j)
+                storeElement(b, loc, own[j], before.getOuts()[j], particle);
+              scf::YieldOp::create(b, loc);
+            },
+            [&](OpBuilder &b, Location) {
+              scf::IfOp::create(b, loc, valid, [&](OpBuilder &c, Location) {
+                evalAfter(c, particle, own, mine);
+                scf::YieldOp::create(c, loc);
+              });
+              scf::YieldOp::create(b, loc);
+            });
+      } else {
+        Value here = arith::AndIOp::create(
+            builder, loc, valid,
+            arith::XOrIOp::create(builder, loc, elsewhere, True(builder)));
+        scf::IfOp::create(builder, loc, here, [&](OpBuilder &b, Location) {
+          evalAfter(b, particle, own, mine);
+          scf::YieldOp::create(b, loc);
+        });
+      }
+      break;
+    }
+    if (s == 0)
+      scf::IfOp::create(builder, loc, elsewhere, [&](OpBuilder &b, Location) {
         for (unsigned j = 0; j != beforeOuts; ++j)
           storeElement(b, loc, own[j], before.getOuts()[j], particle);
         scf::YieldOp::create(b, loc);
-      },
-      [&](OpBuilder &b, Location) {
-        scf::IfOp::create(b, loc, valid, [&](OpBuilder &c, Location) {
-          evalAfter(c, particle, own, mine);
-          scf::YieldOp::create(c, loc);
-        });
-        scf::YieldOp::create(b, loc);
       });
+    SmallVector<Value> contributions;
+    SmallVector<Value> outs =
+        computeAfter(builder, particle, own, mine, contributions);
+    Value here = arith::AndIOp::create(
+        builder, loc, valid,
+        arith::XOrIOp::create(builder, loc, elsewhere, True(builder)));
+    scf::IfOp::create(builder, loc, here, [&](OpBuilder &b, Location) {
+      storeStage(b, particle, own, mine, outs, contributions);
+      scf::YieldOp::create(b, loc);
+    });
+    own = std::move(outs);
+  }
 }
 
 void kernels::emitExclusionFilter(OpBuilder &builder, Location loc,
