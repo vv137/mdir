@@ -1,0 +1,85 @@
+# The integration runs of a step of g-BAOAB (D265) chained into one pair of
+# kernels (D[langevin-fuse]): the kick, the projection of the velocities,
+# the drift, SHAKE and SETTLE, O and its projection, the second drift and
+# its constraints, in one kernel and one block, the four passes over the
+# groups being stages of one run. Propane with its hydrogens after its
+# three carbons (Inputs/gromacs/scrambled.py) has groups whose members do
+# not follow one another, which the second kernel takes through every
+# stage. In the deterministic mode, in double and mixed precision, the run
+# ends in the state of the run whose integration runs are apart
+# (chain-integration=false), bit for bit; in double precision its
+# energies agree with the CPU's to the digits of the log.
+#
+# REQUIRES: hdf5, cuda
+#
+# RUN: rm -rf %t && mkdir -p %t
+# RUN: cp %S/Inputs/gromacs/forcefield.itp %S/Inputs/gromacs/water.itp %t
+# RUN: %python %S/Inputs/gromacs/scrambled.py %t
+# RUN: sed -n '/^#--- run.toml/,/^#--- end/p' %s | sed '1d;$d' > %t/double.toml
+# RUN: sed -e 's|^precision = "DOUBLE"|precision = "MIXED"|' -e 's|double.h5|mixed.h5|' %t/double.toml > %t/mixed.toml
+# RUN: sed -e 's|^target = "GPU"|target = "CPU"|' -e 's|double.h5|cpu.h5|' %t/double.toml > %t/cpu.toml
+# RUN: sed -e 's|double.h5|double-apart.h5|' %t/double.toml > %t/double-apart.toml
+# RUN: sed -e 's|mixed.h5|mixed-apart.h5|' %t/mixed.toml > %t/mixed-apart.toml
+# RUN: cd %t && env MDIR_COMPILE_CACHE=off MDIR_PRINT_AFTER=gpu-kernel-outlining mdir emit double.toml --stage=lowered 2>&1 >/dev/null \
+# RUN:     | FileCheck %s --check-prefix=CHAIN
+# RUN: cd %t && mdir emit double.toml --stage=pipeline \
+# RUN:     | sed 's|convert-md-exec-to-gpu{|convert-md-exec-to-gpu{chain-integration=false |' > double.pipeline
+# RUN: cd %t && mdir emit mixed.toml --stage=pipeline \
+# RUN:     | sed 's|convert-md-exec-to-gpu{|convert-md-exec-to-gpu{chain-integration=false |' > mixed.pipeline
+# RUN: cd %t && mdir run double.toml > double.log && mdir run mixed.toml > mixed.log
+# RUN: cd %t && sh -c 'MDIR_PIPELINE="$(cat double.pipeline)" mdir run double-apart.toml' > double-apart.log
+# RUN: cd %t && sh -c 'MDIR_PIPELINE="$(cat mixed.pipeline)" mdir run mixed-apart.toml' > mixed-apart.log
+# RUN: cd %t && mdir run cpu.toml > cpu.log
+# RUN: mdir checkpoint %t/double.h5 %t/double-apart.h5 | FileCheck %s --check-prefix=SAME
+# RUN: mdir checkpoint %t/mixed.h5 %t/mixed-apart.h5 | FileCheck %s --check-prefix=SAME
+# RUN: grep '^INFO:' %t/double.log > %t/double.rows && grep '^INFO:' %t/double-apart.log > %t/double-apart.rows
+# RUN: grep '^INFO:' %t/mixed.log > %t/mixed.rows && grep '^INFO:' %t/mixed-apart.log > %t/mixed-apart.rows
+# RUN: diff %t/double.rows %t/double-apart.rows && diff %t/mixed.rows %t/mixed-apart.rows
+# RUN: %python %S/Inputs/compare_logs.py %t/cpu.log %t/double.log 1e-9 | FileCheck %s --check-prefix=AGREE
+
+# The kernels of the chain: four stages before the evaluation.
+# CHAIN: gpu.func @mdir_run_particle_for_integration{{[0-9]}}_chain4_
+# SAME: the states are identical
+# AGREE: logs agree
+
+#--- run.toml
+[input]
+topology    = "scrambled.top"
+coordinates = "scrambled.gro"
+
+[output]
+energy_interval = 20
+checkpoint = "double.h5"
+checkpoint_interval = 200
+
+[energy]
+cutoff            = 8.0
+pairlist_distance = 9.0
+electrostatics    = "PME"
+
+[dynamics]
+integrator = "VELOCITY_VERLET"
+time_step  = 0.002
+steps      = 200
+seed       = 11
+
+[ensemble]
+ensemble    = "NVT"
+temperature = 300.0
+
+[thermostat]
+method   = "LANGEVIN"
+friction = 1.0
+
+[constraints]
+hydrogen_bonds = true
+rigid_water    = true
+
+[boundary]
+type = "PERIODIC"
+
+[execution]
+target = "GPU"
+precision = "DOUBLE"
+deterministic = true
+#--- end

@@ -10,7 +10,12 @@
 # one run and the one that opens the next. The 19 plain steps of the run
 # launch ten integration kernels each; without the option of the pass,
 # six. The state at the end is the same to the bit, in double and in
-# mixed precision.
+# mixed precision. Both counts are of the runs as kernels of their own
+# (`chain-integration=false`). By default the runs of the first step are
+# stages of a chain (D[langevin-fuse]), whose loop that closes one run
+# opens the next; the plain steps keep the two loops between runs that
+# the option of `md-exec-fuse-loops` leaves apart, which a chain does not
+# join, and launch the same ten kernels. The state is the same to the bit.
 #
 # REQUIRES: hdf5, cuda
 #
@@ -21,28 +26,41 @@
 # RUN: sed 's|run.h5|fused.h5|' %t/double/run.toml > %t/double/fused.toml
 # RUN: sed 's|run.h5|fused.h5|' %t/mixed/run.toml > %t/mixed/fused.toml
 #
-# RUN: cd %t/double && mdir emit run.toml --stage=pipeline > apart.pipeline
-# RUN: FileCheck %s --check-prefix=PIPELINE < %t/double/apart.pipeline
+# RUN: cd %t/double && mdir emit run.toml --stage=pipeline > chain.pipeline
+# RUN: FileCheck %s --check-prefix=PIPELINE < %t/double/chain.pipeline
+# RUN: sed 's|convert-md-exec-to-gpu{|convert-md-exec-to-gpu{chain-integration=false |' %t/double/chain.pipeline > %t/double/apart.pipeline
 # RUN: sed 's|md-exec-fuse-loops{integration-runs=true}|md-exec-fuse-loops|' %t/double/apart.pipeline > %t/double/fused.pipeline
-# RUN: cd %t/double && env MDRT_PROFILE=1 MDRT_WAIT=1 mdir run run.toml > apart.log 2>&1
+# RUN: sed 's|run.h5|chain.h5|' %t/double/run.toml > %t/double/chain.toml
+# RUN: cd %t/double && sh -c 'MDRT_PROFILE=1 MDRT_WAIT=1 MDIR_PIPELINE="$(cat apart.pipeline)" mdir run run.toml' > apart.log 2>&1
 # RUN: cd %t/double && sh -c 'MDRT_PROFILE=1 MDRT_WAIT=1 MDIR_PIPELINE="$(cat fused.pipeline)" mdir run fused.toml' > fused.log 2>&1
+# RUN: cd %t/double && env MDRT_PROFILE=1 MDRT_WAIT=1 mdir run chain.toml > chain.log 2>&1
 # RUN: FileCheck %s --check-prefix=APART < %t/double/apart.log
 # RUN: FileCheck %s --check-prefix=FUSED < %t/double/fused.log
+# RUN: FileCheck %s --check-prefix=CHAIN < %t/double/chain.log
 # RUN: mdir checkpoint %t/double/run.h5 %t/double/fused.h5 | FileCheck %s
+# RUN: mdir checkpoint %t/double/run.h5 %t/double/chain.h5 | FileCheck %s
 #
-# RUN: cd %t/mixed && mdir emit run.toml --stage=pipeline \
-# RUN:     | sed 's|md-exec-fuse-loops{integration-runs=true}|md-exec-fuse-loops|' > fused.pipeline
-# RUN: cd %t/mixed && env MDRT_PROFILE=1 MDRT_WAIT=1 mdir run run.toml > apart.log 2>&1
+# RUN: cd %t/mixed && mdir emit run.toml --stage=pipeline > chain.pipeline
+# RUN: sed 's|convert-md-exec-to-gpu{|convert-md-exec-to-gpu{chain-integration=false |' %t/mixed/chain.pipeline > %t/mixed/apart.pipeline
+# RUN: sed 's|md-exec-fuse-loops{integration-runs=true}|md-exec-fuse-loops|' %t/mixed/apart.pipeline > %t/mixed/fused.pipeline
+# RUN: sed 's|run.h5|chain.h5|' %t/mixed/run.toml > %t/mixed/chain.toml
+# RUN: cd %t/mixed && sh -c 'MDRT_PROFILE=1 MDRT_WAIT=1 MDIR_PIPELINE="$(cat apart.pipeline)" mdir run run.toml' > apart.log 2>&1
 # RUN: cd %t/mixed && sh -c 'MDRT_PROFILE=1 MDRT_WAIT=1 MDIR_PIPELINE="$(cat fused.pipeline)" mdir run fused.toml' > fused.log 2>&1
+# RUN: cd %t/mixed && env MDRT_PROFILE=1 MDRT_WAIT=1 mdir run chain.toml > chain.log 2>&1
 # RUN: FileCheck %s --check-prefix=APART < %t/mixed/apart.log
 # RUN: FileCheck %s --check-prefix=FUSED < %t/mixed/fused.log
+# RUN: FileCheck %s --check-prefix=CHAIN < %t/mixed/chain.log
 # RUN: mdir checkpoint %t/mixed/run.h5 %t/mixed/fused.h5 | FileCheck %s
+# RUN: mdir checkpoint %t/mixed/run.h5 %t/mixed/chain.h5 | FileCheck %s
 
 # PIPELINE: md-exec-fuse-loops{integration-runs=true},
 # APART-COUNT-10: mdir_run_particle_for_integration{{[0-9]+}}_{{[0-9]+}} 19 {{[0-9]}}
 # APART-NOT: _integration{{[0-9]+}}_{{[0-9]+}} 19 {{[0-9]}}
 # FUSED-COUNT-6: mdir_run_particle_for_integration{{[0-9]+}}_{{[0-9]+}} 19 {{[0-9]}}
 # FUSED-NOT: _integration{{[0-9]+}}_{{[0-9]+}} 19 {{[0-9]}}
+# CHAIN: mdir_run_particle_for_integration{{[0-9]+}}_chain5_{{[0-9]+}} 1 {{[0-9]}}
+# CHAIN-COUNT-10: mdir_run_particle_for_integration{{[0-9]+}}_{{[0-9]+}} 19 {{[0-9]}}
+# CHAIN-NOT: _integration{{[0-9]+}}_{{[0-9]+}} 19 {{[0-9]}}
 # CHECK: the states are identical
 
 #--- run.toml
