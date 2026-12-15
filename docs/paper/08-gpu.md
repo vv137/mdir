@@ -177,12 +177,26 @@ the shuffles, and write nothing; they cost $1 - S/32$ of the lanes, 6% for
 water ($a_\text{max} = 3$) and 9% with methyl groups (4). The groups whose
 members do not follow one another are listed by their member at place 0,
 their members write their values of the loop before, and a second kernel
-of one block takes them and clears its count for the next step. For the
+takes them, a thread for each (D[constraint-tail-grid]). It has a block of
+one warp for every 1024 particles, so that the listed groups run at once on
+as many multiprocessors; a thread whose index exceeds the count of the list
+does nothing, and one below it takes every entry its index plus a multiple
+of the number of threads. Where the count is not zero, each block counts
+itself done after its threads have read the count and taken their groups,
+and the block that finds itself last sets both counts to zero for the next
+step. Where it is zero, no block touches the counts. For the
 members of a group to follow one another, the driver orders the particles
 by the position of an *anchor*, the heavy atom of the group (Section 4.2),
 and a virtual site by that of the first atom that places it; every group
 of the Amber suite is then contiguous, and the second kernel finds nothing
-to do. Without the sites, the extra point of an OPC water near a face of a
+to do. Under TOWERS the state keeps the order of the input, without the sort of
+Section 4.2, and an input whose hydrogens do not follow their heavy atom lists
+groups at every step: TYK2 (48,940 atoms, 1,504 groups of SHAKE whose
+members do not follow one another) lists 470. In one block of 128 threads
+these took 19.0 to 21.2 µs for each of the three runs of a Langevin step
+(RTX 4090), the threads taking 4 groups one after another; in 48 blocks of
+32 threads they take 4.6 to 4.7 µs, and the step 246.0 µs against 293.0.
+JAC, which lists none, keeps 0.9 µs a run. Without the sites, the extra point of an OPC water near a face of a
 cell of the order went to another cell than its atoms: ubiquitin in 5700
 OPC waters listed 232 tuples a step, 13.8 µs of one block, against 1.5
 with them (525 to 543 ns/day). `test/Driver/integration-gpu.test` runs propane with

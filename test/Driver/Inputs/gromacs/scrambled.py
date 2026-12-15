@@ -3,7 +3,13 @@ propane with its carbons first and its hydrogens after them, so that the
 members of a group of SHAKE (a carbon and its hydrogens) do not follow one
 another, and many molecules of it among water, in a box of 3 nm.
 
-Usage: python3 scrambled.py DIRECTORY
+Usage: python3 scrambled.py DIRECTORY [PROPANES WATERS EDGE SIDE]
+
+With the four numbers, that many molecules in a box of EDGE nm on a lattice
+of SIDE^3 sites, and the script prints how many groups of constraints the
+first integration kernel of a device leaves to the second (D110, D111), the
+particles staying in the order of the input (`spatial_order = false`), and
+how many threads the second kernel has (D[constraint-tail-grid]).
 """
 import math
 import os
@@ -92,8 +98,53 @@ def scrambled_top(text):
     return text[:start] + body + tail
 
 
+def tail_count(propanes, waters):
+    """The groups that the warps of the first kernel do not take whole, in
+    the order of the input: warp w takes the places b(29 w) to b(29 (w + 1)),
+    b(n) being n moved past a group whose members follow one another and
+    that n is inside (29 = 32 less the widest arity, 4, less one)."""
+    groups = []
+    for m in range(propanes):
+        base = 11 * m
+        groups += [[base + k for k in g] for g in
+                   ((0, 3, 4, 5), (1, 6, 7), (2, 8, 9, 10))]
+    for m in range(waters):
+        base = 11 * propanes + 3 * m
+        groups.append([base, base + 1, base + 2])
+    count = 11 * propanes + 3 * waters
+    owner = {}
+    for g in groups:
+        for p in g:
+            owner[p] = g
+
+    def boundary(n):
+        if n >= count:
+            return count
+        g = owner.get(n)
+        if g and max(g) + 1 - min(g) == len(g) and min(g) < n:
+            return max(g) + 1
+        return n
+
+    stride = 29
+    warps = -(-count // stride)
+    bounds = [boundary(w * stride) for w in range(warps + 1)]
+
+    def warp(p):
+        return max(w for w in range(warps) if bounds[w] <= p)
+
+    tail = sum(1 for g in groups if warp(min(g)) != warp(max(g)))
+    return tail, 32 * -(-count // 1024)
+
+
 def main():
+    global PROPANES, WATERS, EDGE, SIDE
     directory = sys.argv[1]
+    if len(sys.argv) > 2:
+        PROPANES, WATERS = int(sys.argv[2]), int(sys.argv[3])
+        EDGE, SIDE = float(sys.argv[4]), int(sys.argv[5])
+        tail, threads = tail_count(PROPANES, WATERS)
+        print("groups across warps %d, threads of the second kernel %d" %
+              (tail, threads))
     here = os.path.dirname(os.path.abspath(__file__))
     with open(os.path.join(here, "system.top")) as file:
         top = scrambled_top(file.read())

@@ -251,10 +251,12 @@ int64_t getIntegrationStride(const IntegrationRun &run);
 /// follow one another. It lists in `acrossList` (counted in
 /// `acrossCount`, zero before) the members at place 0 of the other
 /// tuples that lie across warps, whose members write their values of the
-/// loop before. The second (`across` true, one block of `span` threads)
-/// handles those tuples from those values and clears the count. Spread
-/// over the warps of the first kernel, such tuples would hold each warp
-/// for the latency of a tuple.
+/// loop before. The second (`across` true, `span` threads, in as many
+/// blocks as the launch has) handles those tuples from those values; the
+/// launch clears the count after it. Spread over the warps of the first
+/// kernel, such tuples would hold each warp for the latency of a tuple;
+/// in one block they took that latency once for every 128 tuples (TYK2,
+/// whose hydrogens do not follow their heavy atoms in the input).
 void emitIntegrationThread(
     mlir::OpBuilder &builder, const IntegrationRun &run,
     llvm::ArrayRef<mlir::Value> boxes, llvm::ArrayRef<mlir::Value> inverses,

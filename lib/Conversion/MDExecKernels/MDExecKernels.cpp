@@ -1345,10 +1345,12 @@ void kernels::emitIntegrationThread(
   };
 
   // The second kernel: the tuples that lie across warps, from the list
-  // the first kernel made, `span` threads in one block. Their member at
-  // place 0 takes every member: the values of the loop before that the
-  // first kernel wrote, the tuple, and the loop after for each. The block
-  // then clears the count for the next run.
+  // the first kernel made, a thread for each entry from `thread` on in
+  // steps of `span`, the threads of the launch. Their member at place 0
+  // takes every member: the values of the loop before that the first
+  // kernel wrote, the tuple, and the loop after for each. The launch
+  // clears the count for the next run once every thread has read it
+  // (MDExecToGPU, lowerIntegrationRun).
   if (across) {
     Value count = arith::IndexCastOp::create(
         builder, loc, builder.getIndexType(),
@@ -1410,15 +1412,6 @@ void kernels::emitIntegrationThread(
           scf::YieldOp::create(c, loc);
         });
       }
-      scf::YieldOp::create(b, loc);
-    });
-    gpu::BarrierOp::create(builder, loc);
-    Value first = arith::CmpIOp::create(builder, loc, arith::CmpIPredicate::eq,
-                                        thread, zero);
-    scf::IfOp::create(builder, loc, first, [&](OpBuilder &b, Location) {
-      memref::StoreOp::create(
-          b, loc, arith::ConstantOp::create(b, loc, i32, b.getI32IntegerAttr(0)),
-          acrossCount, ValueRange{zero});
       scf::YieldOp::create(b, loc);
     });
     return;
