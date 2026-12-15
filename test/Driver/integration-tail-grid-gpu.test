@@ -1,0 +1,61 @@
+# The second kernel of an integration run (D110, D[constraint-tail-grid])
+# with groups for every one of its blocks. 400 propanes with their
+# hydrogens after their carbons (Inputs/gromacs/scrambled.py) and 100
+# waters, kept in the order of the input, leave 262 groups a run to the
+# second kernel, which has 5 blocks of 32 threads: every block takes groups,
+# and some threads take two. The run gives the energies of the run with the
+# three loops apart to the digits of the log, so a block that skipped its
+# groups, a count cleared before every block had read it, or a count left
+# over for the next run would show.
+#
+# REQUIRES: cuda
+#
+# RUN: rm -rf %t && mkdir -p %t
+# RUN: cp %S/Inputs/gromacs/forcefield.itp %S/Inputs/gromacs/water.itp %t
+# RUN: %python %S/Inputs/gromacs/scrambled.py %t 400 100 4.8 8 | FileCheck %s --check-prefix=INPUT
+# RUN: sed -n '/^#--- run.toml/,/^#--- end/p' %s | sed '1d;$d' > %t/run.toml
+# RUN: cd %t && mdir run run.toml > fused.log
+# RUN: cd %t && mdir emit run.toml --stage=pipeline \
+# RUN:     | sed 's|convert-md-exec-to-gpu{|convert-md-exec-to-gpu{fuse-integration=false |' > pipeline
+# RUN: cd %t && sh -c 'MDIR_PIPELINE="$(cat pipeline)" mdir run run.toml' > apart.log
+# RUN: %python %S/Inputs/compare_logs.py %t/apart.log %t/fused.log 1e-9 | FileCheck %s
+# RUN: FileCheck %s --check-prefix=FUSED < %t/fused.log
+
+# INPUT: groups across warps 262, threads of the second kernel 160
+# CHECK: logs agree
+# FUSED: MDIR: 4700 particles, 200 steps of 0.002 ps
+
+#--- run.toml
+[input]
+topology    = "scrambled.top"
+coordinates = "scrambled.gro"
+
+[output]
+energy_interval = 20
+
+[energy]
+cutoff            = 8.0
+pairlist_distance = 9.0
+electrostatics    = "PME"
+
+[dynamics]
+integrator = "VELOCITY_VERLET"
+time_step  = 0.002
+steps      = 200
+
+[ensemble]
+ensemble    = "NVE"
+temperature = 300.0
+
+[constraints]
+hydrogen_bonds = true
+rigid_water    = true
+
+[boundary]
+type = "PERIODIC"
+
+[execution]
+target = "gpu"
+deterministic = true
+spatial_order = false
+#--- end
