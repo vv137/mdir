@@ -190,6 +190,18 @@ llvm::Error Builder::build() {
   // neighbor structures bin the particles themselves.
   program.reorders = control.reorder && !control.minimize && !control.frames &&
                      control.neighborStructure != NeighborStructure::Towers;
+  // The members of each unit follow one another in the state
+  // (D[unit-order]): by cells, within a cell by the order of the units, or,
+  // without an order by cells, in the order of the units, fixed.
+  if (control.unitOrder == "ON")
+    if (llvm::StringRef why = unitOrderRefusal(control); !why.empty())
+      return makeError("'unit_order = \"ON\"' cannot apply: " + why);
+  // An order of the units that moves no particle, as in a system whose
+  // hydrogens follow their heavy atoms, leaves the program as it is.
+  if (resolveUnitOrder(control, system.topology.get()).isOn()) {
+    unitOrder = getUnitOrder(getUnitAnchors(*system.topology));
+    program.unitOrder = !isIdentity(unitOrder);
+  }
   program.orderWidth = 0.5 * control.pairlistDistance * units::length;
   program.neighborWidth = control.neighborWidth;
   if (program.neighborWidth == 0) {
@@ -625,6 +637,7 @@ std::string mdir::driver::describeDifference(const Program &a,
       a.pme != b.pme || a.reactionField != b.reactionField ||
       a.tunableGradient != b.tunableGradient || a.ljpme != b.ljpme ||
       a.neighborWidth != b.neighborWidth || a.reorders != b.reorders ||
+      a.unitOrder != b.unitOrder ||
       a.runCount != b.runCount || a.segmentPeriod != b.segmentPeriod ||
       a.closingSteps != b.closingSteps ||
       a.tunable != b.tunable || a.gradientOutcomes != b.gradientOutcomes ||
@@ -649,6 +662,7 @@ std::string mdir::driver::describeDifference(const Program &a,
     const Program::TupleSet &x = a.tupleSets[k], &y = b.tupleSets[k];
     if (x.name != y.name || x.arity != y.arity ||
         x.reversible != y.reversible || x.oriented != y.oriented ||
+        x.placed != y.placed ||
         !sameBits(x.members, y.members))
       return "the tuple set '" + x.name + "'";
     if (std::string where = fields(x.fields, y.fields, "'" + x.name + "'");

@@ -15,6 +15,7 @@
 #include "mdir/MLIP/Plugin.h"
 #include "mdir/Driver/Profile.h"
 #include "mdir/Driver/Prolate.h"
+#include "mdir/Driver/UnitOrder.h"
 #include "mdir/Support/PhysicalConstants.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/MemoryBuffer.h"
@@ -25,6 +26,7 @@
 #include <cstring>
 #include <map>
 #include <memory>
+#include <numeric>
 
 using namespace mdir::driver;
 namespace prolate = mdir::prolate;
@@ -607,6 +609,11 @@ private:
   /// from the topology: every field, table, and tuple set, each one number
   /// or one row for each particle, type, or tuple.
   void collectTopologyArrays();
+  /// The field `unit_rank` and, for a fixed order, the excluded pairs in
+  /// the order that they take renumbered (D[unit-order]).
+  void collectUnitOrder();
+  /// The order of the units, where the run takes it (D[unit-order]).
+  std::vector<int32_t> unitOrder;
   std::vector<TermDefinition> getTermDefinitions() const;
   TermNonbondedData getNonbondedData() {
     return {program.coulombConstantEnergy,

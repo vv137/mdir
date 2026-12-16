@@ -55,6 +55,10 @@ llvm::Expected<std::string> mdir::tool::getExecutionPins(StringRef path) {
   if (auto *coupling = choices->getObject("coupling_step"))
     if (auto value = coupling->getString("value"))
       os << "coupling_step = \"" << *value << "\"\n";
+  // The order of the units (D[unit-order]).
+  if (auto *units = choices->getObject("unit_order"))
+    if (auto value = units->getString("value"))
+      os << "unit_order = \"" << *value << "\"\n";
   if (auto *shape = choices->getObject("towers_shape")) {
     os << "neighbor_structure = \"TOWERS\"\ntowers_shape = { ";
     for (StringRef key : {"threads", "blocks_per_sm", "panel", "stripe", "records", "split"}) {

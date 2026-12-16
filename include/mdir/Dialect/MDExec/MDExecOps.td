@@ -142,19 +142,26 @@ def MDExec_SpatialOrderOp : MDExec_Op<"spatial_order", [
     md_exec.spatial_order %x, %cell, %ids outs(%order : memref<?xi32>)
         width(1.4) : memref<?x3xf64>, memref<?xi32>
     ```
+
+    With `ranks`, `ids` holds a permutation of 0 to n - 1, and the order is
+    by those numbers alone: entry `k` is the particle whose number is `k`.
+    The positions and the cell are not read. A fixed order that is a
+    function of the input alone, such as that of the units (D[unit-order]),
+    is given this way.
   }];
   let arguments = (ins
     MDExec_FieldOrBuffer:$positions,
     MD_CellType:$cell,
     MDExec_FieldOrBuffer:$ids,
     Optional<MDExec_Buffer>:$order,
-    F64Attr:$width
+    F64Attr:$width,
+    UnitAttr:$ranks
   );
   let results = (outs Optional<MDRT_PermutationType>:$result);
   let assemblyFormat = [{
     $positions `,` $cell `,` $ids
     (`outs` `(` $order^ `:` type($order) `)`)?
-    `width` `(` $width `)` attr-dict
+    `width` `(` $width `)` (`ranks` $ranks^)? attr-dict
     `:` qualified(type($positions)) `,` qualified(type($ids))
     (`->` qualified(type($result))^)?
   }];

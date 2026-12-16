@@ -163,6 +163,82 @@
         "resolved_choices": {
           "type": "object",
           "properties": {
+            "unit_order": {
+              "type": "object",
+              "required": [
+                "requested",
+                "category",
+                "value",
+                "reason",
+                "inputs",
+                "order",
+                "changes_rounding"
+              ],
+              "properties": {
+                "requested": {
+                  "enum": [
+                    "AUTO",
+                    "ON",
+                    "OFF"
+                  ]
+                },
+                "value": {
+                  "enum": [
+                    "ON",
+                    "OFF"
+                  ]
+                },
+                "category": {
+                  "enum": [
+                    "rule"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "inputs": {
+                  "type": "object"
+                },
+                "order": {
+                  "enum": [
+                    "INPUT",
+                    "CELLS",
+                    "CELLS_BY_UNITS",
+                    "UNITS"
+                  ]
+                },
+                "units": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "widest": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "wider_than_warp": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "moved": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "scattered": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "across": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "changes_rounding": {
+                  "type": "boolean"
+                }
+              }
+            },
             "term_streams": {
               "type": "object",
               "required": [

@@ -157,6 +157,10 @@ struct Program {
     /// Whether a tuple of two members has an order, as the pairs of a
     /// particle and the anchor of its constraint group have (D110).
     bool oriented = false;
+    /// Whether the members are numbered by their places in the fixed order
+    /// of the units already, so that the entry takes them as they are
+    /// (D[unit-order]): the excluded pairs, which TOWERS reads as given.
+    bool placed = false;
 
     size_t size() const { return arity ? members.size() / arity : 0; }
     /// Whether no particle is a member of two tuples, as in the groups of
@@ -335,6 +339,13 @@ struct Program {
   /// positions, and the width of the cells that it orders them by, in nm.
   bool reorders = false;
   double orderWidth = 0.0;
+  /// Whether the members of each unit (a constraint group, a rigid water,
+  /// a virtual site with the atoms that place it) follow one another in
+  /// the state (D[unit-order]). With `reorders` a cell orders its particles
+  /// by the field `unit_rank` in place of the identities; without, the
+  /// entry puts the particles once in the order of those ranks, a fixed
+  /// order, a function of the input alone.
+  bool unitOrder = false;
 
   /// A program of segments (Control::segments, D196): its
   /// entry runs every part of a simulation in one activation

@@ -29,6 +29,7 @@
 #include "mdir/Driver/Builder.h"
 #include "mdir/Driver/Checkpoint.h"
 #include "mdir/Driver/Control.h"
+#include "mdir/Driver/UnitOrder.h"
 #include "mdir/Driver/Fingerprint.h"
 #include "mdir/Driver/H5MD.h"
 #include "mdir/Driver/ModelTerm.h"
@@ -1776,6 +1777,8 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     resolvedChoices["step_graph"] = std::move(graphChoice);
     resolvedChoices["term_streams"] = control->termStreamsRecord();
     resolvedChoices["coupling_step"] = control->couplingStepRecord();
+    resolvedChoices["unit_order"] =
+        getUnitOrderRecord(*control, system->topology.get());
     if (control->barostat)
       resolvedChoices["barostat_work"] = control->barostatWorkRecord();
     llvm::json::Object metadata{
@@ -2197,6 +2200,12 @@ static int runControlImpl(StringRef controlFile, Emit emit,
   output.log.print(
       "MDIR: coupling_step %s\n",
       llvm::formatv("{0}", llvm::json::Value(control->couplingStepRecord()))
+          .str()
+          .c_str());
+  output.log.print(
+      "MDIR: unit_order %s\n",
+      llvm::formatv("{0}", llvm::json::Value(getUnitOrderRecord(
+                               *control, system->topology.get())))
           .str()
           .c_str());
   if (control->barostat)

@@ -981,6 +981,10 @@ struct Control {
   bool fastMath = true;
   /// Whether the particles are put in the order of their positions.
   bool reorder = true;
+  /// `[execution] unit_order` (D[unit-order]): `AUTO`, `ON`, or `OFF`.
+  /// With `ON` the members of each unit follow one another in the state
+  /// (UnitOrder.h); `AUTO` takes it unless `spatial_order = false`.
+  std::string unitOrder = "AUTO";
   /// Whether every sum is added in an order that the threads do not decide,
   /// so that a run gives the same bits on the same binary and hardware
   /// (D84).

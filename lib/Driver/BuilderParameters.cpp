@@ -187,24 +187,19 @@ void Builder::collectTopologyArrays() {
   }
   // The anchor of each particle: the oxygen of its rigid water, the heavy
   // atom of its SHAKE group, that of the first atom that places a virtual
-  // site, or itself. The order of the particles puts a particle where its
-  // anchor is (emitReorder), so that the members of a group stay together,
-  // in one warp of a device for most (D110). A virtual site ordered by its
-  // own position fell into another cell than its atoms where they were near
-  // a face of one: an extra point of OPC in 25 waters of 1000.
-  if (!topology.settles.empty() || !topology.shakes.empty() ||
-      !topology.virtualSites.empty()) {
-    std::vector<int32_t> anchors(count);
-    for (size_t i = 0; i != count; ++i)
-      anchors[i] = i;
-    for (const Topology::Settle &settle : topology.settles)
-      for (unsigned k = 0; k != 3; ++k)
-        anchors[settle.oxygen + k] = settle.oxygen;
-    for (const Topology::Shake &shake : topology.shakes)
-      for (int32_t hydrogen : shake.hydrogens)
-        anchors[hydrogen] = shake.center;
-    for (const Topology::VirtualSite &site : topology.virtualSites)
-      anchors[site.site] = anchors[site.i];
+  // site, or itself (getUnitAnchors). The order by cells puts a particle in
+  // the cell of its anchor (buildReorder), so that the members of a unit
+  // share a cell; within the cell they follow one another only in the
+  // order of the units (D[unit-order]), which orders a cell by the ranks
+  // of the field `unit_rank`: by numbers, the other particles of the cell
+  // with numbers between those of the members came between them (235
+  // groups across the warps of the integration kernel on a system of
+  // 48,940 atoms whose hydrogens follow their heavy atoms only within a
+  // residue). A virtual site ordered by its own position fell into another
+  // cell than its atoms where they were near a face of one: an extra point
+  // of OPC in 25 waters of 1000.
+  if (hasUnits(topology)) {
+    std::vector<int32_t> anchors = getUnitAnchors(topology);
     Program::TupleSet &set = addSet("anchors", 2);
     set.reversible = false;
     set.oriented = true;
@@ -219,6 +214,58 @@ void Builder::collectTopologyArrays() {
   for (const TermBuilder *builder : getTermBuilders())
     if (builder->getTupleRank() == 3)
       builder->collectTupleSets(*this);
+  if (program.unitOrder)
+    collectUnitOrder();
+}
+
+void Builder::collectUnitOrder() {
+  // The place of each particle in the order of the units (D[unit-order]),
+  // which keys the order of the state.
+  const std::vector<int32_t> &order = unitOrder;
+  std::vector<int32_t> rank(order.size());
+  for (size_t k = 0; k != order.size(); ++k)
+    rank[order[k]] = k;
+  Program::Field field;
+  field.name = unitRankField;
+  field.isInteger = true;
+  std::vector<double> values(rank.begin(), rank.end());
+  field.values = std::move(values);
+  program.fields.push_back(std::move(field));
+  if (program.reorders)
+    return;
+  // A fixed order renumbers the tuples once, in the entry, as an order by
+  // cells does at each of its orders. TOWERS reads the excluded pairs as
+  // the program gives them, ordered and each pair ascending, and searches
+  // them (TowersDispatch): they are given here by their places in the
+  // order of the units, sorted, and the entry takes them as they are.
+  for (Program::TupleSet &set : program.tupleSets) {
+    if (set.name != "excluded")
+      continue;
+    std::vector<std::array<int32_t, 2>> pairs;
+    for (size_t t = 0; t != set.size(); ++t) {
+      std::array<int32_t, 2> pair{rank[set.members[2 * t]],
+                                  rank[set.members[2 * t + 1]]};
+      if (pair[0] > pair[1])
+        std::swap(pair[0], pair[1]);
+      pairs.push_back(pair);
+    }
+    std::vector<size_t> sorted(pairs.size());
+    std::iota(sorted.begin(), sorted.end(), 0);
+    std::stable_sort(sorted.begin(), sorted.end(), [&](size_t a, size_t b) {
+      return pairs[a] < pairs[b];
+    });
+    std::vector<int32_t> members;
+    for (size_t t : sorted)
+      members.insert(members.end(), pairs[t].begin(), pairs[t].end());
+    set.members = std::move(members);
+    set.placed = true;
+    for (Program::Field &other : set.fields) {
+      std::vector<double> values;
+      for (size_t t : sorted)
+        values.push_back(other.values[t]);
+      other.values = std::move(values);
+    }
+  }
 }
 
 llvm::Error Builder::collectTunableGradient() {

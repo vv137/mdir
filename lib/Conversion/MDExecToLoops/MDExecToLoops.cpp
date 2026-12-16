@@ -1165,6 +1165,25 @@ LogicalResult Lowering::lowerSpatialOrder(md_exec::SpatialOrderOp op) {
   Location loc = op.getLoc();
   OpBuilder builder(op);
   Value positions = op.getPositions();
+  // By the numbers alone, a permutation (D[unit-order]): each particle is
+  // written to the place of its number.
+  if (op.getRanks()) {
+    Value ids = op.getIds(), order = op.getOrder();
+    Value zero = createIndex(builder, loc, 0);
+    Value one = createIndex(builder, loc, 1);
+    scf::ParallelOp::create(
+        builder, loc, ValueRange{zero},
+        ValueRange{createSize(builder, loc, ids)}, ValueRange{one},
+        [&](OpBuilder &body, Location, ValueRange ivs) {
+          Value rank = arith::IndexCastOp::create(
+              body, loc, body.getIndexType(),
+              memref::LoadOp::create(body, loc, ids, ValueRange{ivs[0]}));
+          Value value = arith::IndexCastOp::create(
+              body, loc, body.getI32Type(), ivs[0]);
+          memref::StoreOp::create(body, loc, value, order, ValueRange{rank});
+        });
+    return success();
+  }
   Type real = cast<MemRefType>(positions.getType()).getElementType();
   if (failed(addTemplates(real)))
     return failure();

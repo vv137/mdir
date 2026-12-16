@@ -618,6 +618,7 @@ mdir::compiler::prepareTowersSpecialization(const Control &control,
   Control source = control;
   // Setup sees the input atom order. Its private rebuild packs the atoms.
   source.reorder = false;
+  source.unitOrder = "OFF";
   source.neighborStructure = NeighborStructure::Matrix;
   source.stepGraph = "LAUNCH";
   if (auto error = resolveRigidUnits(source, system))
