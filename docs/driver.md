@@ -316,7 +316,7 @@ Its schema begins at version 1:
 | `run.skins` | `pairlist_distance_source` and `pruned_distance_source` (`given`, `default`, or `cached`: the check measures nothing), `reason`, and `cache_key`, the key of the cache of the skins where a run reads that cache, else null with the reason in `cache_key_reason` (D401); the text output has the line `skins:` (D281, [neighbors.md](neighbors.md), Section 6.4) |
 | `run.pme` | `null` when disabled; otherwise `grid_points` (three nulls when automatic), `beta_inverse_angstrom` (`null` when automatic), `order`, `max_spacing_angstrom`, and `tolerance` |
 | `outputs` | Entries with `kind` (`log`, `energy`, `pull`, `free_energy`, `observables`, `trajectory`, `checkpoint`, `manifest`, `profile_map`), `path`, `format`, `interval_steps`, `enabled`, `at_end`, `count` and `count_of` (`rows`, `frames`, `checkpoints`, `files`; `count` is null where the run decides, as in a minimization), `exists`, and `backup`, the name under which a run keeps the file that exists (D149), or null; `path` is null for an unconfigured file, and for the log when it goes to standard output only |
-| `warnings` | Objects with `code` and `message`: `backup_limit`, `constant_expression`, `empty_selection`, `flexible_water`, `long_time_step`, `short_thermostat_period` (D163a), `brownian_step` (D163b), `charged_soft_core` (D161), `pair_tail_left_out` (D209), `unused_parameter`, `fixed_rebuild_interval`, `rebuild_interval_unused` (TOWERS, D460), `no_checkpoint`, `no_energies`, `missing_input_checkpoint`, `hdf5_unavailable`, `gpu_unavailable`, or `pme_cutoff_jump` (D395, below). Each is reported once (`short_thermostat_period` was added twice for a run from a topology before #124), and a run whose particles come from a PDB file reports the warnings of its control file (`unused_parameter`, `constant_expression`, D158) as a run from a topology does (#129) |
+| `warnings` | Objects with `code` and `message`: `backup_limit`, `constant_expression`, `empty_selection`, `flexible_water`, `long_time_step`, `short_thermostat_period` (D163a), `brownian_step` (D163b), `charged_soft_core` (D161), `pair_tail_left_out` (D209), `unused_parameter`, `fixed_rebuild_interval`, `rebuild_interval_unused` (TOWERS, D460), `no_checkpoint`, `no_energies`, `missing_input_checkpoint`, `hdf5_unavailable`, `gpu_unavailable`, `towers_cuda_runtime` (the CUDA runtime that the setup of TOWERS needs cannot be loaded, #1157), or `pme_cutoff_jump` (D395, below). Each is reported once (`short_thermostat_period` was added twice for a run from a topology before #124), and a run whose particles come from a PDB file reports the warnings of its control file (`unused_parameter`, `constant_expression`, D158) as a run from a topology does (#129) |
 | `notes` | Objects with `code` and `message` for what a run will do that needs no change: `output_backup`, an output that exists and the name it will be kept under; `skin_cache_refused`, an entry of the cache of the skins for the run's key that is refused, and why (D401, [neighbors.md](neighbors.md), Section 6.4) |
 | `errors` | Error messages; empty on success. On failure, `system`, `run`, and `outputs` are absent |
 
@@ -520,7 +520,14 @@ cell populations determine tile sizes. AUTO height uses the perpendicular
 face heights, cutoff, and atom count. `mdir check` reports preflight under
 `run.neighbors.towers_shape`
 with `--json`. It checks compiled occupancy when the device, toolkit, and an
-eligible region are available. Run setup requires a visible CUDA device.
+eligible region are available. Run setup requires a visible CUDA device and
+the CUDA runtime `libmdrt_cuda.so`, which it loads with `libmdrt.so` from the
+directory of the runtime libraries. Without them the setup refuses and names
+the reason: the library that could not be loaded and the loader's message,
+the device ordinal and the CUDA error, or that no device is visible. `mdir
+check` reports the reason as `device_unavailable` in the report; when the
+runtime cannot be loaded it also warns (`towers_cuda_runtime`), since the run
+will refuse (#1157).
 The shared compiler library selects the launch shape in
 `lib/Compiler/TowersShape.cpp`, specializes the pair kernels in
 `lib/Compiler/TowersSpecialization.cpp`, and runs the timing trial in
