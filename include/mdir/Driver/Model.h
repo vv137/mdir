@@ -321,7 +321,7 @@ struct Execution {
   /// `[execution] term_streams` (D449): SINGLE, RECIPROCAL
   /// or TERMS, as the control file's.
   std::string termStreams = "SINGLE";
-  /// `[execution] unit_order` (D[unit-order]): AUTO, ON or OFF, as the
+  /// `[execution] unit_order` (D483): AUTO, ON or OFF, as the
   /// control file's.
   std::string unitOrder = "AUTO";
   driver::NeighborStructure neighborStructure = driver::NeighborStructure::Auto;

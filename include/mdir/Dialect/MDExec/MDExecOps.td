@@ -146,7 +146,7 @@ def MDExec_SpatialOrderOp : MDExec_Op<"spatial_order", [
     With `ranks`, `ids` holds a permutation of 0 to n - 1, and the order is
     by those numbers alone: entry `k` is the particle whose number is `k`.
     The positions and the cell are not read. A fixed order that is a
-    function of the input alone, such as that of the units (D[unit-order]),
+    function of the input alone, such as that of the units (D483),
     is given this way.
   }];
   let arguments = (ins

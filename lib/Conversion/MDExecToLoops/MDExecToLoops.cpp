@@ -1165,7 +1165,7 @@ LogicalResult Lowering::lowerSpatialOrder(md_exec::SpatialOrderOp op) {
   Location loc = op.getLoc();
   OpBuilder builder(op);
   Value positions = op.getPositions();
-  // By the numbers alone, a permutation (D[unit-order]): each particle is
+  // By the numbers alone, a permutation (D483): each particle is
   // written to the place of its number.
   if (op.getRanks()) {
     Value ids = op.getIds(), order = op.getOrder();

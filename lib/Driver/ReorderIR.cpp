@@ -17,7 +17,7 @@ ReorderIRResult mdir::driver::builder::buildReorder(
   auto loc = builder.getUnknownLoc();
   Value ordered = in.positions;
   // The key within a cell: the ranks of the order of the units, or the
-  // identities (D[unit-order]).
+  // identities (D483).
   Value key = config.keyField ? in.fields[*config.keyField].value : in.ids;
   assert((!config.fixed || config.keyField) && "a fixed order takes ranks");
   if (config.anchorRelation && !config.fixed) {

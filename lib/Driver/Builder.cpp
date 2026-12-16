@@ -190,7 +190,7 @@ llvm::Error Builder::build() {
   // neighbor structures bin the particles themselves.
   program.reorders = takesCellOrder(control);
   // The members of each unit follow one another in the state
-  // (D[unit-order]): by cells, within a cell by the order of the units, or,
+  // (D483): by cells, within a cell by the order of the units, or,
   // without an order by cells, in the order of the units, fixed.
   if (control.unitOrder == "ON")
     if (llvm::StringRef why = unitOrderRefusal(control); !why.empty())

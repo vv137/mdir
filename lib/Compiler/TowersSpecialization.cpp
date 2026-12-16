@@ -619,7 +619,7 @@ mdir::compiler::prepareTowersSpecialization(const Control &control,
   // Setup builds its program in the input atom order: the trial binds the
   // fields of that program as they are given. The trial frame then takes
   // positions, fields, and exclusions in the order of the run
-  // (createTowersTrial, D[unit-order]). Its private rebuild packs the atoms.
+  // (createTowersTrial, D483). Its private rebuild packs the atoms.
   source.reorder = false;
   source.unitOrder = "OFF";
   source.neighborStructure = NeighborStructure::Matrix;

@@ -1,4 +1,4 @@
-"""Writes sites.top and sites.gro for the order of the units (D[unit-order]):
+"""Writes sites.top and sites.gro for the order of the units (D483):
 propane whose first atom is a hydrogen, H11, before its carbon C1, with its
 other hydrogens after all three carbons, and a virtual site M1 placed from
 H11, C1, and H12, so that the site's first atom is a hydrogen of a group of

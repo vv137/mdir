@@ -144,7 +144,7 @@ Neighbors in space should be neighbors in memory. MDIR keeps two orders.
   for a virtual site, that of the first atom that places it, so
   that the members of a group of SHAKE or a water, with its extra point,
   share a cell. Within the cell the particles follow the order of the
-  *units* (D[unit-order]): the order of the input with each unit moved
+  *units* (D483): the order of the input with each unit moved
   to the place of its first member, so that the members of every unit are
   contiguous (Section 8.2); by number, the other particles of the cell
   whose numbers lay between those of the members came between them. The

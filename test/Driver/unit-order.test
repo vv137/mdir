@@ -1,4 +1,4 @@
-# The order of the units (D[unit-order], #1149) on the CPU: its choice,
+# The order of the units (D483, #1149) on the CPU: its choice,
 # its record, its refusals, and runs that differ from those in the order of
 # the input in the rounding of their sums alone. Propane with its hydrogens
 # after its three carbons (Inputs/gromacs/scrambled.py) leaves 38 groups of

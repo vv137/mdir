@@ -1,4 +1,4 @@
-// The order of the units in the state (D[unit-order], #1149).
+// The order of the units in the state (D483, #1149).
 #include "mdir/Driver/UnitOrder.h"
 
 #include <algorithm>

@@ -4,7 +4,7 @@
 # its constraints, in one kernel and one block, the four passes over the
 # groups being stages of one run. Propane with its hydrogens after its
 # three carbons (Inputs/gromacs/scrambled.py), kept in the order of the
-# input (`unit_order = "OFF"`, D[unit-order]), leaves 38 groups whose members do not follow one another to the
+# input (`unit_order = "OFF"`, D483), leaves 38 groups whose members do not follow one another to the
 # second kernel, which takes each through every stage. In the deterministic mode, in double and mixed precision, the run
 # ends in the state of the run whose integration runs are apart
 # (chain-integration=false), bit for bit; in double precision its

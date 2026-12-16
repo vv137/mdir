@@ -1486,7 +1486,7 @@ void kernels::emitIntegrationThread(
   // one and b(n) is n moved up past the tuple that n is in if its members
   // follow one another and n is not the first: a tuple whose members
   // follow one another then lies in one warp, and a warp takes 32
-  // particles at most. The order of the units (D[unit-order]) keeps the
+  // particles at most. The order of the units (D483) keeps the
   // members of every group together in the state, so that none is left; in
   // the order of the input, or by cells and numbers, the members of a group
   // share a cell but other particles of the cell may come between them, and

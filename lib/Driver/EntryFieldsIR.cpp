@@ -84,7 +84,7 @@ EntryFieldsIR mdir::driver::builder::buildEntryReorder(OpBuilder &builder, const
   }
   SmallVector<Value> relations;
   ReorderIRConfig config{program.orderWidth, {}};
-  // The ranks of the order of the units key the order (D[unit-order]):
+  // The ranks of the order of the units key the order (D483):
   // within a cell, or alone in a fixed order.
   if (program.unitOrder) {
     auto found = llvm::find_if(program.fields,
@@ -108,7 +108,7 @@ EntryFieldsIR mdir::driver::builder::buildEntryReorder(OpBuilder &builder, const
   fields.identities = result.ids;
   fields.fields = std::move(result.fields);
   // A set numbered by the places of the fixed order already keeps its
-  // members (D[unit-order]).
+  // members (D483).
   for (auto [index, relation] : llvm::enumerate(result.relations))
     if (!program.tupleSets[index].placed)
       fields.tuples[index].members = relation;

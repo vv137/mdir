@@ -1,4 +1,4 @@
-# The order of the units (D[unit-order], #1149) on a device. Propane with
+# The order of the units (D483, #1149) on a device. Propane with
 # its hydrogens after its three carbons (Inputs/gromacs/scrambled.py), in
 # the order of the input, leaves 38 groups of constraints across the warps
 # of the first integration kernel to the second (D110, D111, D481); under

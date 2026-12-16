@@ -21,7 +21,7 @@ struct ReorderIRConfig {
   std::optional<unsigned> anchorRelation;
   /// The field whose numbers order the particles within a cell in place
   /// of the identities: the ranks of the order of the units
-  /// (D[unit-order]).
+  /// (D483).
   std::optional<unsigned> keyField;
   /// Whether the order is by the numbers of `keyField` alone, a fixed
   /// order, rather than by cells.

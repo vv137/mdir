@@ -10,7 +10,7 @@ struct DropTowersTrial {
 };
 using TrialFrame = std::unique_ptr<TowersTrial, DropTowersTrial>;
 /// `order`, if not empty, is the order of the particles that the run takes
-/// (D[unit-order]; entry `k` the particle of the input at place `k`): the
+/// (D483; entry `k` the particle of the input at place `k`): the
 /// trial takes the positions, the excluded pairs, and the particle fields of
 /// `parameters`, all given in the order of the input, in that order, so that
 /// it times the packing and the masks of the exclusions of the run.

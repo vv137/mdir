@@ -5,7 +5,7 @@
 # has groups whose members do not follow one another, so the first kernel
 # cannot keep them in one warp, and some go to the second kernel; the run
 # keeps the order of each cell by number (`unit_order = "OFF"`), which the
-# order of the units (D[unit-order]) would make leave none there. In
+# order of the units (D483) would make leave none there. In
 # double precision and the deterministic mode, the run gives the energies
 # of the run with the three loops apart and of the CPU to the digits of
 # the log.

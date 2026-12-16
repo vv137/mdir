@@ -1,4 +1,4 @@
-# The order of the units (D[unit-order]) with virtual sites, on a device.
+# The order of the units (D483) with virtual sites, on a device.
 # Inputs/gromacs/unit_sites.py writes propane whose hydrogen H11 comes
 # before its carbon C1, with a site placed from H11, C1, and H12 (its
 # anchor is reached through a hydrogen of a group of SHAKE), and water of

@@ -464,7 +464,7 @@ give the request, the value, the reason, the inputs and
 streams, so an ordinary step graph captures them as parallel branches.
 
 The `[execution] unit_order` key chooses the order of the units in the
-state (D[unit-order]): the members of each constraint group, rigid water,
+state (D483): the members of each constraint group, rigid water,
 and virtual site with its anchor follow one another. `"AUTO"`, the default,
 takes it unless `spatial_order = false`; the order by cells then orders a
 cell by the order of the units instead of by number, and a run without one

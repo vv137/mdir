@@ -186,7 +186,7 @@ itself done after its threads have read the count and taken their groups,
 and the block that finds itself last sets both counts to zero for the next
 step. Where it is zero, no block touches the counts.
 
-**The order of the units** (D[unit-order]). For the members of a group to
+**The order of the units** (D483). For the members of a group to
 follow one another, the state takes the order of the *units*. A unit is a
 group of SHAKE, a water, or a virtual site with the atoms that place it,
 and its anchor is the heavy atom, the oxygen, or the anchor of the first

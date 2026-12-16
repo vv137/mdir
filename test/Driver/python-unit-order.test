@@ -1,5 +1,5 @@
 # REQUIRES: python-api
-# The order of the units from Python (D[unit-order]),
+# The order of the units from Python (D483),
 # Inputs/python_unit_order.py: `Execution.unit_order = "ON"` with
 # `reorder = False` compiles and runs, and the plan gives the choice; the
 # simulation of frames of the same program (D251) refuses `ON` with the

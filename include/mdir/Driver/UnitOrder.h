@@ -1,4 +1,4 @@
-// The order of the units in the state (D[unit-order], #1149).
+// The order of the units in the state (D483, #1149).
 //
 // A unit is a set of particles that kernels compute together: a group of
 // SHAKE (a heavy atom and its hydrogens), a rigid water, a virtual site with
@@ -46,7 +46,7 @@ bool hasUnits(const Topology &topology);
 bool takesCellOrder(const Control &control);
 
 /// The fixed order of the units that a run without an order by cells takes
-/// at its start (D[unit-order]), entry `k` the particle at place `k`; empty
+/// at its start (D483), entry `k` the particle at place `k`; empty
 /// where the run keeps the order of the input (the choice is off, the run
 /// orders by cells, or the order of the units is the identity).
 std::vector<int32_t> getFixedUnitOrder(const Control &control,

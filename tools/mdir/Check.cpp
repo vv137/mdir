@@ -975,7 +975,7 @@ int mdir::tool::checkControl(llvm::StringRef controlFile, bool json) {
       llvm::outs() << "coupling_step " << *coupling.getString("value") << " ("
                    << *coupling.getString("reason") << ")\n";
     }
-    // The order of the units (D[unit-order]), with the units wider than a
+    // The order of the units (D483), with the units wider than a
     // warp, which the order cannot keep in one, as a count.
     if (system->topology) {
       auto units = getUnitOrderRecord(*control, system->topology.get());

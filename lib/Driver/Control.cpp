@@ -3666,7 +3666,7 @@ llvm::Error mdir::driver::validateControl(Control &control, StringRef path) {
         "'deterministic'",
         path.str().c_str());
   control.neighborStructureRequested = control.neighborStructure;
-  // The order of the units (D[unit-order]): a requested "ON" is refused
+  // The order of the units (D483): a requested "ON" is refused
   // where the particles keep another order.
   if (control.unitOrder == "ON")
     if (StringRef why = unitOrderRefusal(control); !why.empty())

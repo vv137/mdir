@@ -367,7 +367,7 @@ timeCandidates(const Control &control, const System &system,
   if (!rebuildImage)
     return rebuildImage.takeError();
   double cutoff = control.cutoffDistance * units::length;
-  // The trial takes the particles in the order of the run (D[unit-order]).
+  // The trial takes the particles in the order of the run (D483).
   auto frame = createTowersTrial(
       limits.device, system, layout, *parameters,
       driver::getFixedUnitOrder(control, system.topology.get()));

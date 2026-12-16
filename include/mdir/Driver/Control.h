@@ -981,7 +981,7 @@ struct Control {
   bool fastMath = true;
   /// Whether the particles are put in the order of their positions.
   bool reorder = true;
-  /// `[execution] unit_order` (D[unit-order]): `AUTO`, `ON`, or `OFF`.
+  /// `[execution] unit_order` (D483): `AUTO`, `ON`, or `OFF`.
   /// With `ON` the members of each unit follow one another in the state
   /// (UnitOrder.h); `AUTO` takes it unless `spatial_order = false`.
   std::string unitOrder = "AUTO";

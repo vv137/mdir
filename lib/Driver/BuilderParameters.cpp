@@ -32,7 +32,7 @@ llvm::Error Builder::adoptArrays() {
   // from the topology.
   const Topology &topology = *system.topology;
   size_t count = topology.getNumParticles();
-  // A set given by its places in the order of the units (D[unit-order],
+  // A set given by its places in the order of the units (D483,
   // collectUnitOrder) was sorted when it was made; a refill writes the
   // values of its tuples in the order of the topology. No set that is
   // placed has a field that a tunable enters (the excluded pairs have no
@@ -204,7 +204,7 @@ void Builder::collectTopologyArrays() {
   // site, or itself (getUnitAnchors). The order by cells puts a particle in
   // the cell of its anchor (buildReorder), so that the members of a unit
   // share a cell; within the cell they follow one another only in the
-  // order of the units (D[unit-order]), which orders a cell by the ranks
+  // order of the units (D483), which orders a cell by the ranks
   // of the field `unit_rank`: by numbers, the other particles of the cell
   // with numbers between those of the members came between them (235
   // groups across the warps of the integration kernel on a system of
@@ -233,7 +233,7 @@ void Builder::collectTopologyArrays() {
 }
 
 void Builder::collectUnitOrder() {
-  // The place of each particle in the order of the units (D[unit-order]),
+  // The place of each particle in the order of the units (D483),
   // which keys the order of the state.
   const std::vector<int32_t> &order = unitOrder;
   std::vector<int32_t> rank(order.size());

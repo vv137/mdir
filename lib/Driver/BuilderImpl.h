@@ -610,9 +610,9 @@ private:
   /// or one row for each particle, type, or tuple.
   void collectTopologyArrays();
   /// The field `unit_rank` and, for a fixed order, the excluded pairs in
-  /// the order that they take renumbered (D[unit-order]).
+  /// the order that they take renumbered (D483).
   void collectUnitOrder();
-  /// The order of the units, where the run takes it (D[unit-order]).
+  /// The order of the units, where the run takes it (D483).
   std::vector<int32_t> unitOrder;
   std::vector<TermDefinition> getTermDefinitions() const;
   TermNonbondedData getNonbondedData() {

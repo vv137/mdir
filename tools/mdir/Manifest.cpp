@@ -55,7 +55,7 @@ llvm::Expected<std::string> mdir::tool::getExecutionPins(StringRef path) {
   if (auto *coupling = choices->getObject("coupling_step"))
     if (auto value = coupling->getString("value"))
       os << "coupling_step = \"" << *value << "\"\n";
-  // The order of the units (D[unit-order]). Like term_streams and
+  // The order of the units (D483). Like term_streams and
   // coupling_step, the pin is the resolved value, except where AUTO took
   // the order by its rule: "ON" would be refused where AUTO falls back
   // (a minimization, a program of frames, a distributed run), and AUTO

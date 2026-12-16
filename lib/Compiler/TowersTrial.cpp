@@ -76,7 +76,7 @@ struct TowersTrial {
   bool setup(const driver::System &system, const TowersBuffers &input,
              llvm::ArrayRef<int32_t> order) {
     TowersCell cell(system);
-    // In the order of the run (D[unit-order]): place k holds the particle
+    // In the order of the run (D483): place k holds the particle
     // order[k] of the input, and particle i is at place rank[i].
     std::vector<double> placed;
     std::vector<int32_t> rank;

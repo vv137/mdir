@@ -159,7 +159,7 @@ struct Program {
     bool oriented = false;
     /// Whether the members are numbered by their places in the fixed order
     /// of the units already, so that the entry takes them as they are
-    /// (D[unit-order]): the excluded pairs, which TOWERS reads as given.
+    /// (D483): the excluded pairs, which TOWERS reads as given.
     bool placed = false;
 
     size_t size() const { return arity ? members.size() / arity : 0; }
@@ -341,7 +341,7 @@ struct Program {
   double orderWidth = 0.0;
   /// Whether the members of each unit (a constraint group, a rigid water,
   /// a virtual site with the atoms that place it) follow one another in
-  /// the state (D[unit-order]). With `reorders` a cell orders its particles
+  /// the state (D483). With `reorders` a cell orders its particles
   /// by the field `unit_rank` in place of the identities; without, the
   /// entry puts the particles once in the order of those ranks, a fixed
   /// order, a function of the input alone.

@@ -1,4 +1,4 @@
-"""The order of the units from Python (D[unit-order]).
+"""The order of the units from Python (D483).
 
 Usage: python_unit_order.py ROOT
 

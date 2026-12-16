@@ -653,7 +653,7 @@ their times.
 
 The control file has the keyword `spatial_order` in `[execution]`. The default
 is `true`. Within a cell the particles follow the order of the units
-(D[unit-order], `[execution] unit_order`): the order of the input with each
+(D483, `[execution] unit_order`): the order of the input with each
 constraint group, rigid water, or virtual site with its anchor moved to the
 place of its first member, so that the members of a unit are contiguous; with
 `unit_order = "OFF"` a cell is ordered by number.
