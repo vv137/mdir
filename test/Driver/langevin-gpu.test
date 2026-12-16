@@ -1,6 +1,7 @@
 # The tests of langevin.test on a GPU (D135): the noise against Philox of
 # the runtime, in double and in mixed precision, and a run continued over
-# checkpoints that ends in the state of one that does not stop. The
+# checkpoints that ends in the state of one that does not stop. Mixed
+# precision draws the deviates in binary32 (D[noise-f32]). The
 # dipeptide in OPC, with SETTLE and its extra points, at constant
 # pressure, compiles and runs with Langevin dynamics.
 #
@@ -16,7 +17,15 @@
 # RUN: mdir checkpoint --print=velocities %t/noise.h5 \
 # RUN: | %python %S/Inputs/check_langevin_noise.py %mdrt 2718 1 300.0 | FileCheck %s --check-prefix=NOISE
 # RUN: mdir checkpoint --print=velocities %t/mixed.h5 \
-# RUN: | %python %S/Inputs/check_langevin_noise.py %mdrt 2718 1 300.0 | FileCheck %s --check-prefix=NOISE
+# RUN: | %python %S/Inputs/check_langevin_noise.py --binary32 %mdrt 2718 1 300.0 | FileCheck %s --check-prefix=NOISE
+# The deviates in binary32 at the words 0 and 2^32 - 1 (langevin.test).
+# RUN: sed -e 's/^seed = 2718/seed = 2776886/' -e 's/mixed.h5/zero.h5/' %t/mixed.toml > %t/zero.toml
+# RUN: sed -e 's/^seed = 2718/seed = 1495028/' -e 's/mixed.h5/top.h5/' %t/mixed.toml > %t/top.toml
+# RUN: cd %t && mdir run zero.toml > /dev/null && mdir run top.toml > /dev/null
+# RUN: mdir checkpoint --print=velocities %t/zero.h5 \
+# RUN: | %python %S/Inputs/check_langevin_noise.py --binary32 %mdrt 2776886 1 300.0 | FileCheck %s --check-prefixes=NOISE,ZERO
+# RUN: mdir checkpoint --print=velocities %t/top.h5 \
+# RUN: | %python %S/Inputs/check_langevin_noise.py --binary32 %mdrt 1495028 1 300.0 | FileCheck %s --check-prefixes=NOISE,TOP
 #
 # RUN: cp %S/Inputs/mixture.pdb %t
 # RUN: sed -n '/^#--- run.toml/,/^#--- end/p' %S/thermostat.test | sed '1d;$d' \
@@ -37,6 +46,8 @@
 # RUN: mdir run %t/opc.toml | FileCheck %s --check-prefix=OPC
 
 # NOISE: 1168 particles, largest difference {{.*}} of sqrt(kT/m): ok
+# ZERO-NEXT: particle 23: word 0 = 0x00000000, deviates -3.932{{[0-9]}}e+00 5.503{{[0-9]}}e+00, finite True, not 0 True, at most 6.7638 True, from binary64 {{.*}}e-07
+# TOP-NEXT: particle 136: word 0 = 0xffffffff, deviates 1.93{{[0-9]+}}e-04 -2.86{{[0-9]+}}e-04, finite True, not 0 True, at most 6.7638 True, from binary64 2.7e-04
 # SAME: the states are identical
 # OPC: INFO:      STEP           TIME      TOTAL_ENE  POTENTIAL_ENE    KINETIC_ENE    TEMPERATURE         VIRIAL       PRESSURE         VOLUME
 # OPC: INFO:       400         0.8000
