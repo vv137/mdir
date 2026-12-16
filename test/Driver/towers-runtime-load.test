@@ -1,0 +1,21 @@
+# The TOWERS setup loads the CUDA runtime from the lib beside the driver,
+# libmdrt.so first, and names what it could not load (#1157). Before,
+# a runtime that could not be loaded gave "a visible CUDA device is
+# required", with a device visible.
+# REQUIRES: cuda-toolkit
+# RUN: %python %S/Inputs/towers_runtime_load.py mdir %S/../.. %mdrt %t missing | FileCheck %s --check-prefix=MISSING
+# RUN: %python %S/Inputs/towers_runtime_load.py mdir %S/../.. %mdrt %t moved-check | FileCheck %s --check-prefix=MOVED
+
+# `mdir check` passes and warns that the run will refuse the setup.
+# MISSING: check status 0
+# MISSING: "device_unavailable":{"cuda_runtime":"unavailable","reason":"the CUDA runtime is unavailable (cannot load '{{.*}}/lib/libmdrt_cuda.so': {{.*}})"}
+# MISSING: warning: mdir run refuses the setup of TOWERS here: launch resources need a CUDA device: the CUDA runtime is unavailable (cannot load '{{.*}}/lib/libmdrt_cuda.so'
+# MISSING: run status 1
+# MISSING-NOT: visible CUDA device is required
+# MISSING: towers_shape: launch resources need a CUDA device: the CUDA runtime is unavailable (cannot load '{{.*}}/lib/libmdrt_cuda.so': {{.*}})
+
+# A copy whose libmdrt_cuda.so names a removed tree: the runtime loads.
+# MOVED: check status 0
+# MOVED-NOT: "cuda_runtime":"unavailable"
+# MOVED-NOT: towers_cuda_runtime
+# MOVED-NOT: mdir run refuses the setup of TOWERS
