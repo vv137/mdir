@@ -456,7 +456,9 @@ counter formed from the step, the number of the particle in the input
 mass 0 keeps its velocity. With `c = exp(−γ Δt)` and
 `σ = √((1 − c²) k_B T_0)` this is the O step of Langevin dynamics.
 With `c = 1` and `σ = √(2 k_B T_0 / (γ Δt))` on the velocity of the
-drift, it is the noise of Brownian dynamics.
+drift, it is the noise of Brownian dynamics. With `binary32` the
+uniforms and the transform are binary32, as the driver draws them in
+mixed and single precision (D[noise-f32]); otherwise binary64.
 
 ```mlir
 %v1 = dyn.noise %v, %m, %step, %ids, %seed
@@ -476,6 +478,7 @@ Effects: `MemoryEffects::Effect{}`
 <tr><th>Attribute</th><th>MLIR Type</th><th>Description</th></tr>
 <tr><td><code>decay</code></td><td>::mlir::FloatAttr</td><td>64-bit float attribute</td></tr>
 <tr><td><code>spread</code></td><td>::mlir::FloatAttr</td><td>64-bit float attribute</td></tr>
+<tr><td><code>binary32</code></td><td>::mlir::UnitAttr</td><td>unit attribute</td></tr>
 </table>
 
 #### Operands:
