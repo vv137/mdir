@@ -316,11 +316,15 @@ class Lifter:
                     spread = match.group(1)
         if spread is None:
             return None
+        # Mixed and single precision draw the deviates in binary32
+        # (D[noise-f32]).
+        binary32 = any(re.search(r"= math\.log .*: f32$", l) for l in lines)
         v, m, ids = gathered
         self.emit("dyn.noise",
-                  "%s%s = dyn.noise %s, %s, %s, %s, %s {decay = %s : f64, "
+                  "%s%s = dyn.noise %s, %s, %s, %s, %s {%sdecay = %s : f64, "
                   "spread = %s : f64} : %s, %s" %
-                  (indent, result, v, m, step, ids, seed, decay, spread, types[0], types[2]))
+                  (indent, result, v, m, step, ids, seed,
+                   "binary32, " if binary32 else "", decay, spread, types[0], types[2]))
         return j + 1
 
     def lift_call(self, i):

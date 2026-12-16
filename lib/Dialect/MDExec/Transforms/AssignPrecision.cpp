@@ -5,6 +5,7 @@
 #include "mdir/Dialect/MDExec/Transforms/Passes.h"
 
 #include "mdir/Dialect/MD/MDTypes.h"
+#include "mdir/Dialect/MD/MDNoise.h"
 #include "mdir/Dialect/MD/MDOps.h"
 #include "mdir/Dialect/MDExec/MDExecDialect.h"
 #include "mdir/Dialect/MDExec/MDExecOps.h"
@@ -669,6 +670,10 @@ void Assigner::rewriteKernel(Region &region, OpBuilder &before, Location loc,
 
   llvm::DenseMap<Value, Value> captured;
   region.walk([&](Operation *nested) {
+    // An operation whose types the builder chose keeps them (the normal
+    // deviates in binary32, D[noise-f32]).
+    if (nested->hasAttr(md::kFixedPrecisionAttrName))
+      return;
     for (OpOperand &operand : nested->getOpOperands()) {
       Value value = operand.get();
       if (region.isAncestor(value.getParentRegion()) ||
@@ -699,6 +704,19 @@ void Assigner::rewriteKernel(Region &region, OpBuilder &before, Location loc,
         constant.setValueAttr(
             convertConstant(constant.getValue(), constant.getType()));
   });
+
+  // A conversion between such an operation and the others that the types
+  // of the kernel made the identity is dropped.
+  SmallVector<Operation *> identities;
+  region.walk([&](Operation *nested) {
+    if (isa<arith::ExtFOp, arith::TruncFOp>(nested) &&
+        nested->getOperand(0).getType() == nested->getResult(0).getType())
+      identities.push_back(nested);
+  });
+  for (Operation *identity : identities) {
+    identity->getResult(0).replaceAllUsesWith(identity->getOperand(0));
+    identity->erase();
+  }
 
   // The kernel receives the values of a field in the type that the field
   // is stored in.

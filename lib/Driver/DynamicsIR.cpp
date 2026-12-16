@@ -422,7 +422,8 @@ llvm::Expected<mdir::dyn::ProgramOp> mdir::driver::builder::buildNativeStep(
   if (geodesic) {
     if (noise.normalsAhead)
       normals = buildNormals(builder, {kicked, args[3], args[stepSlot + 1],
-                                       args[stepSlot], args[seedSlot]});
+                                       args[stepSlot], args[seedSlot]},
+                             noise.parameters.binary32);
     kicked = project(args[0], kicked).velocities;
     Value drifted = buildDrift(builder, args[0], kicked, half);
     Value constrained = correct(args[0], drifted, false).positions;

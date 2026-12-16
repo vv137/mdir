@@ -10,6 +10,7 @@
 
 #include "mdir/Dialect/Dyn/DynOps.h"
 #include "mdir/Dialect/MD/MDCoordinates.h"
+#include "mdir/Dialect/MD/MDNoise.h"
 #include "mdir/Dialect/MD/MDOps.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
@@ -277,8 +278,8 @@ void ExpandCouplings::expandVelocities(Operation *last) {
 /// of the step, the number of the particle, and stream 2 in the high byte
 /// of the last word. The four words give four uniform numbers,
 /// (w + 1/2) 2^-32, and the method of Box and Muller two pairs of normal
-/// numbers, of which the first three are taken. A particle of mass 0 keeps
-/// its velocity.
+/// numbers, of which the first three are taken; with `binary32`, in
+/// binary32 (D[noise-f32]). A particle of mass 0 keeps its velocity.
 void ExpandCouplings::expandNoise(dyn::NoiseOp op) {
   OpBuilder b(op);
   Value step = op.getStep();
@@ -290,54 +291,9 @@ void ExpandCouplings::expandNoise(dyn::NoiseOp op) {
       {op.getVelocities(), op.getMasses(), op.getIds()},
       [&](Emitter &e, ValueRange args) {
         Value v = args[0], m = args[1], id = args[2];
-        Type i32 = e.b.getI32Type();
-        Value bits = e.i64(32);
-        Value shift = arith::ShRUIOp::create(e.b, e.loc, step, bits);
-        Value c0 = arith::TruncIOp::create(e.b, e.loc, i32, step);
-        Value c1 = arith::TruncIOp::create(e.b, e.loc, i32, shift);
-        Value c3 = e.i32(2u << 24);
-        Value ma = e.i32(0xD2511F53u), mb = e.i32(0xCD9E8D57u);
-        // Match the runtime key setup and round order in lib/Driver/NoiseIR.cpp.
-        Value highSeed = arith::ShRUIOp::create(e.b, e.loc, seed, bits);
-        Value key0 = arith::TruncIOp::create(e.b, e.loc, i32, seed);
-        Value key1 = arith::TruncIOp::create(e.b, e.loc, i32, highSeed);
-        Value c2 = id;
-        for (int round = 0; round != 10; ++round) {
-          if (round != 0) {
-            key0 = arith::AddIOp::create(e.b, e.loc, key0, e.i32(0x9E3779B9u));
-            key1 = arith::AddIOp::create(e.b, e.loc, key1, e.i32(0xBB67AE85u));
-          }
-          auto p0 = arith::MulUIExtendedOp::create(e.b, e.loc, ma, c0);
-          auto p1 = arith::MulUIExtendedOp::create(e.b, e.loc, mb, c2);
-          Value x0 = e.xori(e.xori(p1.getHigh(), c1), key0);
-          Value x2 = e.xori(e.xori(p0.getHigh(), c3), key1);
-          c0 = x0;
-          c1 = p1.getLow();
-          c2 = x2;
-          c3 = p0.getLow();
-        }
-        Value half = e.real(5.0e-01);
-        Value scale = e.real(0x1.0p-32);
-        Value minus2 = e.real(-2.0);
-        Value twoPi = e.real(6.283185307179586);
-        Value words[] = {c0, c1, c2, c3};
-        Value uniform[4];
-        for (int w = 0; w != 4; ++w) {
-          Value real = arith::UIToFPOp::create(e.b, e.loc, e.f64(), words[w]);
-          uniform[w] = e.mul(e.add(real, half), scale);
-        }
-        Value cosines[2], sine;
-        for (int pair = 0; pair != 2; ++pair) {
-          Value log = math::LogOp::create(e.b, e.loc, uniform[2 * pair]);
-          Value radius = math::SqrtOp::create(e.b, e.loc, e.mul(minus2, log));
-          Value angle = e.mul(twoPi, uniform[2 * pair + 1]);
-          Value cosine = math::CosOp::create(e.b, e.loc, angle);
-          cosines[pair] = e.mul(radius, cosine);
-          if (pair == 0)
-            sine = e.mul(radius, math::SinOp::create(e.b, e.loc, angle));
-        }
-        Value noise = vector::FromElementsOp::create(
-            e.b, e.loc, e.vector3(), ValueRange{cosines[0], sine, cosines[1]});
+        // The deviates of lib/Driver/NoiseIR.cpp, in the same order.
+        Value noise = md::buildNormalDeviates(e.b, e.loc, step, seed, id,
+                                              op.getBinary32());
         Value zero = e.real(0.0);
         Value massive = e.compare(arith::CmpFPredicate::OGT, m, zero);
         Value one = e.real(1.0);

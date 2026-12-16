@@ -328,7 +328,9 @@ def Dyn_NoiseOp : Dyn_Op<"noise", [
     mass 0 keeps its velocity. With `c = exp(−γ Δt)` and
     `σ = √((1 − c²) k_B T_0)` this is the O step of Langevin dynamics.
     With `c = 1` and `σ = √(2 k_B T_0 / (γ Δt))` on the velocity of the
-    drift, it is the noise of Brownian dynamics.
+    drift, it is the noise of Brownian dynamics. With `binary32` the
+    uniforms and the transform are binary32, as the driver draws them in
+    mixed and single precision (D[noise-f32]); otherwise binary64.
 
     ```mlir
     %v1 = dyn.noise %v, %m, %step, %ids, %seed
@@ -343,7 +345,8 @@ def Dyn_NoiseOp : Dyn_Op<"noise", [
     MD_ReferenceFieldType:$ids,
     I64:$seed,
     F64Attr:$decay,
-    F64Attr:$spread
+    F64Attr:$spread,
+    UnitAttr:$binary32
   );
   let results = (outs MD_ReferenceFieldType:$result);
   let assemblyFormat = [{
