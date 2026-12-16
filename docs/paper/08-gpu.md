@@ -269,6 +269,10 @@ that was a kernel of its own takes its positions as stored, as that kernel
 did, so in the deterministic mode the state is the same to the bit as with
 the runs apart. Outside it, contraction may join a product of one stage
 with a sum of the next, as within a run, and the last digit can change.
+The chain is a recorded rule, `[execution] integration_chain`: on, on a
+device, unless pinned off, in which case the runs are lowered apart; the log
+and the manifest give the stages of each chain
+(D[integration-chain-choice]).
 
 The second kernel of a chain takes a listed group through every stage in
 sequence, and the stage after the first constraint of the positions holds

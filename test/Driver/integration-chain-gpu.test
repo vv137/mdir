@@ -1,8 +1,8 @@
 # D[integration-chain-choice]: `[execution] integration_chain = "OFF"`
 # lowers the integration runs of a Langevin step apart on a device, where
 # AUTO chains them (D482). The program of langevin-chain-gpu.test (propane
-# with its hydrogens after its carbons, g-BAOAB, deterministic, mixed
-# precision): with AUTO an integration kernel of a chain of four stages,
+# with its hydrogens after its carbons, g-BAOAB, deterministic, in mixed
+# and double precision): with AUTO an integration kernel of a chain of four stages,
 # with OFF none; the log and the manifest record the value and the stages
 # of each chain the lowering made, and validate against
 # docs/run-manifest.schema.json; `mdir pin` writes the value; and the two
@@ -28,6 +28,15 @@
 # RUN: mdir checkpoint %t/auto.h5 %t/off.h5 | FileCheck %s --check-prefix=SAME
 # RUN: grep '^INFO:' %t/auto.log > %t/auto.rows && grep '^INFO:' %t/off.log > %t/off.rows
 # RUN: diff %t/auto.rows %t/off.rows
+# In double precision the two runs end in the same state as well.
+# RUN: sed -e 's|^precision = "MIXED"|precision = "DOUBLE"|' -e 's|auto\.|double.|g' %t/auto.toml > %t/double.toml
+# RUN: sed -e 's|^precision = "MIXED"|precision = "DOUBLE"|' -e 's|off\.|double-off.|g' %t/off.toml > %t/double-off.toml
+# RUN: cd %t && mdir run double.toml > double.log 2>&1 && mdir run double-off.toml > double-off.log 2>&1
+# RUN: grep 'MDIR: integration_chain' %t/double.log | FileCheck %s --check-prefix=DOUBLE-AUTO
+# RUN: grep 'MDIR: integration_chain' %t/double-off.log | FileCheck %s --check-prefix=DOUBLE-OFF
+# RUN: mdir checkpoint %t/double.h5 %t/double-off.h5 | FileCheck %s --check-prefix=SAME
+# RUN: grep '^INFO:' %t/double.log > %t/double.rows && grep '^INFO:' %t/double-off.log > %t/double-off.rows
+# RUN: diff %t/double.rows %t/double-off.rows
 
 # CHAIN: gpu.func @mdir_run_particle_for_integration{{[0-9]}}_chain4_
 # APART-NOT: _chain
@@ -38,6 +47,8 @@
 # PIN-ON: integration_chain = "ON"
 # PIN-OFF: integration_chain = "OFF"
 # SAME: the states are identical
+# DOUBLE-AUTO: "chains":2,{{.*}}"stages":[4,4],"value":"ON"
+# DOUBLE-OFF: "chains":0,{{.*}}"stages":[],"value":"OFF"
 
 #--- run.toml
 [input]

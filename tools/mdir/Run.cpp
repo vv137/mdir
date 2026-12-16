@@ -1261,6 +1261,9 @@ static int runControlImpl(StringRef controlFile, Emit emit,
       (*module)->removeAttr(kIntegrationChainsAttrName);
     }
     chainRecord["chains"] = static_cast<int64_t>(stages.size());
+    // Without a chain no kernel differs from the runs apart.
+    if (stages.empty())
+      chainRecord["changes_rounding"] = false;
     chainRecord["stages"] = std::move(stages);
   }
 

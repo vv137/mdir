@@ -38,11 +38,11 @@ The log line `MDIR: integration_chain {...}` and the manifest's `resolved_choice
 - `reason`;
 - `inputs`: the target, `deterministic` and `fast_math`;
 - `chains`, the number of chains that the lowering made, and `stages`, the number of stages of each, in the order of the lowering. A chain is a run with at least one further stage, so each entry is at least 2. Each function of the program counts its own chains: the first step and the ordinary step of a leapfrog program, for example, are lowered apart;
-- `changes_rounding`.
+- `changes_rounding` (below).
 
 The counts come from the lowering itself. `convert-md-exec-to-gpu` adds a dictionary (`function`, `stages`) to the module's attribute `mdir.integration_chains` for each chain it lowers; a module without a chain has no attribute. `mdir run` takes the attribute off the module once the passes have run, as it does the record of the `md_alg` policies (D408). `mdir check --json` gives the record without the counts, since it does not lower the program.
 
-`changes_rounding` is false where nothing is contracted (the deterministic mode, or `fast_math = false`) and where the value is `OFF`. D482 shows that in the deterministic mode the chain ends in the state of the runs apart, bit for bit. Outside it, contraction may fuse a product of one stage with a sum of the next, as within a run: the rows of OPC water differed in the last digit of one column, and were identical with `fast_math = false`. The record says so: `changes_rounding` is true for `ON` where the kernels are contracted.
+`changes_rounding` is false where nothing is contracted (the deterministic mode, or `fast_math = false`) and where the value is `OFF`. D482 shows that in the deterministic mode the chain ends in the state of the runs apart, bit for bit. Outside it, contraction may fuse a product of one stage with a sum of the next, as within a run: the rows of OPC water differed in the last digit of one column, and were identical with `fast_math = false`. The record says so: `changes_rounding` is true for `ON` where the kernels are contracted and the lowering made a chain. `mdir check`, which does not lower, gives it for `ON` with contraction alone: there it means that the chain may change the rounding.
 
 `mdir pin MANIFEST` writes `integration_chain` under `[execution]`. On a device it writes the resolved value, so a pin keeps `ON` if the rule changes. Where the CPU target turned a request of `AUTO` or `ON` into `OFF`, it writes the request instead. The target decided that value, not the rule, and the request resolves the same way there again. A pin of `OFF` would turn the chain off if the target were later changed to the GPU. D483 (`unit_order`) makes the same kind of exception: it pins `AUTO` where `ON` would be refused in the cases where `AUTO` falls back. A manifest value other than `ON` or `OFF` is refused. Python takes `Execution.integration_chain`; `Program.plan` gives `integration_chain` and `integration_chain_requested`. A key given in Python enters the fingerprint of a checkpoint as the control file's does (D172).
 
@@ -57,7 +57,7 @@ The counts come from the lowering itself. `convert-md-exec-to-gpu` adds a dictio
   - `mdir pin`: the request where the CPU target turned it off, `ON` from a manifest that gives it, and a refusal of `AUTO` as a value;
   - the refusal of `integration_chain = "MAYBE"`.
 - `test/Driver/integration-chain-python.test`: `Execution.integration_chain`, the plan, and the refusal of an unknown value.
-- `test/Driver/integration-chain-gpu.test`, on the program of `langevin-chain-gpu.test` (propane with its hydrogens after its carbons, g-BAOAB, deterministic, mixed precision) with `AUTO` and `OFF`:
+- `test/Driver/integration-chain-gpu.test`, on the program of `langevin-chain-gpu.test` (propane with its hydrogens after its carbons, g-BAOAB, deterministic) with `AUTO` and `OFF`, in mixed and double precision:
   - with `AUTO` the record gives two chains of four stages (`stages: [4, 4]`; the step's integration runs appear twice in `mdir_run`), and with `OFF` none;
   - the kernels are named accordingly;
   - the manifests validate against the schema;
