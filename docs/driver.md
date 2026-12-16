@@ -522,7 +522,8 @@ face heights, cutoff, and atom count. `mdir check` reports preflight under
 with `--json`. It checks compiled occupancy when the device, toolkit, and an
 eligible region are available. Run setup requires a visible CUDA device and
 the CUDA runtime `libmdrt_cuda.so`, which it loads with `libmdrt.so` from the
-directory of the runtime libraries. Without them the setup refuses and names
+directory of the runtime libraries; `libmdrt_cuda.so` finds `libmdrt.so`
+through `$ORIGIN`, so a copy of `bin` and `lib` runs without its build tree. Without them the setup refuses and names
 the reason: the library that could not be loaded and the loader's message,
 the device ordinal and the CUDA error, or that no device is visible. `mdir
 check` reports the reason as `device_unavailable` in the report; when the
