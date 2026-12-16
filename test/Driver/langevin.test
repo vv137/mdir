@@ -86,8 +86,8 @@
 # RUN: %python %S/Inputs/fit_relaxation.py %t/cold.log %t/warm.log 256 300 0.3 10.0 1.0 | FileCheck %s --check-prefix=RATE
 
 # NOISE: 1168 particles, largest difference {{.*}} of sqrt(kT/m): ok
-# ZERO-NEXT: particle 23: word 0 = 0x00000000, deviates -3.932{{[0-9]}}e+00 5.503{{[0-9]}}e+00, finite True, not 0 True, at most 6.7638 True, from binary64 {{.*}}e-07
-# TOP-NEXT: particle 136: word 0 = 0xffffffff, deviates 1.93{{[0-9]+}}e-04 -2.86{{[0-9]+}}e-04, finite True, not 0 True, at most 6.7638 True, from binary64 2.7e-04
+# ZERO-NEXT: particle 23: word 0 = 0x00000000, deviates -3.932{{[0-9]}}e+00 5.503{{[0-9]}}e+00, finite True, not 0 True, at most 6.7638 True, from binary64 {{.*}}, within 1e-5 True
+# TOP-NEXT: particle 136: word 0 = 0xffffffff, deviates 1.93{{[0-9]+}}e-04 -2.86{{[0-9]+}}e-04, finite True, not 0 True, at most 6.7638 True, from binary64 2.7e-04, within 1e-5 False
 # EMIT32: math.ctlz
 # EMIT32: math.log %{{.*}} {md.fixed_precision} : f32
 # EMIT32-NOT: math.log %{{.*}} : f64

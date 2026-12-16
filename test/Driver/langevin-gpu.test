@@ -46,8 +46,8 @@
 # RUN: mdir run %t/opc.toml | FileCheck %s --check-prefix=OPC
 
 # NOISE: 1168 particles, largest difference {{.*}} of sqrt(kT/m): ok
-# ZERO-NEXT: particle 23: word 0 = 0x00000000, deviates -3.932{{[0-9]}}e+00 5.503{{[0-9]}}e+00, finite True, not 0 True, at most 6.7638 True, from binary64 {{.*}}e-07
-# TOP-NEXT: particle 136: word 0 = 0xffffffff, deviates 1.93{{[0-9]+}}e-04 -2.86{{[0-9]+}}e-04, finite True, not 0 True, at most 6.7638 True, from binary64 2.7e-04
+# ZERO-NEXT: particle 23: word 0 = 0x00000000, deviates -3.932{{[0-9]}}e+00 5.503{{[0-9]}}e+00, finite True, not 0 True, at most 6.7638 True, from binary64 {{.*}}, within 1e-5 True
+# TOP-NEXT: particle 136: word 0 = 0xffffffff, deviates 1.93{{[0-9]+}}e-04 -2.86{{[0-9]+}}e-04, finite True, not 0 True, at most 6.7638 True, from binary64 2.7e-04, within 1e-5 False
 # SAME: the states are identical
 # OPC: INFO:      STEP           TIME      TOTAL_ENE  POTENTIAL_ENE    KINETIC_ENE    TEMPERATURE         VIRIAL       PRESSURE         VOLUME
 # OPC: INFO:       400         0.8000

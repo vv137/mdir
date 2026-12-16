@@ -363,6 +363,19 @@ persisting lines), last updated 2026-09-10. No paper;
 Used for: the L2 access policy window measured and not adopted in #434
 ([device-primitives.md](device-primitives.md), Section 3).
 
+### CUDAGuideMath
+
+NVIDIA, *CUDA Programming Guide*, version 13.5, Section 5.6,
+"Floating-Point Computation" (the maximum errors of the functions of the
+CUDA Math API in single and double precision, and of the intrinsics). No
+paper;
+[docs.nvidia.com/cuda/cuda-programming-guide/05-appendices/mathematical-functions.html](https://docs.nvidia.com/cuda/cuda-programming-guide/05-appendices/mathematical-functions.html)
+(read 2026-12-16).
+
+Used for: the ulp bounds of `logf` (1), `sinf` and `cosf` (2) that the
+binary32 noise takes, and the absolute error of `__logf`, `__sinf`, and
+`__cosf`, which it does not take (D[noise-f32]).
+
 ### CuFFTDxExamples
 
 NVIDIA, *cuFFTDx Examples*, "3D Convolution Examples," entry
@@ -1440,6 +1453,18 @@ University Press, Cambridge, 2007), Section 3.6.
 
 Used for: the bicubic patch of a tabulated function of two arguments from
 the values and the derivatives at the corners of its cell (D165).
+
+### PTXISA
+
+NVIDIA, *Parallel Thread Execution ISA*, version 9.5, Section 9.7.3.15,
+"Floating Point Instructions: sqrt" (the maximum relative error of
+`sqrt.approx.f32`, $2^{-23}$). No paper;
+[docs.nvidia.com/cuda/parallel-thread-execution](https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#floating-point-instructions-sqrt)
+(read 2026-12-16).
+
+Used for: the error of the binary32 square root of the kernels, which
+libdevice's `__nv_sqrtf` lowers to without `__CUDA_PREC_SQRT`, in the
+noise of D[noise-f32].
 
 ### Quentrec1973
 

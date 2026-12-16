@@ -138,6 +138,15 @@ pass of `cub::DeviceScan` with decoupled look-back
 [github.com/NVIDIA/cccl](https://github.com/NVIDIA/cccl) (read 2026-10-18,
 against the headers of CUDA 13.2).
 
+### CUDAGuideMath
+
+NVIDIA, *CUDA Programming Guide*, version 13.5, Section 5.6,
+"Floating-Point Computation" (the maximum errors of the functions of the
+CUDA Math API in single and double precision, and of the intrinsics). No
+paper;
+[docs.nvidia.com/cuda/cuda-programming-guide/05-appendices/mathematical-functions.html](https://docs.nvidia.com/cuda/cuda-programming-guide/05-appendices/mathematical-functions.html)
+(read 2026-12-16).
+
 ### CuFFTDxExamples
 
 NVIDIA, *cuFFTDx Examples*, "3D Convolution Examples," entry

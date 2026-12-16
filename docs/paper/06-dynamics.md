@@ -1454,7 +1454,7 @@ $u < e^{-t^2/(2\cos^2\theta)}$. Both are exact. The binary32 and binary64
 deviates agree in variance and kurtosis within $10^{-6}$, and in the tail
 frequencies at 3 to 6σ within $2\times10^{-7}$ relative (D[noise-f32]).
 The logarithm, sine, and cosine are the accurate binary32 functions
-(1 and 2 ulp on a device), not the intrinsics, whose absolute error of
+(1 and 2 ulp on a device [[CUDAGuideMath]](references.md#cudaguidemath)), not the intrinsics, whose absolute error of
 $2^{-21.4}$ near $u = 1$ exceeds $-\ln u$. Initial velocities
 are drawn from a Maxwell–Boltzmann distribution with xoshiro256**
 [[Blackman2021]](references.md#blackman2021), their components along the constraints and the motion

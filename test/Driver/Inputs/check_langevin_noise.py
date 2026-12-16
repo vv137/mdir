@@ -18,7 +18,9 @@ largest radius.
 A particle whose word 0 or 2 is 0 or 2^32 - 1 is printed: the word 0 gives
 the largest radius, sqrt(-2 ln 2^-33) = 6.7637, and the word 2^32 - 1 the
 uniform 1 - 2^-24, whose radius 3.45e-4 is not 0 and not that of binary64
-(1.53e-5).
+(1.53e-5). For radii above 0.01 the binary32 deviates are within 6.4e-6
+of those of binary64 when the functions round correctly (D[noise-f32]);
+the bound of 1e-5 leaves room for the ulp of the engine's functions.
 
     mdir checkpoint --print=velocities CHECKPOINT \\
         | check_langevin_noise.py [--binary32] LIBMDRT SEED STEP TEMPERATURE"""
@@ -126,4 +128,4 @@ for index, place, word, z, z64 in extremes:
     print(f"particle {index}: word {place} = {word:#010x}, deviates "
           f"{' '.join(f'{z[i]:.4e}' for i in taken)}, finite {finite}, "
           f"not 0 {nonzero}, at most 6.7638 {radius <= 6.7638}, "
-          f"from binary64 {away:.1e}")
+          f"from binary64 {away:.1e}, within 1e-5 {away < 1e-5}")
