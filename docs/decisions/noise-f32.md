@@ -29,28 +29,59 @@ The intrinsics `__logf`, `__sinf`, and `__cosf` have an absolute error of $2^{-2
 
 | Quantity | Largest difference |
 |---|---|
-| $\lvert\Delta r\rvert$ for $r_{64} > 1$ | RESULT |
-| $\lvert\Delta r\rvert$ for $r_{64} > 0.01$ | RESULT |
-| $\lvert\Delta r\rvert$ for $r_{64} \le 0.01$ | RESULT, at $u = 1 - 2^{-24}$ ($r_{32} = 3.45\times10^{-4}$ against $r_{64} = 1.53\times10^{-5}$) |
-| $\lvert\Delta\cos\theta\rvert$, $\lvert\Delta\sin\theta\rvert$ | RESULT |
+| $\lvert\Delta r\rvert$ for $r_{64} > 1$ | $4.0\times10^{-7}$ |
+| $\lvert\Delta r\rvert$ for $r_{64} > 0.01$ | $5.9\times10^{-6}$, at $r = 0.01$ |
+| $\lvert\Delta r\rvert$ for $r_{64} \le 0.01$ | $3.3\times10^{-4}$, at $u = 1 - 2^{-24}$ ($r_{32} = 3.45\times10^{-4}$ against $r_{64} = 1.53\times10^{-5}$) |
+| $\lvert\Delta\cos\theta\rvert$, $\lvert\Delta\sin\theta\rvert$ | $4.9\times10^{-7}$, $4.4\times10^{-7}$ |
 
-The difference near $r = 0$ is the lattice of $u$ below 1: the spacing $2^{-24}$ gives $\Delta r \approx 2^{-24}/r$. That region has probability $1 - e^{-r^2/2} \approx r^2/2$, which is $6\times10^{-8}$ for $r < 3.45\times10^{-4}$.
+For $r > 1$ the deviates therefore agree within $4.0\times10^{-7} + 6.76 \times 4.9\times10^{-7} = 3.7\times10^{-6}$. The engine's functions add their ulp bounds: at most $2^{-24}$ of $r$ from the logarithm, $2^{-23}$ from the square root, and 2 ulp of the cosine. The difference near $r = 0$ is the lattice of $u$ below 1: the spacing $2^{-24}$ gives $\Delta r \approx 2^{-24}/r$. That region has probability $1 - e^{-r^2/2} \approx r^2/2$, which is $6\times10^{-8}$ for $r < 3.45\times10^{-4}$.
 
 *Moments and tails, exact.* $r$ and $\theta$ come from different words, so they are independent. The moments of the discrete deviate are then $E[z^n] = E[r^n]\,E[\cos^n\theta]$, summed over all $2^{32}$ words of each. The tail is
 $$P(\lvert z\rvert > t) = 2^{-32}\sum_{k'} P\big(r > t/\lvert\cos\theta(k')\rvert\big),$$
 where $P(r > x)$ counts the words with $u < e^{-x^2/2}$ exactly through the uniform map. These values are exact for the discrete distributions, not samples:
 
-TABLE-EXACT
+| | Mean | Variance $- 1$ | Skewness | Kurtosis $- 3$ | $P(\lvert z\rvert>3)$ | $P(\lvert z\rvert>4)$ | $P(\lvert z\rvert>5)$ | $P(\lvert z\rvert>6)$ |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Normal | 0 | 0 | 0 | 0 | $2.699796\times10^{-3}$ | $6.334248\times10^{-5}$ | $5.733031\times10^{-7}$ | $1.973175\times10^{-9}$ |
+| binary64, $z_0$ | $-4\times10^{-17}$ | $-8.1\times10^{-11}$ | $-1\times10^{-16}$ | $-5.4\times10^{-9}$ | $2.699796\times10^{-3}$ | $6.334248\times10^{-5}$ | $5.733021\times10^{-7}$ | $1.970759\times10^{-9}$ |
+| binary32, $z_0$ | $-1.3\times10^{-8}$ | $+5.0\times10^{-8}$ | $-4.6\times10^{-8}$ | $-1.2\times10^{-7}$ | $2.699796\times10^{-3}$ | $6.334249\times10^{-5}$ | $5.733021\times10^{-7}$ | $1.970759\times10^{-9}$ |
+| binary32, $z_1$ | $+1.4\times10^{-8}$ | $+3.3\times10^{-8}$ | $+3.3\times10^{-8}$ | $-9.0\times10^{-8}$ | $2.699796\times10^{-3}$ | $6.334248\times10^{-5}$ | $5.733021\times10^{-7}$ | $1.970759\times10^{-9}$ |
 
-The binary32 tail frequencies agree with those of binary64 within $2\times10^{-7}$ relative at 3 to 6σ. Both are $1.2\times10^{-3}$ below the normal at 6σ, because both cap the radius at 6.76.
+($z_1 = r\sin\theta$; the binary64 $z_1$ agrees with $z_0$ to the digits shown.) Rounding $u$ toward zero raises $-\ln u$ by about half an ulp of $u$, relative to $u$, which is about $+5\times10^{-8}$ in the variance. That is $1.5\times10^{-5}$ K at 300 K. The relative differences of the tail frequencies, binary32 against binary64, are $+7.9\times10^{-8}$, $+5.2\times10^{-8}$, $+5.6\times10^{-8}$, and $+1.8\times10^{-7}$ at 3, 4, 5, and 6σ.
 
-*Sampled from the kernels.* SAMPLE
+Both are $1.2\times10^{-3}$ below the normal at 6σ, because both cap the radius at 6.76.
 
-*Ensembles.* ENSEMBLES
+*Sampled from the kernels.* An ideal gas of $10^6$ argon atoms ($\epsilon = 0$, a lattice 1.2 nm apart), one step of $10^{-9}$ ps with $\gamma = 10^{12}$/ps, so $c = e^{-1000} = 0$ and each velocity is $\sqrt{k_BT/m}\,z$, run with 34 seeds in mixed precision and in double precision on an RTX 4090: $1.02\times10^8$ deviates of each. $z$ is recovered from the velocities as $v\sqrt{m/k_BT}$.
 
-*Rates.* RATES
+| | Mean | Variance | Skewness | Kurtosis | $P(\lvert z\rvert>3)$ | $P(\lvert z\rvert>4)$ | $P(\lvert z\rvert>5)$ | Largest $\lvert z\rvert$ |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Mixed | $-1.9\times10^{-5}$ | 0.999945 | $+2.1\times10^{-4}$ | 2.99974 | $2.6995\times10^{-3}$ | $6.267\times10^{-5}$ | $6.1\times10^{-7}$ | 5.664 |
+| Double | $-1.9\times10^{-5}$ | 0.999945 | $+2.1\times10^{-4}$ | 2.99974 | $2.6995\times10^{-3}$ | $6.267\times10^{-5}$ | $6.1\times10^{-7}$ | 5.664 |
+| Standard error (normal) | $9.9\times10^{-5}$ | $1.4\times10^{-4}$ | $2.4\times10^{-4}$ | $4.9\times10^{-4}$ | $5\times10^{-6}$ | $8\times10^{-7}$ | $8\times10^{-8}$ | |
 
-*Double precision* builds the same IR as before. `mdir emit` (the module, and the lowered program on the CPU and on a GPU) of `main` and of this change are byte-identical for Langevin dynamics (the dipeptide of `langevin.test`) and Brownian dynamics (argon in wells), so double-precision trajectories are bitwise unchanged. Mixed-precision trajectories change, because the deviates change by rounding.
+The two samples come from the same words, so they agree to all the digits shown. Both are within one or two standard errors of the normal. Every mixed-precision deviate is a binary32 number: $z$ and $z$ rounded to binary32 differ by at most $2.2\times10^{-16}$ relative, which is the rounding of $v$. In double precision they differ by up to $6.0\times10^{-8}$.
+
+*Ensembles.* NVT Langevin dynamics at 300 K ($\gamma$ = 1/ps, 2 fs, TOWERS, mixed precision, RTX 4090), 50,000 steps from the same input with each seed, the mean of the rows (every 100 steps) of the second half. Standard errors are those of the mean over the seeds; those of 5 blocks of each run, combined, are similar.
+
+| System | Seeds | $\langle T\rangle$ `main` (K) | $\langle T\rangle$ this change | $\Delta T$ | $\langle U\rangle$ `main` (kcal/mol) | $\langle U\rangle$ this change | $\Delta U$ |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| JAC | 9 | 300.01 ± 0.08 | 300.05 ± 0.10 | +0.05 ± 0.13 | −72409.6 ± 9.0 | −72401.2 ± 6.2 | +8 ± 11 |
+| TYK2 | 21 | 300.02 ± 0.04 | 300.08 ± 0.04 | +0.06 ± 0.06 | −155635.9 ± 9.2 | −155619.8 ± 8.6 | +16 ± 13 |
+
+$T$ is the temperature of the log, with the degrees of freedom of the constraints removed. With 9 seeds, TYK2 showed $\Delta T = +0.17 \pm 0.08$ K. The 12 further seeds brought it to the row above, within one standard error. JAC at constant pressure (C-rescale, 1 bar, 3 seeds × 50,000 steps): $\langle V\rangle$ = 234,694 ± 135 Å³ for `main` and 234,575 ± 159 Å³ for this change, a difference of $-119 \pm 209$ Å³ ($-5\times10^{-4}$ relative).
+
+*Rates.* RTX 4090, 2 fs, TOWERS with the shape fixed, NVT. Each value is the rate of the last third of each run, two runs of each build interleaved in each of two exclusive jobs, in µs per step: the mean of the two runs of a job, the two jobs separated by a slash.
+
+| System | Thermostat | `main` | this change | Difference |
+|---|---|---:|---:|---:|
+| JAC | Langevin | 113.9 / 117.5 | 106.4 / 109.7 | −7.5 / −7.8 |
+| JAC | velocity rescaling | 97.6 / 100.6 | 97.6 / 100.6 | +0.1 / −0.1 |
+| TYK2 | Langevin | 246.3 / 255.3 | 230.8 / 238.7 | −15.5 / −16.6 |
+| TYK2 | velocity rescaling | 203.6 / 210.9 | 203.4 / 210.6 | −0.2 / −0.2 |
+
+Langevin dynamics takes 7.5 to 7.8 µs a step less on JAC (1,517 → 1,624 ns/day in the first job) and 15.5 to 16.6 µs less on TYK2 (702 → 749 ns/day). JAC's gain is most of the 8.4 µs that a build without noise saved. Velocity rescaling, which draws no deviates per particle, keeps its rate within 0.2 µs.
+
+*Double precision* builds the same IR as before. `mdir emit` (the module, and the lowered program on the CPU and on a GPU) of `main` and of this change are byte-identical for Langevin dynamics (the dipeptide of `langevin.test`) and Brownian dynamics (argon in wells). In the deterministic mode, 400 steps of the dipeptide in water (2 fs, $\gamma$ = 1/ps, hydrogen bonds and rigid water) in double precision end in identical states and identical rows of the log, on the CPU and on a GPU; in mixed precision they differ. For JAC and TYK2 under TOWERS in mixed precision, the module differs from that of `main` only in the loops that draw the deviates. Mixed-precision trajectories change, because the deviates change by rounding.
 
 *The IR.* The emitter `mdir/Dialect/MD/MDNoise.h` builds the deviates for the driver (`NoiseIR.cpp`) and for the expansion of `dyn.noise`, which gains a unit attribute `binary32`. Before, each had a copy of the binary64 transform. The binary32 operations carry `md.fixed_precision`. `md-exec-assign-precision` keeps the types of such operations and drops the conversions that become the identity once it has assigned the other types; in single precision these are the widenings to the type of the kernel. CPU and GPU follow the same rule for each precision.
 

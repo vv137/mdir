@@ -286,6 +286,11 @@ against 4.5 to 4.6 for each of three runs apart (RTX 4090, 2 fs). A step of
 JAC takes 110.8 instead of 124.9 µs, of TYK2 240.7 instead of 242.7; a step
 with velocity rescaling, which has one run before the forces, does not
 change.
+In mixed precision the deviates are now computed in binary32 (Section 6.6,
+D[noise-f32]): binary64 `log`, `sqrt`, `sin`, and `cos` run at a small
+fraction of the binary32 rate on this device. Langevin dynamics then
+takes 7.5 to 7.8 µs a step less on JAC and 15.5 to 16.6 less on TYK2
+(RTX 4090, 2 fs, two jobs), and velocity rescaling keeps its rate.
 
 *Table 8.1. Integration kernels (µs per step, the run of the positions
 plus the run of the velocities, RTX 3090).*
