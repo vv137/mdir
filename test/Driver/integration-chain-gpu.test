@@ -1,0 +1,85 @@
+# D[integration-chain-choice]: `[execution] integration_chain = "OFF"`
+# lowers the integration runs of a Langevin step apart on a device, where
+# AUTO chains them (D482). The program of langevin-chain-gpu.test (propane
+# with its hydrogens after its carbons, g-BAOAB, deterministic, mixed
+# precision): with AUTO an integration kernel of a chain of four stages,
+# with OFF none; the log and the manifest record the value and the stages
+# of each chain the lowering made, and validate against
+# docs/run-manifest.schema.json; `mdir pin` writes the value; and the two
+# runs end in the same state, bit for bit, with the same rows.
+#
+# REQUIRES: hdf5, cuda
+#
+# RUN: rm -rf %t && mkdir -p %t
+# RUN: cp %S/Inputs/gromacs/forcefield.itp %S/Inputs/gromacs/water.itp %t
+# RUN: %python %S/Inputs/gromacs/scrambled.py %t 60 65 3.0 5 > /dev/null
+# RUN: sed -n '/^#--- run.toml/,/^#--- end/p' %s | sed '1d;$d' > %t/auto.toml
+# RUN: sed -e 's|auto\.|off.|g' %t/auto.toml > %t/off.toml && printf 'integration_chain = "OFF"\n' >> %t/off.toml
+# RUN: cd %t && env MDIR_COMPILE_CACHE=off MDIR_PRINT_AFTER=gpu-kernel-outlining mdir emit auto.toml --stage=lowered 2>&1 >/dev/null \
+# RUN:     | FileCheck %s --check-prefix=CHAIN
+# RUN: cd %t && env MDIR_COMPILE_CACHE=off MDIR_PRINT_AFTER=gpu-kernel-outlining mdir emit off.toml --stage=lowered 2>&1 >/dev/null \
+# RUN:     | FileCheck %s --check-prefix=APART
+# RUN: cd %t && mdir run auto.toml > auto.log 2>&1 && mdir run off.toml > off.log 2>&1
+# RUN: FileCheck %s --check-prefix=LOG-AUTO < %t/auto.log
+# RUN: FileCheck %s --check-prefix=LOG-OFF < %t/off.log
+# RUN: %python %S/Inputs/manifest_schema.py %S/../../docs/run-manifest.schema.json %t/auto.jsonl %t/off.jsonl
+# RUN: mdir pin %t/auto.jsonl | FileCheck %s --check-prefix=PIN-ON
+# RUN: mdir pin %t/off.jsonl | FileCheck %s --check-prefix=PIN-OFF
+# RUN: mdir checkpoint %t/auto.h5 %t/off.h5 | FileCheck %s --check-prefix=SAME
+# RUN: grep '^INFO:' %t/auto.log > %t/auto.rows && grep '^INFO:' %t/off.log > %t/off.rows
+# RUN: diff %t/auto.rows %t/off.rows
+
+# CHAIN: gpu.func @mdir_run_particle_for_integration{{[0-9]}}_chain4_
+# APART-NOT: _chain
+# APART: gpu.func @mdir_run_particle_for_integration
+# APART-NOT: _chain
+# LOG-AUTO: MDIR: integration_chain {"category":"rule","chains":2,"changes_rounding":false,"inputs":{"deterministic":true,"fast_math":true,"target":"GPU"},"reason":"always on a device","requested":"AUTO","stages":[4,4],"value":"ON"}
+# LOG-OFF: MDIR: integration_chain {"category":"rule","chains":0,"changes_rounding":false,"inputs":{"deterministic":true,"fast_math":true,"target":"GPU"},"reason":"as requested","requested":"OFF","stages":[],"value":"OFF"}
+# PIN-ON: integration_chain = "ON"
+# PIN-OFF: integration_chain = "OFF"
+# SAME: the states are identical
+
+#--- run.toml
+[input]
+topology    = "scrambled.top"
+coordinates = "scrambled.gro"
+
+[output]
+energy_interval = 20
+checkpoint = "auto.h5"
+manifest = "auto.jsonl"
+checkpoint_interval = 200
+
+[energy]
+cutoff            = 8.0
+pairlist_distance = 9.0
+electrostatics    = "PME"
+
+[dynamics]
+integrator = "VELOCITY_VERLET"
+time_step  = 0.002
+steps      = 200
+seed       = 11
+
+[ensemble]
+ensemble    = "NVT"
+temperature = 300.0
+
+[thermostat]
+method   = "LANGEVIN"
+friction = 1.0
+
+[constraints]
+hydrogen_bonds = true
+rigid_water    = true
+
+[boundary]
+type = "PERIODIC"
+
+[execution]
+target = "GPU"
+precision = "MIXED"
+deterministic = true
+spatial_order = false
+unit_order = "OFF"
+#--- end

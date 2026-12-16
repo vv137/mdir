@@ -1,0 +1,12 @@
+# D[integration-chain-choice]: `[execution] integration_chain`, without a
+# device. `mdir check --json` resolves AUTO to ON on the GPU target and
+# every request to OFF on the CPU target, with the reason; OFF alone adds
+# `chain-integration=false` to the pipeline, and the lowered GPU program of
+# a Langevin step then has no chain where AUTO has one of four stages
+# (D482); CPU runs record the choice in the log and the manifest, which
+# validates against docs/run-manifest.schema.json; `mdir pin` writes the
+# value; a value that is not a choice is refused. See
+# Inputs/check_integration_chain.py.
+# RUN: rm -rf %t && mkdir %t
+# RUN: %python %S/Inputs/check_integration_chain.py %S/Inputs/dipeptide %t mdir %S/../../docs/run-manifest.schema.json | FileCheck %s
+# CHECK: integration_chain: AUTO ON on a device, OFF on the CPU; OFF lowers the runs apart; recorded, validated and pinned; invalid refused
