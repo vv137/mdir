@@ -104,7 +104,10 @@ def shake(old, x, w):
             g = error / (2.0 * (w[i] + w[j]) * (d @ e))
             x[i] += g * w[i] * e
             x[j] -= g * w[j] * e
-        if worst < 1e-14:
+        # The relative error of d.d has a rounding floor near 1e-14 for
+        # positions of a few nm and bonds of 0.1 nm (#1159); 1e-12 leaves
+        # a position error of about 5e-14 nm.
+        if worst < 1e-12:
             return x
     raise AssertionError("SHAKE of the reference did not converge")
 
