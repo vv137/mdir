@@ -1,0 +1,118 @@
+# The order of the units (D[unit-order], #1149) on the CPU: its choice,
+# its record, its refusals, and runs that differ from those in the order of
+# the input in the rounding of their sums alone. Propane with its hydrogens
+# after its three carbons (Inputs/gromacs/scrambled.py) leaves 38 groups of
+# constraints across the warps of the integration kernel in the order of
+# the input; the order of the units moves each hydrogen next to its carbon
+# (420 of 2565 atoms move) and leaves none.
+#
+# RUN: rm -rf %t && mkdir -p %t
+# RUN: cp %S/Inputs/gromacs/forcefield.itp %S/Inputs/gromacs/water.itp %t
+# RUN: %python %S/Inputs/gromacs/scrambled.py %t 60 65 3.0 5 | FileCheck %s --check-prefix=INPUT
+# INPUT: groups across warps 38
+# RUN: sed -n '/^#--- run.toml/,/^#--- end/p' %s | sed '1d;$d' > %t/input.toml
+# RUN: sed -e 's|^spatial_order = false|spatial_order = false\nunit_order = "ON"|' -e 's|input.h5|units.h5|' %t/input.toml > %t/units.toml
+# RUN: sed -e 's|^spatial_order = false|spatial_order = true\nunit_order = "OFF"|' -e 's|input.h5|cells.h5|' %t/input.toml > %t/cells.toml
+# RUN: sed -e 's|^spatial_order = false|spatial_order = true|' -e 's|input.h5|cellunits.h5|' %t/input.toml > %t/cellunits.toml
+
+# The choice: AUTO keeps the order of the input that 'spatial_order =
+# false' asks for; "ON" takes the order of the units, fixed; with the order
+# by cells, AUTO orders each cell by the units.
+# RUN: cd %t && mdir check input.toml | FileCheck %s --check-prefix=INPUT-CHECK
+# RUN: cd %t && mdir check units.toml | FileCheck %s --check-prefix=UNITS-CHECK
+# RUN: cd %t && mdir check cells.toml | FileCheck %s --check-prefix=CELLS-CHECK
+# RUN: cd %t && mdir check cellunits.toml | FileCheck %s --check-prefix=CELLUNITS-CHECK
+# INPUT-CHECK: unit_order OFF ('spatial_order = false' keeps the particles in the order of the input), order INPUT; units 245, widest 4, wider than a warp 0, groups across warps 38
+# UNITS-CHECK: unit_order ON (as requested), order UNITS; units 245, widest 4, wider than a warp 0, groups across warps 0
+# CELLS-CHECK: unit_order OFF (as requested), order CELLS; units 245, widest 4, wider than a warp 0
+# CELLUNITS-CHECK: unit_order ON (the cells order their particles by unit), order CELLS_BY_UNITS; units 245, widest 4, wider than a warp 0
+# RUN: cd %t && mdir check --json units.toml | FileCheck %s --check-prefix=JSON
+# JSON: "unit_order": {
+# JSON-DAG: "across": {
+# JSON-DAG: "warp": 0
+# JSON-DAG: "changes_rounding": true
+# JSON-DAG: "moved": 420
+# JSON-DAG: "order": "UNITS"
+# JSON-DAG: "scattered": 0
+
+# The runs. In double precision on the CPU, the order of the units, fixed
+# or within the cells, gives the energies of the order that it replaces to
+# 1e-9 of the largest magnitude of each column, and the state, by the
+# identities of the particles, to 1e-8 of the largest magnitude of each
+# field: the orders change the order of the sums alone, whose rounding
+# (about 1e-16 relative) the 100 steps of Langevin dynamics grow; measured
+# about 1e-11. A pair that the order lost or took twice, or a state
+# written in the order of the state rather than of the input, would differ
+# by more than 1e-3.
+# RUN: cd %t && mdir run input.toml > input.log && mdir run units.toml > units.log
+# RUN: cd %t && mdir run cells.toml > cells.log && mdir run cellunits.toml > cellunits.log
+# RUN: FileCheck %s --check-prefix=RECORD < %t/units.log
+# RECORD: MDIR: unit_order {{.*}}"order":"UNITS"{{.*}}"value":"ON"
+# RUN: %python %S/Inputs/compare_logs.py %t/input.log %t/units.log 1e-9 | FileCheck %s --check-prefix=AGREE
+# RUN: %python %S/Inputs/compare_logs.py %t/cells.log %t/cellunits.log 1e-9 | FileCheck %s --check-prefix=AGREE
+# AGREE: logs agree
+# RUN: cd %t && sh -c 'for s in input units cells cellunits; do for f in forces positions velocities; do mdir checkpoint $s.h5 --print=$f > $s.$f || exit 1; done; done'
+# RUN: %python %S/Inputs/compare_states.py %t/input %t/units 1e-8 | FileCheck %s --check-prefix=STATES
+# RUN: %python %S/Inputs/compare_states.py %t/cells %t/cellunits 1e-8 | FileCheck %s --check-prefix=STATES
+# STATES: states: ok
+
+# The refusals of "ON": where the particles keep another order, and a value
+# that is not a choice.
+# RUN: sed -e '/^\[dynamics\]/,/^\[ensemble\]/{/^\[ensemble\]/!d}' -e 's/^ensemble    = "NVT"/ensemble    = "NVE"/' -e '/^\[thermostat\]/,/^friction/d' \
+# RUN:     -e 's/^\[ensemble\]/[minimize]\nsteps = 20\n[ensemble]/' -e '/^checkpoint/d' %t/units.toml > %t/minimize.toml
+# RUN: not mdir check %t/minimize.toml 2>&1 | FileCheck %s --check-prefix=MINIMIZE
+# MINIMIZE: 'unit_order = "ON"' cannot apply: a minimization keeps the particles in the order of the input
+# The distributed run of test/Driver/distribute-refusals.test, which that
+# test accepts, with "ON".
+# RUN: sed -e 's|argon.pdb|%S/../../examples/argon/argon.pdb|' \
+# RUN:     -e 's/= 2000$/= 10/' -e 's/= 100$/= 5/' -e 's/= 16$/= 1/' \
+# RUN:     -e 's/= 9.5$/= 8.65/' -e '/^trajectory/d' -e '/^\[execution\]/a unit_order = "ON"' \
+# RUN:     %S/../../examples/argon/argon.toml > %t/grid.toml
+# RUN: printf '\n[distribute]\ndomains = 8\n' >> %t/grid.toml
+# RUN: not mdir check %t/grid.toml 2>&1 | FileCheck %s --check-prefix=DISTRIBUTE
+# DISTRIBUTE: 'unit_order = "ON"' cannot apply: a distributed run does not take the order of the units yet
+# RUN: sed 's|^unit_order = "ON"|unit_order = "YES"|' %t/units.toml > %t/value.toml
+# RUN: not mdir check %t/value.toml 2>&1 | FileCheck %s --check-prefix=VALUE
+# VALUE: expected one of AUTO, ON, OFF for 'unit_order', got 'YES'
+
+#--- run.toml
+[input]
+topology    = "scrambled.top"
+coordinates = "scrambled.gro"
+
+[output]
+energy_interval = 20
+checkpoint = "input.h5"
+checkpoint_interval = 100
+
+[energy]
+cutoff            = 8.0
+pairlist_distance = 9.0
+electrostatics    = "PME"
+
+[dynamics]
+integrator = "VELOCITY_VERLET"
+time_step  = 0.002
+steps      = 100
+seed       = 11
+
+[ensemble]
+ensemble    = "NVT"
+temperature = 300.0
+
+[thermostat]
+method   = "LANGEVIN"
+friction = 1.0
+
+[constraints]
+hydrogen_bonds = true
+rigid_water    = true
+
+[boundary]
+type = "PERIODIC"
+
+[execution]
+target = "CPU"
+precision = "DOUBLE"
+spatial_order = false
+#--- end

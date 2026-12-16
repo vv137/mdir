@@ -1,0 +1,103 @@
+# The order of the units (D[unit-order], #1149) on a device. Propane with
+# its hydrogens after its three carbons (Inputs/gromacs/scrambled.py), in
+# the order of the input, leaves 38 groups of constraints across the warps
+# of the first integration kernel to the second (D110, D111, D481); under
+# TOWERS, which keeps no order by cells, the order of the units, fixed at
+# the start, leaves none, as the record of the choice counts by the rule of
+# the kernel's partition.
+#
+# REQUIRES: cuda, towers-mma, hdf5
+#
+# RUN: rm -rf %t && mkdir -p %t
+# RUN: cp %S/Inputs/gromacs/forcefield.itp %S/Inputs/gromacs/water.itp %t
+# RUN: %python %S/Inputs/gromacs/scrambled.py %t 60 65 3.0 5 | FileCheck %s --check-prefix=INPUT
+# INPUT: groups across warps 38
+# RUN: sed -n '/^#--- run.toml/,/^#--- end/p' %s | sed '1d;$d' > %t/units.toml
+# RUN: sed -e 's|^unit_order = "AUTO"|unit_order = "OFF"|' -e 's|units.h5|input.h5|' %t/units.toml > %t/input.toml
+# RUN: cd %t && mdir run units.toml > units.log && mdir run input.toml > input.log
+# RUN: FileCheck %s --check-prefix=UNITS < %t/units.log
+# RUN: FileCheck %s --check-prefix=INPUT-ORDER < %t/input.log
+# UNITS: MDIR: unit_order {{.*}}"warp":0{{.*}}"order":"UNITS"{{.*}}"requested":"AUTO"{{.*}}"value":"ON"
+# INPUT-ORDER: MDIR: unit_order {{.*}}"warp":38{{.*}}"order":"INPUT"{{.*}}"requested":"OFF"{{.*}}"value":"OFF"
+
+# The state of the order of the units, by the identities of the particles,
+# is that of the order of the input after 20 steps to 1e-3 of the largest
+# magnitude of each field, and the energies agree to 1e-5 of the largest
+# magnitude of each column. TOWERS sums the forces of a particle in
+# binary32 in an order that follows the places of the particles and the
+# schedule of the threads, so that two runs in the order of the input
+# differ as much as the two orders do: measured 5e-5 (forces) and 3e-7
+# (energies) for both. Excluded pairs read in the numbers of the input
+# rather than by the places of the order, a defect that the pairs placed by
+# the program prevent, gave an energy at step 0 more than five times that
+# of the order of the input.
+# RUN: %python %S/Inputs/compare_logs.py %t/input.log %t/units.log 1e-5 | FileCheck %s --check-prefix=AGREE
+# AGREE: logs agree
+# RUN: cd %t && sh -c 'for s in input units; do for f in forces positions velocities; do mdir checkpoint $s.h5 --print=$f > $s.$f || exit 1; done; done'
+# RUN: %python %S/Inputs/compare_states.py %t/input %t/units 1e-3 | FileCheck %s --check-prefix=STATES
+# STATES: states: ok
+
+# The fixed order under the matrix, deterministic, in double precision:
+# the energies to 1e-9 and the state to 1e-8 of the largest magnitudes, as
+# on the CPU (unit-order.test).
+# RUN: sed -e 's|^neighbor_structure = "TOWERS"|neighbor_structure = "MATRIX"\nspatial_order = false\ndeterministic = true|' -e 's|"MIXED"|"DOUBLE"|' -e 's|^unit_order = "AUTO"|unit_order = "ON"|' -e 's|units.h5|matrix-units.h5|' %t/units.toml > %t/matrix-units.toml
+# RUN: sed -e 's|^unit_order = "ON"|unit_order = "OFF"|' -e 's|matrix-units.h5|matrix-input.h5|' %t/matrix-units.toml > %t/matrix-input.toml
+# RUN: cd %t && mdir run matrix-units.toml > matrix-units.log && mdir run matrix-input.toml > matrix-input.log
+# RUN: %python %S/Inputs/compare_logs.py %t/matrix-input.log %t/matrix-units.log 1e-9 | FileCheck %s --check-prefix=AGREE
+# RUN: cd %t && sh -c 'for s in matrix-input matrix-units; do for f in forces positions velocities; do mdir checkpoint $s.h5 --print=$f > $s.$f || exit 1; done; done'
+# RUN: %python %S/Inputs/compare_states.py %t/matrix-input %t/matrix-units 1e-8 | FileCheck %s --check-prefix=STATES
+
+# A continuation from a checkpoint of the order of the units takes the
+# same order, a function of the input alone, and arrives at the state of
+# the run that was not interrupted; one in the order of the input, from the
+# same checkpoint, at that state to the rounding of the sums, as above.
+# RUN: sed -e 's|^steps      = 20|steps      = 10|' -e 's|matrix-units.h5|resumed-units.h5|' -e '/^\[input\]/a checkpoint = "matrix-units.h5.prev"' %t/matrix-units.toml > %t/resumed-units.toml
+# RUN: sed -e 's|^unit_order = "ON"|unit_order = "OFF"|' -e 's|resumed-units.h5|resumed-input.h5|' %t/resumed-units.toml > %t/resumed-input.toml
+# RUN: cd %t && mdir run resumed-units.toml > resumed-units.log && mdir run resumed-input.toml > resumed-input.log
+# RUN: mdir checkpoint %t/matrix-units.h5 %t/resumed-units.h5 | FileCheck %s --check-prefix=SAME
+# SAME: the states are identical
+# RUN: cd %t && sh -c 'for f in forces positions velocities; do mdir checkpoint resumed-input.h5 --print=$f > resumed-input.$f || exit 1; done'
+# RUN: %python %S/Inputs/compare_states.py %t/matrix-units %t/resumed-input 1e-8 | FileCheck %s --check-prefix=STATES
+
+#--- run.toml
+[input]
+topology    = "scrambled.top"
+coordinates = "scrambled.gro"
+
+[output]
+energy_interval = 10
+checkpoint = "units.h5"
+checkpoint_interval = 10
+
+[energy]
+cutoff            = 8.0
+pairlist_distance = 9.0
+electrostatics    = "PME"
+
+[dynamics]
+integrator = "VELOCITY_VERLET"
+time_step  = 0.002
+steps      = 20
+seed       = 11
+
+[ensemble]
+ensemble    = "NVT"
+temperature = 300.0
+
+[thermostat]
+method   = "LANGEVIN"
+friction = 1.0
+
+[constraints]
+hydrogen_bonds = true
+rigid_water    = true
+
+[boundary]
+type = "PERIODIC"
+
+[execution]
+target = "GPU"
+precision = "MIXED"
+neighbor_structure = "TOWERS"
+unit_order = "AUTO"
+#--- end

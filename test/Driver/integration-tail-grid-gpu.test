@@ -1,7 +1,8 @@
 # The second kernel of an integration run (D110, D481)
 # with groups for every one of its blocks. 400 propanes with their
 # hydrogens after their carbons (Inputs/gromacs/scrambled.py) and 100
-# waters, kept in the order of the input, leave 262 groups a run to the
+# waters, kept in the order of the input (`unit_order = "OFF"`, D[unit-order],
+# which AUTO takes with `spatial_order = false` as well), leave 262 groups a run to the
 # second kernel, which has 5 blocks of 32 threads: every block takes groups,
 # and some threads take two. The run gives the energies of the run with the
 # three loops apart to the digits of the log, so a block that skipped its
@@ -58,4 +59,5 @@ type = "PERIODIC"
 target = "gpu"
 deterministic = true
 spatial_order = false
+unit_order = "OFF"
 #--- end
