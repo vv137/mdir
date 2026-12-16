@@ -523,12 +523,19 @@ with `--json`. It checks compiled occupancy when the device, toolkit, and an
 eligible region are available. Run setup requires a visible CUDA device and
 the CUDA runtime `libmdrt_cuda.so`, which it loads with `libmdrt.so` from the
 directory of the runtime libraries; `libmdrt_cuda.so` finds `libmdrt.so`
-through `$ORIGIN`, so a copy of `bin` and `lib` runs without its build tree. Without them the setup refuses and names
-the reason: the library that could not be loaded and the loader's message,
-the device ordinal and the CUDA error, or that no device is visible. `mdir
-check` reports the reason as `device_unavailable` in the report; when the
-runtime cannot be loaded it also warns (`towers_cuda_runtime`), since the run
-will refuse (#1157).
+through `$ORIGIN`, so a copy of `bin` and `lib` runs without its build tree;
+a copy whose `libmdrt_cuda.so` names another tree loads once the setup has
+loaded `libmdrt.so` from the same directory. Without them the setup refuses
+and names the reason: the library that could not be loaded and the loader's
+message; that no CUDA driver is installed (`libcuda.so.1` cannot be loaded);
+the device ordinal, out of range or with the CUDA error of `cuDeviceGet`;
+that the driver could not be initialized, with the error of `cuInit`; or
+that no device is visible. `mdir check` reports the reason under
+`device_unavailable`, with `cuda_runtime` one of `loaded`, `unavailable`,
+`no driver`, and `not built`. Only an `unavailable` runtime, a broken
+installation of MDIR, makes it warn (`towers_cuda_runtime`), since the run
+will refuse wherever it runs; a host without the driver or a device leaves
+the check to the run (#1157).
 The shared compiler library selects the launch shape in
 `lib/Compiler/TowersShape.cpp`, specializes the pair kernels in
 `lib/Compiler/TowersSpecialization.cpp`, and runs the timing trial in
