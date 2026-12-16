@@ -42,16 +42,37 @@ struct Limits {
   int multiprocessors;
   int device, blockBytes, smBytes, reserved, threads, smThreads, blocks;
 };
+#if MDIR_HAS_CUDA
+// The results of the driver API that mdrtTrialDevice passes on:
+// CUDA_ERROR_NO_DEVICE and CUDA_ERROR_INVALID_DEVICE.
+constexpr int32_t cudaNoDevice = 100, cudaInvalidDevice = 101;
+#endif
+// No limits when no device can be asked; `absent` then says why: the CUDA
+// runtime that could not be loaded, or the device that could not be had
+// (#1157). Setup refuses with that reason; preflight reports it.
 llvm::Expected<std::optional<Limits>>
-deviceLimits(bool requireMma, std::optional<int64_t> ordinal) {
+deviceLimits(bool requireMma, std::optional<int64_t> ordinal,
+             std::string &absent, bool &runtime) {
 #if MDIR_HAS_CUDA
   const auto *api = mdir::compiler::towersRuntime();
+  runtime = api != nullptr;
+  if (!api)
+    absent = "the CUDA runtime is unavailable (" +
+             mdir::compiler::towersRuntimeError() + ")";
   if (api) {
     int32_t device;
     const char *environment = std::getenv("MDRT_DEVICE");
     int64_t selected = ordinal.value_or(environment ? std::atoi(environment) : 0);
-    if (selected >= 0 && selected <= INT32_MAX &&
-        api->Device(static_cast<int32_t>(selected), &device) == 0) {
+    int32_t status = selected >= 0 && selected <= INT32_MAX
+                         ? api->Device(static_cast<int32_t>(selected), &device)
+                         : cudaInvalidDevice;
+    // CUDA_ERROR_NO_DEVICE: no device is visible at all.
+    if (status == cudaNoDevice)
+      absent = "no CUDA device is visible";
+    else if (status)
+      absent = "CUDA device " + std::to_string(selected) +
+               " is not available (CUDA error " + std::to_string(status) + ")";
+    if (status == 0) {
       int major, minor;
       if (api->Attribute(device, MDRT_TRIAL_COMPUTE_CAPABILITY_MAJOR, &major) ||
           api->Attribute(device, MDRT_TRIAL_COMPUTE_CAPABILITY_MINOR, &minor))
@@ -83,6 +104,9 @@ deviceLimits(bool requireMma, std::optional<int64_t> ordinal) {
       return l;
     }
   }
+#else
+  runtime = false;
+  absent = "MDIR was built without CUDA";
 #endif
   return std::nullopt;
 }
@@ -663,7 +687,10 @@ mdir::compiler::checkTowersShape(const Control &control, const System &system,
   if (!control.periodic)
     return refusal("cell height requires a periodic box");
   TowersCell geometry(system);
-  auto limits = deviceLimits(control.towersShape.screen == "MMA", device);
+  std::string absent;
+  bool runtime = true;
+  auto limits = deviceLimits(control.towersShape.screen == "MMA", device,
+                             absent, runtime);
   if (!limits)
     return limits.takeError();
   auto given = control.towersShape;
@@ -715,12 +742,18 @@ mdir::compiler::checkTowersShape(const Control &control, const System &system,
   result["adaptive_grid"] = adaptiveGrid;
   if (!*limits) {
     if (setup)
-      return refusal(
-          "a visible CUDA device is required to resolve launch resources");
+      return refusal("launch resources need a CUDA device: " + absent);
     TowersShape partial = given;
     partial.cellHeight = reach == 1 ? "FULL" : "HALF";
     result["effective"] = fields(partial, false);
     result["register_check"] = "register check runs at setup";
+#if MDIR_HAS_CUDA
+    const char *cudaRuntime = runtime ? "loaded" : "unavailable";
+#else
+    const char *cudaRuntime = "not built";
+#endif
+    result["device_unavailable"] =
+        Object{{"cuda_runtime", cudaRuntime}, {"reason", absent}};
     return result;
   }
   auto maximum = measureSpans(system, cutoff, reach, reserve);

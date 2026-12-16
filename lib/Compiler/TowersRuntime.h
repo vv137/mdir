@@ -2,6 +2,7 @@
 #pragma once
 
 #include "mdir/Runtime/TrialABI.h"
+#include <string>
 
 namespace mdir::compiler {
 struct TowersRuntime {
@@ -12,4 +13,7 @@ struct TowersRuntime {
 
 // Null if the CUDA runtime or any trial entry is unavailable.
 const TowersRuntime *towersRuntime();
+// Why towersRuntime() is null: the library that could not be loaded and the
+// loader's message, or the missing entry. Empty when it is loaded.
+const std::string &towersRuntimeError();
 } // namespace mdir::compiler
