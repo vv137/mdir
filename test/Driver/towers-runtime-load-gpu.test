@@ -1,0 +1,26 @@
+# A driver copied with its lib out of the build tree runs TOWERS: the CUDA
+# runtime finds libmdrt.so through $ORIGIN, and, with $ORIGIN overwritten,
+# because the setup loads libmdrt.so first (#1157). Before, the setup of
+# such a copy refused with "a visible CUDA device is required", with a
+# device visible, once the build tree was removed. Without a device, the
+# refusal names the ordinal, an ordinal out of range, or that none is visible.
+# REQUIRES: cuda
+# RUN: rm -rf %t
+# RUN: %python %S/Inputs/towers_runtime_load.py mdir %S/../.. %mdrt %t moved | FileCheck %s --check-prefix=MOVED
+# RUN: %python %S/Inputs/towers_runtime_load.py mdir %S/../.. %mdrt %t device | FileCheck %s --check-prefix=DEVICE
+
+# MOVED: copied run status 0
+# MOVED: TOWERS launch shape
+# MOVED-SAME: "selection":"{{setup trial|grid cache}}"
+# MOVED: ran in
+# MOVED: blanked run status 0
+# MOVED: TOWERS launch shape
+# MOVED-SAME: "selection":"{{setup trial|grid cache}}"
+# MOVED: ran in
+
+# DEVICE: copied run MDRT_DEVICE=64 status 1
+# DEVICE-NEXT: mdir: towers_shape: launch resources need a CUDA device: CUDA device 64 is not available (CUDA error 101)
+# DEVICE: copied run MDRT_DEVICE=-1 status 1
+# DEVICE-NEXT: mdir: towers_shape: launch resources need a CUDA device: the CUDA device ordinal -1 is out of range
+# DEVICE: copied run CUDA_VISIBLE_DEVICES= status 1
+# DEVICE-NEXT: mdir: towers_shape: launch resources need a CUDA device: no CUDA device is visible

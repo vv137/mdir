@@ -917,6 +917,15 @@ int mdir::tool::checkControl(llvm::StringRef controlFile, bool json) {
       return fail(shape.takeError(), json);
     towers = std::move(*shape);
   }
+  // A CUDA runtime that cannot be loaded refuses the setup of a TOWERS run;
+  // a host without a visible device only defers the check to the run
+  // (#1157).
+  std::optional<std::string> towersRuntimeRefusal;
+  if (towers && control->neighborStructure == NeighborStructure::Towers)
+    if (auto *unavailable = towers->getObject("device_unavailable");
+        unavailable &&
+        unavailable->getString("cuda_runtime") == llvm::StringRef("unavailable"))
+      towersRuntimeRefusal = unavailable->getString("reason")->str();
   // As `mdir run` resolves it, at the input's positions
   // (D424); a refusal of `ON` is an error of the file.
   if (llvm::Error error = resolveRigidUnits(*control, *system))
@@ -942,6 +951,11 @@ int mdir::tool::checkControl(llvm::StringRef controlFile, bool json) {
              "if there were none, and a search replaces it"});
   for (const auto &[code, message] : system->warnings)
     report.warnings.push_back({code, message});
+  if (towersRuntimeRefusal)
+    report.warnings.push_back(
+        {"towers_cuda_runtime",
+         "mdir run refuses the setup of TOWERS here: launch resources need "
+         "a CUDA device: " + *towersRuntimeRefusal});
   checkCutoffJump(*control, *system, report.warnings);
   for (const auto &[code, message] : control->rigidUnitsRoute.warnings)
     report.warnings.push_back({code, message});

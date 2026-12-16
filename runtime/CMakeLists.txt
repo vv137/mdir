@@ -79,9 +79,15 @@ if(MDIR_CUDA_FOUND)
   # (D302).
   target_link_libraries(mdrt_cuda PRIVATE CUDA::cuda_driver CUDA::cufft
     CUDA::cublas m)
+  # The GPU runtime needs libmdrt.so, which lies beside it in a build tree
+  # and in an installed prefix: find it through $ORIGIN, so that a copy of
+  # bin and lib loads it after the build tree is gone (#1157). A bundled
+  # install and a wheel set their own INSTALL_RPATH below.
   set_target_properties(mdrt_cuda PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib
     C_VISIBILITY_PRESET default
+    BUILD_RPATH_USE_ORIGIN ON
+    INSTALL_RPATH "$ORIGIN"
     )
 else()
   message(STATUS "CUDA toolkit: not found; the GPU runtime is not built")
