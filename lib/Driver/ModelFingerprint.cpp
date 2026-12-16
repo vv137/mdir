@@ -461,6 +461,9 @@ Fingerprint mdir::model::getFingerprint(const System &s,
   if (has(given.execution, "term_streams"))
     add("execution", "[execution] term_streams",
         getFingerprintString(execution.termStreams));
+  if (has(given.execution, "unit_order"))
+    add("execution", "[execution] unit_order",
+        getFingerprintString(execution.unitOrder));
   if (has(given.execution, "neighbor_structure"))
     add("execution", "[execution] neighbor_structure",
         getFingerprintString(llvm::StringRef(

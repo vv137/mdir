@@ -212,6 +212,7 @@ compiler::SkinTrial measure(const Control &control, const System &system,
   execution.threads = control.threads;
   execution.deterministic = control.deterministic;
   execution.reorder = control.reorder;
+  execution.unitOrder = control.unitOrder;
   execution.fastMath = control.fastMath;
   execution.neighborCapacity = control.neighborWidth;
   execution.neighborStructure = control.neighborStructure;

@@ -547,6 +547,9 @@ llvm::Expected<PreparedModel> mdir::model::prepare(
   if (c.termStreams != "SINGLE" && c.termStreams != "RECIPROCAL" &&
       c.termStreams != "TERMS")
     return input("term_streams requires SINGLE, RECIPROCAL or TERMS");
+  c.unitOrder = execution.unitOrder;
+  if (c.unitOrder != "AUTO" && c.unitOrder != "ON" && c.unitOrder != "OFF")
+    return input("unit_order requires AUTO, ON or OFF");
   c.rigidUnits = execution.rigidUnits;
   c.rigidUnitsGiven = execution.rigidUnits != driver::RigidUnits::Auto;
   if (c.neighborStructure == driver::NeighborStructure::Groups &&

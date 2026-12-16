@@ -9,9 +9,15 @@ struct DropTowersTrial {
   void operator()(TowersTrial *) const;
 };
 using TrialFrame = std::unique_ptr<TowersTrial, DropTowersTrial>;
+/// `order`, if not empty, is the order of the particles that the run takes
+/// (D[unit-order]; entry `k` the particle of the input at place `k`): the
+/// trial takes the positions, the excluded pairs, and the particle fields of
+/// `parameters`, all given in the order of the input, in that order, so that
+/// it times the packing and the masks of the exclusions of the run.
 llvm::Expected<TrialFrame>
 createTowersTrial(int device, const driver::System &system,
-                  kernels::TowersLayout layout, const TowersBuffers &parameters);
+                  kernels::TowersLayout layout, const TowersBuffers &parameters,
+                  llvm::ArrayRef<int32_t> order = {});
 struct TowersPopulation {
   int maximum;
   double mean;

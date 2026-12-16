@@ -4127,6 +4127,7 @@ llvm::Error Simulation::saveCheckpoint(const std::string &path,
       "\nprecision=" + getPrecisionName(control.precision) +
       "\ndeterministic=" + (control.deterministic ? "true" : "false") +
       "\nreorders=" + (program.reorders ? "true" : "false") +
+      "\nunit_order=" + (program.unitOrder ? "true" : "false") +
       "\nentry=" + program.entry + "\nstate=" +
       (program.state == Element::F64 ? "float64" : "float32") +
       "\nforce=" + (program.force == Element::F64 ? "float64" : "float32") +

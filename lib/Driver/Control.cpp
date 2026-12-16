@@ -4,6 +4,7 @@
 #include "mdir/Driver/Expression.h"
 #include "mdir/Driver/System.h"
 #include "mdir/Driver/Prolate.h"
+#include "mdir/Driver/UnitOrder.h"
 
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringSwitch.h"
@@ -3177,8 +3178,14 @@ Error Reader::readExecution(const toml::table &table) {
                                    "neighbor_capacity", "fast_math",
                                    "spatial_order", "deterministic",
                                    "neighbor_structure", "towers_shape", "step_graph",
-                                   "term_streams", "coupling_step"}))
+                                   "term_streams", "coupling_step",
+                                   "unit_order"}))
     return error;
+  StringRef units = "AUTO";
+  if (Error error = readChoice<StringRef>(table, "unit_order", units,
+          {{"AUTO", "AUTO"}, {"ON", "ON"}, {"OFF", "OFF"}}))
+    return error;
+  control.unitOrder = units.str();
   StringRef coupling = "DEVICE";
   if (Error error = readChoice<StringRef>(table, "coupling_step", coupling,
           {{"DEVICE", "DEVICE"}, {"HOST", "HOST"}}))
@@ -3659,6 +3666,14 @@ llvm::Error mdir::driver::validateControl(Control &control, StringRef path) {
         "'deterministic'",
         path.str().c_str());
   control.neighborStructureRequested = control.neighborStructure;
+  // The order of the units (D[unit-order]): a requested "ON" is refused
+  // where the particles keep another order.
+  if (control.unitOrder == "ON")
+    if (StringRef why = unitOrderRefusal(control); !why.empty())
+      return llvm::createStringError(
+          llvm::inconvertibleErrorCode(),
+          "%s: 'unit_order = \"ON\"' cannot apply: %s", path.str().c_str(),
+          why.str().c_str());
   if (control.checkpointPeriod != 0 && control.restartOutput.empty())
     return llvm::createStringError(
         llvm::inconvertibleErrorCode(),
@@ -4101,6 +4116,9 @@ precision     = "DOUBLE"        # SINGLE, MIXED, DOUBLE
 fast_math     = true            # allow rewrites that change rounding
 spatial_order = true            # keep the particles in the order of their
                                 # positions
+unit_order    = "AUTO"          # AUTO, ON, OFF: the members of each unit
+                                # (constraint group, water, virtual site)
+                                # next to one another in the state
 deterministic = false           # on a GPU, sums in an order the threads do
                                 # not decide: the same bits from run to run
                                 # (on the CPU they always are)

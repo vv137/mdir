@@ -3,7 +3,9 @@
 # with a second for the groups whose members lie in two warps. Propane
 # with its hydrogens after its three carbons (Inputs/gromacs/scrambled.py)
 # has groups whose members do not follow one another, so the first kernel
-# cannot keep them in one warp, and some go to the second kernel. In
+# cannot keep them in one warp, and some go to the second kernel; the run
+# keeps the order of each cell by number (`unit_order = "OFF"`), which the
+# order of the units (D[unit-order]) would make leave none there. In
 # double precision and the deterministic mode, the run gives the energies
 # of the run with the three loops apart and of the CPU to the digits of
 # the log.
@@ -24,9 +26,12 @@
 # RUN: %python %S/Inputs/compare_logs.py %t/apart.log %t/fused.log 1e-9 | FileCheck %s
 # RUN: %python %S/Inputs/compare_logs.py %t/cpu.log %t/fused.log 1e-9 | FileCheck %s
 # RUN: FileCheck %s --check-prefix=FUSED < %t/fused.log
+# RUN: FileCheck %s --check-prefix=ORDER < %t/fused.log
 
 # PIPELINE: convert-md-exec-to-gpu{fuse-integration=false
 # CHECK: logs agree
+# The cells keep their order by number, which the record of the choice names.
+# ORDER: MDIR: unit_order {{.*}}"order":"CELLS",{{.*}}"requested":"OFF",{{.*}}"value":"OFF"
 # FUSED: MDIR: 855 particles, 200 steps of 0.002 ps
 # FUSED: MDIR: the total energy changed by {{[0-9.]+}}e-0{{[2-9]}} of its value
 
@@ -62,4 +67,5 @@ type = "PERIODIC"
 [execution]
 target = "gpu"
 deterministic = true
+unit_order = "OFF"
 #--- end

@@ -1,4 +1,5 @@
-// Constraint-anchor order, field permutation, and semantic derived lists.
+// Constraint-anchor order, the order of the units, field permutation, and
+// semantic derived lists.
 #include "ReorderIR.h"
 #include "mdir/Dialect/MD/MDOps.h"
 #include "mdir/Dialect/MDExec/MDExecOps.h"
@@ -15,7 +16,11 @@ ReorderIRResult mdir::driver::builder::buildReorder(
     OpBuilder &builder, const ReorderIRInputs &in, const ReorderIRConfig &config) {
   auto loc = builder.getUnknownLoc();
   Value ordered = in.positions;
-  if (config.anchorRelation) {
+  // The key within a cell: the ranks of the order of the units, or the
+  // identities (D[unit-order]).
+  Value key = config.keyField ? in.fields[*config.keyField].value : in.ids;
+  assert((!config.fixed || config.keyField) && "a fixed order takes ranks");
+  if (config.anchorRelation && !config.fixed) {
     Value relation = buildRenumber(builder, in.originalRelations[*config.anchorRelation], in.ids);
     DenseI32ArrayAttr kinds;
     DenseI64ArrayAttr members;
@@ -36,7 +41,8 @@ ReorderIRResult mdir::driver::builder::buildReorder(
   auto atoms = cast<mdir::md::FieldType>(in.ids.getType()).getParticleSet();
   auto permutation = mdir::mdrt::PermutationType::get(builder.getContext(), atoms);
   Value order = mdir::md_exec::SpatialOrderOp::create(
-      builder, loc, permutation, ordered, in.cell, in.ids, Value{}, builder.getF64FloatAttr(config.width)).getResult();
+      builder, loc, permutation, ordered, in.cell, key, Value{}, builder.getF64FloatAttr(config.width),
+      config.fixed ? builder.getUnitAttr() : UnitAttr{}).getResult();
   auto permute = [&](Value field) -> Value {
     return mdir::md_exec::PermuteOp::create(builder, loc, field.getType(), field, order, Value{}).getResult();
   };

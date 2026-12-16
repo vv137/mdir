@@ -10601,6 +10601,21 @@ LogicalResult Lowering::lowerSpatialOrder(md_exec::SpatialOrderOp op) {
   Location loc = op.getLoc();
   OpBuilder builder(op);
   Value positions = op.getPositions();
+  // By the numbers alone, a permutation (D[unit-order]): a thread for each
+  // particle writes it to the place of its number.
+  if (op.getRanks()) {
+    Value ids = op.getIds(), order = op.getOrder();
+    launchOver(builder, loc, createSize(builder, loc, ids),
+               [&](OpBuilder &body, Value particle) {
+      Value rank = arith::IndexCastOp::create(
+          body, loc, body.getIndexType(),
+          memref::LoadOp::create(body, loc, ids, ValueRange{particle}));
+      Value value = arith::IndexCastOp::create(body, loc, body.getI32Type(),
+                                               particle);
+      memref::StoreOp::create(body, loc, value, order, ValueRange{rank});
+    });
+    return success();
+  }
   Type real = cast<MemRefType>(positions.getType()).getElementType();
   if (failed(addMatrixBuild(real)))
     return failure();

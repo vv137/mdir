@@ -616,8 +616,12 @@ mdir::compiler::prepareTowersSpecialization(const Control &control,
   // Construct the direct term through the normal force-field front end.
   // Its traversal is replaced after precision specialization.
   Control source = control;
-  // Setup sees the input atom order. Its private rebuild packs the atoms.
+  // Setup builds its program in the input atom order: the trial binds the
+  // fields of that program as they are given. The trial frame then takes
+  // positions, fields, and exclusions in the order of the run
+  // (createTowersTrial, D[unit-order]). Its private rebuild packs the atoms.
   source.reorder = false;
+  source.unitOrder = "OFF";
   source.neighborStructure = NeighborStructure::Matrix;
   source.stepGraph = "LAUNCH";
   if (auto error = resolveRigidUnits(source, system))

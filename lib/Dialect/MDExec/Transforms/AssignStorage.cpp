@@ -2410,7 +2410,7 @@ LogicalResult Assignment::convertOp(Operation *op, Scope &scope,
                       op->getLoc());
     SpatialOrderOp::create(builder, op->getLoc(), Type(), positions,
                            mapping.lookup(order.getCell()), ids, buffer,
-                           order.getWidthAttr());
+                           order.getWidthAttr(), order.getRanksAttr());
     orders[order.getResult()] = buffer;
     scope.owned.insert(buffer);
     return success();

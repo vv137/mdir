@@ -19,6 +19,13 @@ struct ReorderIRInputs {
 struct ReorderIRConfig {
   double width;
   std::optional<unsigned> anchorRelation;
+  /// The field whose numbers order the particles within a cell in place
+  /// of the identities: the ranks of the order of the units
+  /// (D[unit-order]).
+  std::optional<unsigned> keyField;
+  /// Whether the order is by the numbers of `keyField` alone, a fixed
+  /// order, rather than by cells.
+  bool fixed = false;
 };
 struct ReorderIRResult {
   mlir::Value positions, velocities, forces, masses, ids;

@@ -2,6 +2,7 @@
 #include "EntryFieldsIR.h"
 #include "ReorderIR.h"
 #include "mdir/Driver/Builder.h"
+#include "mdir/Driver/UnitOrder.h"
 #include "mdir/Dialect/MD/MDOps.h"
 #include "mdir/Dialect/MDRT/MDRTOps.h"
 #include "mlir/IR/Builders.h"
@@ -67,7 +68,7 @@ SmallVector<Value> mdir::driver::builder::buildEntryPotentialFields(const EntryF
 }
 EntryFieldsIR mdir::driver::builder::buildEntryReorder(OpBuilder &builder, const Program &program,
     EntryFieldsIR fields, Value cell, bool withForces) {
-  if (!program.reorders) return fields;
+  if (!program.reorders && !program.unitOrder) return fields;
   SmallVector<ReorderFieldIR> parameters;
   for (auto [index, field] : llvm::enumerate(program.fields)) {
     std::optional<unsigned> source;
@@ -83,6 +84,16 @@ EntryFieldsIR mdir::driver::builder::buildEntryReorder(OpBuilder &builder, const
   }
   SmallVector<Value> relations;
   ReorderIRConfig config{program.orderWidth, {}};
+  // The ranks of the order of the units key the order (D[unit-order]):
+  // within a cell, or alone in a fixed order.
+  if (program.unitOrder) {
+    auto found = llvm::find_if(program.fields,
+        [](const auto &field) { return field.name == unitRankField; });
+    assert(found != program.fields.end() && "the order of the units takes its ranks");
+    config.keyField = std::distance(program.fields.begin(), found);
+    config.fixed = !program.reorders;
+    if (config.fixed) config.width = 1.0;
+  }
   for (auto [index, tuple] : llvm::enumerate(program.tupleSets)) {
     relations.push_back(fields.tuples[index].members);
     if (tuple.name == "anchors") config.anchorRelation = index;
@@ -96,7 +107,10 @@ EntryFieldsIR mdir::driver::builder::buildEntryReorder(OpBuilder &builder, const
   fields.masses = result.masses;
   fields.identities = result.ids;
   fields.fields = std::move(result.fields);
+  // A set numbered by the places of the fixed order already keeps its
+  // members (D[unit-order]).
   for (auto [index, relation] : llvm::enumerate(result.relations))
-    fields.tuples[index].members = relation;
+    if (!program.tupleSets[index].placed)
+      fields.tuples[index].members = relation;
   return fields;
 }

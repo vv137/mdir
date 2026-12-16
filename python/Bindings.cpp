@@ -4,6 +4,7 @@
 #include "mdir/Compiler/Skins.h"
 #include "mdir/Driver/H5MD.h"
 #include "mdir/Driver/ModelTerm.h"
+#include "mdir/Driver/UnitOrder.h"
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 #include <memory>
@@ -788,6 +789,7 @@ PYBIND11_MODULE(_core, m) {
   property(execution, "neighbor_capacity", &model::Execution::neighborCapacity);
   property(execution, "step_graph", &model::Execution::stepGraph);
   property(execution, "term_streams", &model::Execution::termStreams);
+  property(execution, "unit_order", &model::Execution::unitOrder);
   property(execution, "neighbor_structure", &model::Execution::neighborStructure);
   execution.def_property("towers_shape", [](const Input<model::Execution> &o) -> py::object {
     if (!o.value.towersShape)
@@ -943,6 +945,9 @@ PYBIND11_MODULE(_core, m) {
         d["step_graph_reason"] = resolved.stepGraphRefusal(p.prepared->system.numConstraints).str();
       d["term_streams"] = resolved.resolveTermStreams().first.str();
       d["term_streams_requested"] = c.execution.termStreams;
+      d["unit_order"] = driver::resolveUnitOrder(
+          resolved, p.prepared->system.topology.get()).value;
+      d["unit_order_requested"] = c.execution.unitOrder;
       d["neighbor_structure"] = driver::getNeighborStructureName(resolved.neighborStructure);
       if (c.towersShapeReport) {
         d["towers_shape"] = toPython(*c.towersShapeReport);

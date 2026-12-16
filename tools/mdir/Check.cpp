@@ -13,6 +13,7 @@
 #include "mdir/Driver/RigidGroups.h"
 #include "mdir/Driver/RigidUnits.h"
 #include "mdir/Driver/System.h"
+#include "mdir/Driver/UnitOrder.h"
 
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/FormatVariadic.h"
@@ -951,6 +952,8 @@ int mdir::tool::checkControl(llvm::StringRef controlFile, bool json) {
     (*object.getObject("run"))["step_graph"] = std::move(graphChoice);
     (*object.getObject("run"))["term_streams"] = control->termStreamsRecord();
     (*object.getObject("run"))["coupling_step"] = control->couplingStepRecord();
+    (*object.getObject("run"))["unit_order"] =
+        getUnitOrderRecord(*control, system->topology.get());
     if (control->barostat)
       (*object.getObject("run"))["barostat_work"] =
           control->barostatWorkRecord();
@@ -971,6 +974,21 @@ int mdir::tool::checkControl(llvm::StringRef controlFile, bool json) {
       auto coupling = control->couplingStepRecord();
       llvm::outs() << "coupling_step " << *coupling.getString("value") << " ("
                    << *coupling.getString("reason") << ")\n";
+    }
+    // The order of the units (D[unit-order]), with the units wider than a
+    // warp, which the order cannot keep in one, as a count.
+    if (system->topology) {
+      auto units = getUnitOrderRecord(*control, system->topology.get());
+      llvm::outs() << "unit_order " << *units.getString("value") << " ("
+                   << *units.getString("reason") << "), order "
+                   << *units.getString("order") << "; units "
+                   << *units.getInteger("units") << ", widest "
+                   << *units.getInteger("widest") << ", wider than a warp "
+                   << *units.getInteger("wider_than_warp");
+      if (auto *across = units.getObject("across"))
+        llvm::outs() << ", groups across warps "
+                     << *across->getInteger("warp");
+      llvm::outs() << "\n";
     }
     if (control->barostat)
       llvm::outs() << "barostat_work "

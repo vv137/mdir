@@ -124,6 +124,7 @@ add_mlir_library(MDIRDriver
   Selection.cpp
   RigidGroups.cpp
   RigidUnits.cpp
+  UnitOrder.cpp
   KindPairsIR.cpp
   System.cpp
   Trajectory.cpp

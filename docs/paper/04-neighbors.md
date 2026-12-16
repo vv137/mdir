@@ -143,8 +143,12 @@ Neighbors in space should be neighbors in memory. MDIR keeps two orders.
   position of its *anchor*, the heavy atom of its constraint group or,
   for a virtual site, that of the first atom that places it, so
   that the members of a group of SHAKE or a water, with its extra point,
-  are contiguous
-  (Section 8.2). The order does not depend on the order the particles are
+  share a cell. Within the cell the particles follow the order of the
+  *units* (D[unit-order]): the order of the input with each unit moved
+  to the place of its first member, so that the members of every unit are
+  contiguous (Section 8.2); by number, the other particles of the cell
+  whose numbers lay between those of the members came between them. The
+  order does not depend on the order the particles are
   in, so a run continued from a checkpoint is exact, and the files of a
   run are written in the order of the input.
 - **The order of the places** (D86). Every build sorts the particles into

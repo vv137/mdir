@@ -4,7 +4,7 @@
 # its constraints, in one kernel and one block, the four passes over the
 # groups being stages of one run. Propane with its hydrogens after its
 # three carbons (Inputs/gromacs/scrambled.py), kept in the order of the
-# input, leaves 38 groups whose members do not follow one another to the
+# input (`unit_order = "OFF"`, D[unit-order]), leaves 38 groups whose members do not follow one another to the
 # second kernel, which takes each through every stage. In the deterministic mode, in double and mixed precision, the run
 # ends in the state of the run whose integration runs are apart
 # (chain-integration=false), bit for bit; in double precision its
@@ -27,6 +27,7 @@
 # RUN: cd %t && mdir emit mixed.toml --stage=pipeline \
 # RUN:     | sed 's|convert-md-exec-to-gpu{|convert-md-exec-to-gpu{chain-integration=false |' > mixed.pipeline
 # RUN: cd %t && mdir run double.toml > double.log && mdir run mixed.toml > mixed.log
+# RUN: FileCheck %s --check-prefix=ORDER < %t/double.log
 # RUN: cd %t && sh -c 'MDIR_PIPELINE="$(cat double.pipeline)" mdir run double-apart.toml' > double-apart.log
 # RUN: cd %t && sh -c 'MDIR_PIPELINE="$(cat mixed.pipeline)" mdir run mixed-apart.toml' > mixed-apart.log
 # RUN: cd %t && mdir run cpu.toml > cpu.log
@@ -38,6 +39,8 @@
 # RUN: %python %S/Inputs/compare_logs.py %t/cpu.log %t/double.log 1e-9 | FileCheck %s --check-prefix=AGREE
 
 # INPUT: groups across warps 38, threads of the second kernel 32
+# The run keeps the order of the input, whose groups across warps the record counts as the kernel does.
+# ORDER: MDIR: unit_order {"across":{{.*}}"warp":38},{{.*}}"order":"INPUT",{{.*}}"value":"OFF"
 # The kernels of the chain: four stages before the evaluation.
 # CHAIN: gpu.func @mdir_run_particle_for_integration{{[0-9]}}_chain4_
 # SAME: the states are identical
@@ -84,4 +87,5 @@ target = "GPU"
 precision = "DOUBLE"
 deterministic = true
 spatial_order = false
+unit_order = "OFF"
 #--- end
