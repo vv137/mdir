@@ -69,12 +69,15 @@ def f32(x):
 
 
 def uniform32(k):
-    # RD((k + 1/2) 2^-32): exact below 2^23; above, k truncated to its 24
-    # leading bits.
-    dropped = max(k.bit_length() - 24, 0)
-    truncated = (k >> dropped) << dropped
-    half = 0.5 if k < 1 << 23 else 0.0
-    return f32(f32(f32(truncated) + half) * 2.0**-32)
+    """RD((k + 1/2) 2^-32) in binary32, from its definition: the value is
+    exact in binary64 (33 significant bits at most); round it to the nearest
+    binary32 and, if that is above it, take the binary32 number below."""
+    exact = (k + 0.5) * 2.0**-32
+    nearest = f32(exact)
+    if nearest > exact:
+        bits = struct.unpack("<I", struct.pack("<f", nearest))[0]
+        nearest = struct.unpack("<f", struct.pack("<I", bits - 1))[0]
+    return nearest
 
 
 def normals32(words):
