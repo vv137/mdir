@@ -38,16 +38,24 @@ static int32_t getRoot(llvm::ArrayRef<int32_t> anchors, int32_t p) {
 
 std::vector<int32_t>
 mdir::driver::getUnitOrder(llvm::ArrayRef<int32_t> anchors) {
-  std::vector<int32_t> roots(anchors.size());
+  // The key of a particle is the smallest number of its unit (the
+  // particles with the same root anchor). A unit takes the place of its
+  // first member and keeps the order of its members; a particle in no unit
+  // keeps its place relative to the others. An input whose units are
+  // contiguous is left as it is.
+  std::vector<int32_t> first(anchors.size());
+  std::iota(first.begin(), first.end(), 0);
+  for (size_t p = 0; p != anchors.size(); ++p) {
+    int32_t root = getRoot(anchors, p);
+    first[root] = std::min(first[root], static_cast<int32_t>(p));
+  }
+  std::vector<int32_t> key(anchors.size());
   for (size_t p = 0; p != anchors.size(); ++p)
-    roots[p] = getRoot(anchors, p);
+    key[p] = first[getRoot(anchors, p)];
   std::vector<int32_t> order(anchors.size());
   std::iota(order.begin(), order.end(), 0);
-  // A unit takes the place of its anchor, the anchor first; a particle in
-  // no unit keeps its place relative to the others.
   std::sort(order.begin(), order.end(), [&](int32_t a, int32_t b) {
-    return std::make_tuple(roots[a], roots[a] != a, a) <
-           std::make_tuple(roots[b], roots[b] != b, b);
+    return std::make_pair(key[a], a) < std::make_pair(key[b], b);
   });
   return order;
 }

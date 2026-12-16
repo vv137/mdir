@@ -190,14 +190,17 @@ step. Where it is zero, no block touches the counts.
 follow one another, the state takes the order of the *units*. A unit is a
 group of SHAKE, a water, or a virtual site with the atoms that place it,
 and its anchor is the heavy atom, the oxygen, or the anchor of the first
-atom that places the site. With $\mathrm{anc}(i)$ the anchor of particle $i$, the
-order of the units sorts the particles by the key
+atom that places the site. With $\mathcal U(i)$ the unit of particle $i$,
+the particles whose chains of anchors end at the same particle, the order
+of the units sorts the particles by the key
 $$
-\bigl(\mathrm{anc}(i),\ [\,i \ne \mathrm{anc}(i)\,],\ i\bigr),
+\bigl(\min\mathcal U(i),\ i\bigr),
 $$
-so that a unit takes the place of its anchor, its anchor first, and a
-particle in no unit keeps its place relative to the others. The members of
-a unit then have consecutive places, and by the claim above no warp
+so that a unit takes the place of its first member and keeps the order of
+its members, a
+particle in no unit keeps its place relative to the others, and an input
+whose units are contiguous is left as it is. The members of a unit then
+have consecutive places, and by the claim above no warp
 boundary falls inside a group whose arity is at most $a_\text{max}$. A
 unit lies within one molecule, so every molecule keeps its range of
 places. The order by cells (Section 4.2) puts a particle in the cell of

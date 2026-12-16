@@ -40,9 +40,10 @@ std::vector<int32_t> getUnitAnchors(const Topology &topology);
 /// Whether a particle of `topology` has an anchor other than itself.
 bool hasUnits(const Topology &topology);
 
-/// The order of the units: the particles sorted by (the anchor of the
-/// unit, whether the particle is not the anchor, its number). Entry `k` is
-/// the particle at place `k`.
+/// The order of the units: the particles sorted by (the smallest number of
+/// their unit, their number), where a unit is the set of particles with the
+/// same root anchor. Entry `k` is the particle at place `k`; the order is
+/// the identity where every unit is contiguous.
 std::vector<int32_t> getUnitOrder(llvm::ArrayRef<int32_t> anchors);
 
 /// Whether `order` leaves every particle at its place.
