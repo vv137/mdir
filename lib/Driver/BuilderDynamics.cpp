@@ -178,7 +178,7 @@ llvm::Error Builder::emitPrograms() {
         noise.parameters = {damping, std::sqrt((1.0 - damping * damping) * kT)};
       }
       // Below double precision the deviates are drawn in binary32
-      // (D[noise-f32]).
+      // (D484).
       noise.parameters.binary32 = control.precision != Precision::Double;
       noise.normalsAhead = control.target == Target::GPU;
       auto nativeProgram = buildNativeStep(

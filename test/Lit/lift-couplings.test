@@ -12,7 +12,7 @@
 # coupling, whose scaling of the positions is within @step_trotter; and
 # with a period of one step, whose state of the pressure is kept from one
 # step to the next (step 2c). The run of argon under Langevin dynamics in
-# mixed precision takes the noise in binary32 (D[noise-f32]).
+# mixed precision takes the noise in binary32 (D484).
 # RUN: rm -rf %t && split-file %s %t
 # RUN: cp %S/../../examples/argon/argon.pdb %S/../../examples/ala3/ala3.prmtop %S/../../examples/ala3/ala3.inpcrd %t
 # RUN: sed -e 's/^precision = "DOUBLE"/precision = "MIXED"/' %t/langevin.toml > %t/langevin-mixed.toml

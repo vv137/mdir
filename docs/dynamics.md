@@ -600,7 +600,7 @@ build on the ops and are not part of #541.
 | Where it runs | On the host, in `libmdrt`: the thermostat and the barostat take numbers for the system, not for a particle |
 | Streams | 0 for the thermostat, 1 for the barostat. The draw index counts the numbers of one step. |
 | Entity | A fixed key, as for a global move (A5) |
-| Random numbers in kernels | For Langevin dynamics (D135): Philox emitted by the driver as `arith` ops in the kernel of the step, one block for each particle and step, stream 2, the entity the number of the particle in the input. A block gives four words, four uniform numbers $(w + \tfrac12)\,2^{-32}$, and by Box and Muller two pairs of normal numbers, of which three are taken. In double precision this is binary64 and agrees with the generator of the host to the last bit (`langevin.test`). In mixed and single precision the uniform is $(w+\tfrac12)\,2^{-32}$ rounded toward zero to binary32, computed exactly, and the transform is binary32 (D[noise-f32]): $2^{-33} \le u \le 1-2^{-24}$, so the largest deviate is 6.76 as in binary64 and none is 0. |
+| Random numbers in kernels | For Langevin dynamics (D135): Philox emitted by the driver as `arith` ops in the kernel of the step, one block for each particle and step, stream 2, the entity the number of the particle in the input. A block gives four words, four uniform numbers $(w + \tfrac12)\,2^{-32}$, and by Box and Muller two pairs of normal numbers, of which three are taken. In double precision this is binary64 and agrees with the generator of the host to the last bit (`langevin.test`). In mixed and single precision the uniform is $(w+\tfrac12)\,2^{-32}$ rounded toward zero to binary32, computed exactly, and the transform is binary32 (D484): $2^{-33} \le u \le 1-2^{-24}$, so the largest deviate is 6.76 as in binary64 and none is 0. |
 
 ### 2.4 The barostat as it is
 
@@ -748,7 +748,7 @@ positions (Section 6). A particle of mass 0 keeps its velocity.
 of the host: within $5\times10^{-7}$ of $\sqrt{k_B T/m}$, the part of the
 forces, on the CPU and on a GPU in double precision, and in mixed
 precision against the transform in binary32 ($5.9\times10^{-7}$ on a GPU;
-D[noise-f32]) (`langevin.test`, `langevin-gpu.test`). An ideal gas of 256 particles at
+D484) (`langevin.test`, `langevin-gpu.test`). An ideal gas of 256 particles at
 10 K coupled to 300 K with $\gamma$ = 5/ps relaxes at 9.6 ± 0.3/ps, against
 $2\gamma$ = 10/ps; its mean kinetic energy over 50 ps is 228.0 ± 0.8
 kcal/mol against 228.9. A run stopped at its checkpoints and continued

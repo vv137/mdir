@@ -1,6 +1,6 @@
 // The normal deviates of the noise: Philox4x32-10 [Salmon2011] and the
 // Box-Muller transform [BoxMuller1958], in binary64 or binary32
-// (D[noise-f32]).
+// (D484).
 
 #include "mdir/Dialect/MD/MDNoise.h"
 
@@ -95,7 +95,7 @@ Value buildDeviates64(OpBuilder &builder, Location loc,
       builder, loc, vec, ValueRange{cosines[0], sine, cosines[1]});
 }
 
-/// The Box-Muller transform in binary32 (D[noise-f32]). A word k becomes
+/// The Box-Muller transform in binary32 (D484). A word k becomes
 /// u = RD((k + 1/2) 2^-32), the binary64 uniform rounded toward zero to
 /// binary32, computed exactly: below 2^23, (k + 1/2) has at most 24
 /// significant bits; above, its rounding toward zero is k with all but its

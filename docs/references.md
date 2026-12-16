@@ -374,7 +374,7 @@ paper;
 
 Used for: the ulp bounds of `logf` (1), `sinf` and `cosf` (2) that the
 binary32 noise takes, and the absolute error of `__logf`, `__sinf`, and
-`__cosf`, which it does not take (D[noise-f32]).
+`__cosf`, which it does not take (D484).
 
 ### CuFFTDxExamples
 
@@ -1464,7 +1464,7 @@ NVIDIA, *Parallel Thread Execution ISA*, version 9.5, Section 9.7.3.15,
 
 Used for: the error of the binary32 square root of the kernels, which
 libdevice's `__nv_sqrtf` lowers to without `__CUDA_PREC_SQRT`, in the
-noise of D[noise-f32].
+noise of D484.
 
 ### Quentrec1973
 

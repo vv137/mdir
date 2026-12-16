@@ -18,7 +18,7 @@
 # RUN: mdir checkpoint --print=velocities %t/noise.h5 \
 # RUN: | %python %S/Inputs/check_langevin_noise.py %mdrt 2718 1 300.0 | FileCheck %s --check-prefix=NOISE
 #
-# In mixed precision the deviates are drawn in binary32 (D[noise-f32]):
+# In mixed precision the deviates are drawn in binary32 (D484):
 # each word k becomes RD((k + 1/2) 2^-32) in binary32 and the Box-Muller
 # transform is binary32, against which check_langevin_noise.py --binary32
 # checks them. Under the seed 2776886 word 0 of particle 23 is 0, which

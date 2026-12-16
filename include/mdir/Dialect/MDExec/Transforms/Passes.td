@@ -862,7 +862,7 @@ def AssignPrecision
     An operation of a kernel with the unit attribute `md.fixed_precision`
     keeps the types that its builder gave it: its operands are not
     converted and its results keep their type (the normal deviates of the
-    noise in binary32, D[noise-f32]). A conversion `arith.extf` or
+    noise in binary32, D484). A conversion `arith.extf` or
     `arith.truncf` that the types of the kernel make the identity is
     dropped.
 

@@ -10,7 +10,7 @@
 md.particle_set @atoms
 
 // An operation of a kernel with `md.fixed_precision` keeps the types that
-// the builder gave it (the normal deviates in binary32, D[noise-f32]): its
+// the builder gave it (the normal deviates in binary32, D484): its
 // operands, a constant captured from outside the kernel among them, are
 // not converted, and its results keep their type. The conversion to the
 // rest of the kernel takes the type of the kernel; where that is binary32

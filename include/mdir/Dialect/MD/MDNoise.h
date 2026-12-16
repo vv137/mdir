@@ -1,6 +1,6 @@
 // The normal deviates of the noise of Langevin and Brownian dynamics: one
 // block of Philox4x32-10 [Salmon2011] and the Box-Muller transform
-// [BoxMuller1958]. See docs/dynamics.md, Section 2.2.6, and D[noise-f32].
+// [BoxMuller1958]. See docs/dynamics.md, Section 2.2.6, and D484.
 
 #ifndef MDIR_DIALECT_MD_MDNOISE_H
 #define MDIR_DIALECT_MD_MDNOISE_H

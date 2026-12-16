@@ -9,7 +9,7 @@ from `mdir checkpoint --print=velocities`.
 
 In double precision the numbers are the Box-Muller transform in binary64
 of the uniforms (k + 1/2) 2^-32 of the words k. With --binary32 (mixed
-and single precision, D[noise-f32]) they are the transform in binary32 of
+and single precision, D484) they are the transform in binary32 of
 the uniforms (k + 1/2) 2^-32 rounded toward zero to binary32, computed
 here with the binary32 functions of the C library (logf, sqrtf, sinf,
 cosf) and each product rounded to binary32; on a device the functions are
@@ -19,7 +19,7 @@ A particle whose word 0 or 2 is 0 or 2^32 - 1 is printed: the word 0 gives
 the largest radius, sqrt(-2 ln 2^-33) = 6.7637, and the word 2^32 - 1 the
 uniform 1 - 2^-24, whose radius 3.45e-4 is not 0 and not that of binary64
 (1.53e-5). For radii above 0.01 the binary32 deviates are within 6.4e-6
-of those of binary64 when the functions round correctly (D[noise-f32]);
+of those of binary64 when the functions round correctly (D484);
 the bound of 1e-5 leaves room for the ulp of the engine's functions.
 
     mdir checkpoint --print=velocities CHECKPOINT \\

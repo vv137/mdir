@@ -671,7 +671,7 @@ void Assigner::rewriteKernel(Region &region, OpBuilder &before, Location loc,
   llvm::DenseMap<Value, Value> captured;
   region.walk([&](Operation *nested) {
     // An operation whose types the builder chose keeps them (the normal
-    // deviates in binary32, D[noise-f32]).
+    // deviates in binary32, D484).
     if (nested->hasAttr(md::kFixedPrecisionAttrName))
       return;
     for (OpOperand &operand : nested->getOpOperands()) {

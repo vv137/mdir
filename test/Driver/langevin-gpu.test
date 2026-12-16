@@ -1,7 +1,7 @@
 # The tests of langevin.test on a GPU (D135): the noise against Philox of
 # the runtime, in double and in mixed precision, and a run continued over
 # checkpoints that ends in the state of one that does not stop. Mixed
-# precision draws the deviates in binary32 (D[noise-f32]). The
+# precision draws the deviates in binary32 (D484). The
 # dipeptide in OPC, with SETTLE and its extra points, at constant
 # pressure, compiles and runs with Langevin dynamics.
 #

@@ -1431,7 +1431,7 @@ precision this arithmetic is binary64 and agrees with the generator of the
 host to the last bit.
 
 In mixed and single precision the uniforms and the transform are binary32
-(D[noise-f32]). Rounding $(w+\tfrac12)\,2^{-32}$ to the nearest binary32
+(D484). Rounding $(w+\tfrac12)\,2^{-32}$ to the nearest binary32
 number gives 1 for the 128 largest words, and then a deviate of 0. MDIR
 instead rounds toward zero, and computes the result exactly:
 $$u = \mathrm{RD}_{32}\big((w+\tfrac12)\,2^{-32}\big) =
@@ -1452,7 +1452,7 @@ over the $2^{32}$ words of each, and $P(\lvert z\rvert > t)$ is a sum
 over the angle words of the count of radius words with
 $u < e^{-t^2/(2\cos^2\theta)}$. Both are exact. The binary32 and binary64
 deviates agree in variance and kurtosis within $10^{-6}$, and in the tail
-frequencies at 3 to 6σ within $2\times10^{-7}$ relative (D[noise-f32]).
+frequencies at 3 to 6σ within $2\times10^{-7}$ relative (D484).
 The logarithm, sine, and cosine are the accurate binary32 functions
 (1 and 2 ulp on a device [[CUDAGuideMath]](references.md#cudaguidemath)), not the intrinsics, whose absolute error of
 $2^{-21.4}$ near $u = 1$ exceeds $-\ln u$. Initial velocities

@@ -888,7 +888,7 @@ The reference of every op is [dialects/dyn.md](dialects/dyn.md).
 | `dyn.nose_hoover %k, %step` | The factor of a Nosé–Hoover chain over a period, whose state is on the host (D163a) |
 | `dyn.shift %v, %u` | $\mathbf v'_i = \mathbf v_i - \mathbf u$ |
 | `dyn.scale %v, %s` | $\mathbf v'_i = s\,\mathbf v_i$ or $\mathbf s\odot\mathbf v_i$ |
-| `dyn.noise %v, %m, %step, %ids` | $\mathbf v'_i = c\,\mathbf v_i + (\sigma/\sqrt{m_i})\,\mathbf R_i$, Philox in the kernel; with `binary32`, the uniforms and Box–Muller in binary32 (D[noise-f32]) |
+| `dyn.noise %v, %m, %step, %ids` | $\mathbf v'_i = c\,\mathbf v_i + (\sigma/\sqrt{m_i})\,\mathbf R_i$, Philox in the kernel; with `binary32`, the uniforms and Box–Muller in binary32 (D484) |
 | `dyn.to_bath %e` | Adds $e$ to the energy of the bath (D129) |
 | `dyn.group_kinetic %x, %v, %f, %m, %cell, %dt groups(...)` | $K_g$, $E_g$, and $K_{\text{half},g}$ of the centers of the rigid groups; global sums |
 | `dyn.pressure %k, %w, %l0, %l1, %l2, %c` | $P_{aa} = c_\text{bar}(2K_a + W_{aa} + C/(3V))/V$ |
@@ -1120,7 +1120,7 @@ returns. Fields of integers keep their type.
 Every floating-point value inside the kernel gets that type, constants
 included, except the results of an operation marked `md.fixed_precision`,
 which keep the type that the builder gave them: the normal deviates of the
-noise, binary32 in the mixed and single modes (D[noise-f32]). A conversion
+noise, binary32 in the mixed and single modes (D484). A conversion
 `arith.extf` or `arith.truncf` that the assigned types make the identity is
 dropped. Values are converted where they cross the boundary of the kernel.
 

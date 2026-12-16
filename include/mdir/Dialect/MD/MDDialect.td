@@ -27,7 +27,7 @@ def MD_Dialect : Dialect {
     dialect verifies the attribute's type and carrier.
     The `md.fixed_precision` unit attribute on an arithmetic or math op
     keeps its floating-point type through `md-exec-assign-precision`: the
-    binary32 normal deviates of the noise in mixed precision (D[noise-f32]).
+    binary32 normal deviates of the noise in mixed precision (D484).
     The dialect verifies that it is a unit attribute.
   }];
   let cppNamespace = "::mdir::md";

@@ -1,6 +1,6 @@
 // RUN: mdir-opt %s -split-input-file -verify-diagnostics
 // md.fixed_precision marks an op whose type md-exec-assign-precision keeps
-// (D[noise-f32]); the dialect accepts it as a unit attribute only.
+// (D484); the dialect accepts it as a unit attribute only.
 
 func.func @unit(%x: f32) -> f32 {
   %y = math.log %x {md.fixed_precision} : f32

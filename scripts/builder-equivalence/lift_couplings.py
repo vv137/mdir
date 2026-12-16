@@ -317,7 +317,7 @@ class Lifter:
         if spread is None:
             return None
         # Mixed and single precision draw the deviates in binary32
-        # (D[noise-f32]).
+        # (D484).
         binary32 = any(re.search(r"= math\.log .*: f32$", l) for l in lines)
         v, m, ids = gathered
         self.emit("dyn.noise",

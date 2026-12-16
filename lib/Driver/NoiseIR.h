@@ -14,7 +14,7 @@ struct NoiseIRInputs {
 struct NoiseIRConfig {
   double damping, spread;
   /// Draw the deviates in binary32 (mixed and single precision,
-  /// D[noise-f32]); binary64 otherwise.
+  /// D484); binary64 otherwise.
   bool binary32 = false;
 };
 /// The O step of Langevin dynamics on `velocities`. With `normals`, the
@@ -25,7 +25,7 @@ mlir::Value buildNoise(mlir::OpBuilder &, const NoiseIRInputs &,
                         const NoiseIRConfig &, mlir::Value normals = {});
 /// The three normal deviates of each particle at `step`, a field of the
 /// type of `velocities` (D482), drawn in binary32 with `binary32`
-/// (D[noise-f32]).
+/// (D484).
 mlir::Value buildNormals(mlir::OpBuilder &, const NoiseIRInputs &,
                          bool binary32);
 mlir::Value buildBrownianDrift(mlir::OpBuilder &, mlir::Value forces,

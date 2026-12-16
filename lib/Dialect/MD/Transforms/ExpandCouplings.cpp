@@ -279,7 +279,7 @@ void ExpandCouplings::expandVelocities(Operation *last) {
 /// of the last word. The four words give four uniform numbers,
 /// (w + 1/2) 2^-32, and the method of Box and Muller two pairs of normal
 /// numbers, of which the first three are taken; with `binary32`, in
-/// binary32 (D[noise-f32]). A particle of mass 0 keeps its velocity.
+/// binary32 (D484). A particle of mass 0 keeps its velocity.
 void ExpandCouplings::expandNoise(dyn::NoiseOp op) {
   OpBuilder b(op);
   Value step = op.getStep();

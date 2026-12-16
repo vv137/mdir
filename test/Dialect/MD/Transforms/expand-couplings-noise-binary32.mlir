@@ -1,7 +1,7 @@
 // RUN: mdir-opt %s --dyn-expand-couplings | FileCheck %s
 
 // dyn.noise with `binary32` expands to the deviates that the driver draws
-// in mixed and single precision (D[noise-f32]): each word k becomes
+// in mixed and single precision (D484): each word k becomes
 // RD((k + 1/2) 2^-32) in binary32, exactly (its bits below the 24 leading
 // ones cleared, and 1/2 added below 2^23), and the Box-Muller transform is
 // binary32; the three deviates are widened to binary64.
