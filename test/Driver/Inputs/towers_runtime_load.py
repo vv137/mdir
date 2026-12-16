@@ -8,17 +8,21 @@ the build tree; with $ORIGIN overwritten too, it finds it only because the
 setup loads libmdrt.so first.
 
 Modes:
-  missing      libmdrt_cuda.so is not a library: `mdir run` names it in its
-               refusal, and `mdir check` warns (no device needed).
+  missing      libmdrt_cuda.so, and then libmdrt.so, is not a library:
+               `mdir run` names it in its refusal, and `mdir check` warns
+               (no device needed); where the driver is installed, a runtime
+               that needs a driver library that is missing is reported as
+               unavailable, not as a host without the driver.
   moved-check  the search path of the runtime is $ORIGIN, and `mdir check`
                of the copy, with $ORIGIN overwritten, loads the runtime
                (no device needed).
   moved        the copy runs TOWERS, as built and with $ORIGIN
                overwritten (needs a device).
-  device       an ordinal past the devices, and no visible device: the
-               refusal names each (needs a device).
+  device       an ordinal past the devices, a negative ordinal, and no
+               visible device: the refusal names each (needs a device).
 """
 
+import json
 import os
 from pathlib import Path
 import shutil
@@ -38,8 +42,9 @@ if mode != "missing":
     assert str(runtime).encode() not in image, "libmdrt_cuda.so names its tree"
 
 
-def copy(name, contents):
-    """A driver in name/bin beside name/lib with libmdrt_cuda.so of contents."""
+def copy(name, contents, host=None):
+    """A driver in name/bin beside name/lib with libmdrt_cuda.so of contents,
+    and libmdrt.so of host if given."""
     (directory / name / "bin").mkdir(parents=True)
     (directory / name / "lib").mkdir()
     driver = directory / name / "bin" / "mdir"
@@ -48,6 +53,8 @@ def copy(name, contents):
     except OSError:
         shutil.copy2(mdir, driver)
     shutil.copy2(runtime / "libmdrt.so", directory / name / "lib" / "libmdrt.so")
+    if host is not None:
+        (directory / name / "lib" / "libmdrt.so").write_bytes(host)
     cuda = directory / name / "lib" / "libmdrt_cuda.so"
     cuda.write_bytes(contents)
     cuda.chmod(0o755)
@@ -88,6 +95,20 @@ if mode == "missing":
     driver = copy("missing", b"not a shared library\n")
     run(driver, "check")
     run(driver, "run")
+    driver = copy("host", image, host=b"not a shared library\n")
+    run(driver, "check")
+    run(driver, "run")
+    # A runtime that needs a driver library that is not there, while the
+    # driver is installed: broken, not a host without the driver.
+    if subprocess.run([sys.executable, "-c",
+                       "import ctypes; ctypes.CDLL('libcuda.so.1')"]).returncode == 0:
+        assert b"libcuda.so.1" in image
+        result = run(copy("driver", image.replace(b"libcuda.so.1", b"libcuda.so.0")),
+                     "check", "--json")
+        shape = json.loads(result.stdout)["run"]["neighbors"]["towers_shape"]
+        assert shape["device_unavailable"]["cuda_runtime"] == "unavailable", shape
+        assert any(w["code"] == "towers_cuda_runtime"
+                   for w in json.loads(result.stdout)["warnings"]), result.stdout
 elif mode == "moved-check":
     run(copy("blanked", blanked), "check")
 elif mode == "moved":
@@ -96,4 +117,5 @@ elif mode == "moved":
 elif mode == "device":
     driver = copy("copied", image)
     run(driver, "run", MDRT_DEVICE="64")
+    run(driver, "run", MDRT_DEVICE="-1")
     run(driver, "run", CUDA_VISIBLE_DEVICES="")

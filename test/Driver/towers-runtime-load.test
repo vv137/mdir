@@ -16,8 +16,22 @@
 # MISSING-NOT: visible CUDA device is required
 # MISSING: towers_shape: launch resources need a CUDA device: the CUDA runtime is unavailable (cannot load '{{.*}}/lib/libmdrt_cuda.so': {{.*}})
 
+# libmdrt.so beside the copy is not a library: the setup names it.
+# MISSING: host check status 0
+# MISSING: "device_unavailable":{"cuda_runtime":"unavailable","reason":"the CUDA runtime is unavailable (cannot load '{{.*}}/host/lib/libmdrt.so': {{.*}})"}
+# MISSING: warning: mdir run refuses the setup of TOWERS here: launch resources need a CUDA device: the CUDA runtime is unavailable (cannot load '{{.*}}/host/lib/libmdrt.so'
+# MISSING: host run status 1
+# MISSING-NOT: visible CUDA device is required
+# MISSING: towers_shape: launch resources need a CUDA device: the CUDA runtime is unavailable (cannot load '{{.*}}/host/lib/libmdrt.so': {{.*}})
+
+# Where the driver is installed, the script also asserts that a runtime
+# that needs a missing driver library is "unavailable", not "no driver".
+
 # The runtime loads even without $ORIGIN, since libmdrt.so is loaded first.
+# On a host without the CUDA driver it reports "no driver" and does not warn:
+# the check of the device is the run's, as on a host without a device.
 # MOVED: blanked check status 0
 # MOVED-NOT: "cuda_runtime":"unavailable"
+# MOVED-NOT: the CUDA runtime is unavailable
 # MOVED-NOT: towers_cuda_runtime
 # MOVED-NOT: mdir run refuses the setup of TOWERS
