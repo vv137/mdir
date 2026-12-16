@@ -5,6 +5,7 @@
 # tree, and the setup refused with "a visible CUDA device is required",
 # with a device visible.
 # REQUIRES: cuda-toolkit
+# RUN: rm -rf %t
 # RUN: %python %S/Inputs/towers_runtime_load.py mdir %S/../.. %mdrt %t missing | FileCheck %s --check-prefix=MISSING
 # RUN: %python %S/Inputs/towers_runtime_load.py mdir %S/../.. %mdrt %t moved-check | FileCheck %s --check-prefix=MOVED
 

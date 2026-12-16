@@ -5,6 +5,7 @@
 # device visible, once the build tree was removed. Without a device, the
 # refusal names the ordinal, an ordinal out of range, or that none is visible.
 # REQUIRES: cuda
+# RUN: rm -rf %t
 # RUN: %python %S/Inputs/towers_runtime_load.py mdir %S/../.. %mdrt %t moved | FileCheck %s --check-prefix=MOVED
 # RUN: %python %S/Inputs/towers_runtime_load.py mdir %S/../.. %mdrt %t device | FileCheck %s --check-prefix=DEVICE
 
