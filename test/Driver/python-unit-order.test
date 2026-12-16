@@ -1,0 +1,13 @@
+# REQUIRES: python-api
+# The order of the units from Python (D[unit-order]),
+# Inputs/python_unit_order.py: `Execution.unit_order = "ON"` with
+# `reorder = False` compiles and runs, and the plan gives the choice; the
+# simulation of frames of the same program (D251) refuses `ON` with the
+# reason of the refusal, and takes `AUTO` without an error.
+#
+# RUN: %mdir_python %S/Inputs/python_unit_order.py %S/Inputs/triclinic | FileCheck %s
+
+# CHECK:      unit_order ON requested ON
+# CHECK-NEXT: a run of 10 steps returned
+# CHECK-NEXT: a simulation of frames with ON raised InputError: 'unit_order = "ON"' cannot apply: a program of frames keeps the particles in the order of the input (D251)
+# CHECK-NEXT: a simulation of frames with AUTO returned

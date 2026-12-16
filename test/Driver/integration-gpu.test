@@ -26,9 +26,12 @@
 # RUN: %python %S/Inputs/compare_logs.py %t/apart.log %t/fused.log 1e-9 | FileCheck %s
 # RUN: %python %S/Inputs/compare_logs.py %t/cpu.log %t/fused.log 1e-9 | FileCheck %s
 # RUN: FileCheck %s --check-prefix=FUSED < %t/fused.log
+# RUN: FileCheck %s --check-prefix=ORDER < %t/fused.log
 
 # PIPELINE: convert-md-exec-to-gpu{fuse-integration=false
 # CHECK: logs agree
+# The cells keep their order by number, which the record of the choice names.
+# ORDER: MDIR: unit_order {{.*}}"order":"CELLS",{{.*}}"requested":"OFF",{{.*}}"value":"OFF"
 # FUSED: MDIR: 855 particles, 200 steps of 0.002 ps
 # FUSED: MDIR: the total energy changed by {{[0-9.]+}}e-0{{[2-9]}} of its value
 

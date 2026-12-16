@@ -21,8 +21,11 @@
 # RUN: cd %t && sh -c 'MDIR_PIPELINE="$(cat pipeline)" mdir run run.toml' > apart.log
 # RUN: %python %S/Inputs/compare_logs.py %t/apart.log %t/fused.log 1e-9 | FileCheck %s
 # RUN: FileCheck %s --check-prefix=FUSED < %t/fused.log
+# RUN: FileCheck %s --check-prefix=ORDER < %t/fused.log
 
 # INPUT: groups across warps 262, threads of the second kernel 160
+# The run keeps the order of the input, whose groups across warps the record counts as the kernel does.
+# ORDER: MDIR: unit_order {"across":{{.*}}"warp":262},{{.*}}"order":"INPUT",{{.*}}"value":"OFF"
 # CHECK: logs agree
 # FUSED: MDIR: 4700 particles, 200 steps of 0.002 ps
 
