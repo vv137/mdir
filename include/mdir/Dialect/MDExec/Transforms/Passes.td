@@ -859,6 +859,13 @@ def AssignPrecision
 
     Scalars outside the loops keep the type `f64`.
 
+    An operation of a kernel with the unit attribute `md.fixed_precision`
+    keeps the types that its builder gave it: its operands are not
+    converted and its results keep their type (the normal deviates of the
+    noise in binary32, D[noise-f32]). A conversion `arith.extf` or
+    `arith.truncf` that the types of the kernel make the identity is
+    dropped.
+
     With `deterministic`, a field that a buffer holds (`mdrt.from_buffer`,
     `mdrt.to_buffer`, and the buffers of host calls) reaches the fields of
     the steps through a loop over particles that copies it, converting it

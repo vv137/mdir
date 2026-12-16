@@ -1426,8 +1426,36 @@ IR: one block of four words for each particle and step, the counter
 $(\text{step}, \text{particle}, 2^{25})$ (stream 2) with the number of the
 particle in the input and the step from a counter that each step advances,
 the words $w$ made uniform as $(w + \tfrac12)\,2^{-32}$, and both branches
-of Box–Muller of two pairs, of which three numbers are taken. It agrees
-with the generator of the host to the last bit. Initial velocities
+of Box–Muller of two pairs, of which three numbers are taken. In double
+precision this arithmetic is binary64 and agrees with the generator of the
+host to the last bit.
+
+In mixed and single precision the uniforms and the transform are binary32
+(D[noise-f32]). Rounding $(w+\tfrac12)\,2^{-32}$ to the nearest binary32
+number gives 1 for the 128 largest words, and then a deviate of 0. MDIR
+instead rounds toward zero, and computes the result exactly:
+$$u = \mathrm{RD}_{32}\big((w+\tfrac12)\,2^{-32}\big) =
+\begin{cases}(w+\tfrac12)\,2^{-32}, & w < 2^{23},\\
+\lfloor w/2^s\rfloor\,2^{s-32},\quad s = \lfloor\log_2 w\rfloor - 23, & w \ge 2^{23}.\end{cases}$$
+Below $2^{23}$, $w + \tfrac12$ has at most 24 significant bits. Above, the
+24 leading bits of $2w+1$ are those of $w$, so rounding toward zero clears
+the $s$ low bits of $w$; the conversion to binary32 is then exact. Hence
+$2^{-33} \le u \le 1 - 2^{-24}$. The radius $\sqrt{-2\ln u}$ is at
+most $\sqrt{66\ln 2} = 6.76$, the bound of binary64, and at least
+$3.45\times10^{-4}$, so no deviate is 0. Each binary32 value
+$v \ge 2^{-9}$ is taken with probability $\mathrm{ulp}_{32}(v)$, so the
+cells of the binary64 uniform are merged, not moved.
+
+Because the radius and the angle come from different words, the moments
+of the discrete deviate factor as $E[z^n] = E[r^n]\,E[\cos^n\theta]$
+over the $2^{32}$ words of each, and $P(\lvert z\rvert > t)$ is a sum
+over the angle words of the count of radius words with
+$u < e^{-t^2/(2\cos^2\theta)}$. Both are exact. The binary32 and binary64
+deviates agree in variance and kurtosis within $10^{-6}$, and in the tail
+frequencies at 3 to 6σ within $2\times10^{-7}$ relative (D[noise-f32]).
+The logarithm, sine, and cosine are the accurate binary32 functions
+(1 and 2 ulp on a device [[CUDAGuideMath]](references.md#cudaguidemath)), not the intrinsics, whose absolute error of
+$2^{-21.4}$ near $u = 1$ exceeds $-\ln u$. Initial velocities
 are drawn from a Maxwell–Boltzmann distribution with xoshiro256**
 [[Blackman2021]](references.md#blackman2021), their components along the constraints and the motion
 of the center of mass removed, and scaled to $\tfrac12N_fk_BT$.

@@ -18,6 +18,33 @@
 # RUN: mdir checkpoint --print=velocities %t/noise.h5 \
 # RUN: | %python %S/Inputs/check_langevin_noise.py %mdrt 2718 1 300.0 | FileCheck %s --check-prefix=NOISE
 #
+# In mixed precision the deviates are drawn in binary32 (D[noise-f32]):
+# each word k becomes RD((k + 1/2) 2^-32) in binary32 and the Box-Muller
+# transform is binary32, against which check_langevin_noise.py --binary32
+# checks them. Under the seed 2776886 word 0 of particle 23 is 0, which
+# gives the largest radius, 6.7637; under 1495028 word 0 of particle 136 is
+# 2^32 - 1, whose uniform 1 - 2^-24 gives deviates that are not 0 and are
+# 2.7e-4 from those of binary64; under 156994 word 2 of particle 509 is
+# 2^32 - 1, the radius of the third deviate. Double precision draws in
+# binary64: the program of mixed precision has the four logarithms of its
+# two noise ops in binary32 and no other, that of double precision has them
+# in binary64 and no binary32 noise anywhere.
+# RUN: sed -e 's/^precision = "DOUBLE"/precision = "MIXED"/' -e 's/noise.h5/mixed.h5/' %t/noise.toml > %t/mixed.toml
+# RUN: sed -e 's/^seed = 2718/seed = 2776886/' -e 's/mixed.h5/zero.h5/' %t/mixed.toml > %t/zero.toml
+# RUN: sed -e 's/^seed = 2718/seed = 1495028/' -e 's/mixed.h5/top.h5/' %t/mixed.toml > %t/top.toml
+# RUN: sed -e 's/^seed = 2718/seed = 156994/' -e 's/mixed.h5/two.h5/' %t/mixed.toml > %t/two.toml
+# RUN: cd %t && mdir run mixed.toml > /dev/null && mdir run zero.toml > /dev/null && mdir run top.toml > /dev/null && mdir run two.toml > /dev/null
+# RUN: mdir checkpoint --print=velocities %t/mixed.h5 \
+# RUN: | %python %S/Inputs/check_langevin_noise.py --binary32 %mdrt 2718 1 300.0 | FileCheck %s --check-prefix=NOISE
+# RUN: mdir checkpoint --print=velocities %t/zero.h5 \
+# RUN: | %python %S/Inputs/check_langevin_noise.py --binary32 %mdrt 2776886 1 300.0 | FileCheck %s --check-prefixes=NOISE,ZERO
+# RUN: mdir checkpoint --print=velocities %t/top.h5 \
+# RUN: | %python %S/Inputs/check_langevin_noise.py --binary32 %mdrt 1495028 1 300.0 | FileCheck %s --check-prefixes=NOISE,TOP
+# RUN: mdir checkpoint --print=velocities %t/two.h5 \
+# RUN: | %python %S/Inputs/check_langevin_noise.py --binary32 %mdrt 156994 1 300.0 | FileCheck %s --check-prefixes=NOISE,TWO
+# RUN: mdir emit %t/mixed.toml 2>/dev/null | FileCheck %s --check-prefix=EMIT32 --implicit-check-not=math.log
+# RUN: mdir emit %t/noise.toml 2>/dev/null | FileCheck %s --check-prefix=EMIT64 --implicit-check-not=math.log --implicit-check-not=md.fixed_precision --implicit-check-not=math.ctlz
+#
 # Langevin dynamics does not keep the momentum: the degrees of freedom are
 # three per atom, with no three for the center of mass unless its motion is
 # removed (3504 for the 1168 atoms; 3501 with 'center_of_mass_interval').
@@ -65,6 +92,11 @@
 # RUN: %python %S/Inputs/fit_relaxation.py %t/cold.log %t/warm.log 256 300 0.3 10.0 1.0 | FileCheck %s --check-prefix=RATE
 
 # NOISE: 1168 particles, largest difference {{.*}} of sqrt(kT/m): ok
+# ZERO-NEXT: particle 23: word 0 = 0x00000000, deviates -3.932{{[0-9]}}e+00 5.503{{[0-9]}}e+00, finite True, not 0 True, at most 6.7638 True, from binary64 {{.*}}, within 1e-5 True
+# TOP-NEXT: particle 136: word 0 = 0xffffffff, deviates 1.93{{[0-9]+}}e-04 -2.86{{[0-9]+}}e-04, finite True, not 0 True, at most 6.7638 True, from binary64 2.7e-04, within 1e-5 False
+# TWO-NEXT: particle 509: word 2 = 0xffffffff, deviates {{-?}}{{[0-9.]+}}e-0{{[45]}}, finite True, not 0 True, at most 6.7638 True, from binary64 {{.*}}e-04, within 1e-5 False
+# EMIT32-COUNT-4: math.log %{{.*}} {md.fixed_precision} : f32
+# EMIT64-COUNT-4: math.log %{{.*}} : f64
 # FREEDOM: degrees of freedom: 3504
 # REMOVED: degrees of freedom: 3501
 # TIME: 'time_constant' is for "V-RESCALE" and "NOSE-HOOVER"; Langevin dynamics takes 'friction', in 1/ps

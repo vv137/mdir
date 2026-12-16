@@ -6,6 +6,7 @@ add_mlir_dialect_library(MDIRMD
   MDStencils.cpp
   MDGrid.cpp
   MDKindPairs.cpp
+  MDNoise.cpp
   MDSegmentWindow.cpp
   MDTypes.cpp
 

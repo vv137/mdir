@@ -25,6 +25,10 @@ def MD_Dialect : Dialect {
     The transient `md.stage_body` unit attribute on a function records that
     its batched tensor body was checked before device buffer lowering. The
     dialect verifies the attribute's type and carrier.
+    The `md.fixed_precision` unit attribute on an arithmetic or math op
+    keeps its floating-point type through `md-exec-assign-precision`: the
+    binary32 normal deviates of the noise in mixed precision (D[noise-f32]).
+    The dialect verifies that it is a unit attribute.
   }];
   let cppNamespace = "::mdir::md";
 

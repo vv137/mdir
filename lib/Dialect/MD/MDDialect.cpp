@@ -1,6 +1,7 @@
 // The md dialect.
 
 #include "mdir/Dialect/MD/MDDialect.h"
+#include "mdir/Dialect/MD/MDNoise.h"
 #include "mdir/Dialect/MD/MDOps.h"
 #include "mdir/Dialect/MD/MDTypes.h"
 
@@ -26,5 +27,9 @@ LogicalResult MDDialect::verifyOperationAttribute(Operation *op,
     return verifyStageRowsAttribute(op, attr.getValue());
   if (attr.getName() == kStageBodyAttrName)
     return verifyStageBodyAttribute(op, attr.getValue());
+  if (attr.getName() == kFixedPrecisionAttrName &&
+      !isa<UnitAttr>(attr.getValue()))
+    return op->emitError() << "expects '" << kFixedPrecisionAttrName
+                           << "' as a unit attribute";
   return success();
 }

@@ -11,11 +11,13 @@
 # 2b): with the work counted exactly, and of Trotter type with anisotropic
 # coupling, whose scaling of the positions is within @step_trotter; and
 # with a period of one step, whose state of the pressure is kept from one
-# step to the next (step 2c).
+# step to the next (step 2c). The run of argon under Langevin dynamics in
+# mixed precision takes the noise in binary32 (D[noise-f32]).
 # RUN: rm -rf %t && split-file %s %t
 # RUN: cp %S/../../examples/argon/argon.pdb %S/../../examples/ala3/ala3.prmtop %S/../../examples/ala3/ala3.inpcrd %t
+# RUN: sed -e 's/^precision = "DOUBLE"/precision = "MIXED"/' %t/langevin.toml > %t/langevin-mixed.toml
 # RUN: %python %t/roundtrip.py %S/../../scripts/builder-equivalence/lift_couplings.py \
-# RUN:   mdir mdir-opt %t/v-rescale.toml %t/nose-hoover.toml %t/langevin.toml \
+# RUN:   mdir mdir-opt %t/v-rescale.toml %t/nose-hoover.toml %t/langevin.toml %t/langevin-mixed.toml \
 # RUN:   %t/ala3-exact.toml %t/ala3-trotter.toml %t/ala3-every.toml | FileCheck %s
 
 # CHECK: v-rescale.toml CPU: lowered identical; dyn.half_step_excess: 3 dyn.kinetic: 7 dyn.momentum: 4 dyn.scale: 2 dyn.shift: 2 dyn.to_bath: 2 dyn.velocity_rescaling: 2
@@ -24,6 +26,8 @@
 # CHECK-NEXT: nose-hoover.toml GPU: lowered identical; dyn.half_step_excess: 3 dyn.kinetic: 7 dyn.momentum: 4 dyn.nose_hoover: 2 dyn.scale: 2 dyn.shift: 2 dyn.to_bath: 2
 # CHECK-NEXT: langevin.toml CPU: lowered identical; dyn.half_step_excess: 4 dyn.kinetic: 4 dyn.noise: 2
 # CHECK-NEXT: langevin.toml GPU: lowered identical; dyn.half_step_excess: 4 dyn.kinetic: 4 dyn.noise: 2
+# CHECK-NEXT: langevin-mixed.toml CPU: lowered identical; dyn.half_step_excess: 4 dyn.kinetic: 4 dyn.noise: 2
+# CHECK-NEXT: langevin-mixed.toml GPU: lowered identical; dyn.half_step_excess: 4 dyn.kinetic: 4 dyn.noise: 2
 # CHECK-NEXT: ala3-exact.toml CPU: lowered identical; dyn.cell_rescaling: 2 dyn.group_kinetic: 4 dyn.kinetic: 7 dyn.load_cell: 7 dyn.momentum: 2 dyn.pressure: 2 dyn.scale: 4 dyn.scale_cell: 2 dyn.scale_positions: 2 dyn.shift: 2 dyn.store_cell: 2 dyn.to_bath: 2 dyn.velocity_rescaling: 2
 # CHECK-NEXT: ala3-exact.toml GPU: lowered identical; dyn.cell_rescaling: 2 dyn.group_kinetic: 4 dyn.kinetic: 7 dyn.load_cell: 7 dyn.momentum: 2 dyn.pressure: 2 dyn.scale: 4 dyn.scale_cell: 2 dyn.scale_positions: 2 dyn.shift: 2 dyn.store_cell: 2 dyn.to_bath: 2 dyn.velocity_rescaling: 2
 # CHECK-NEXT: ala3-trotter.toml CPU: lowered identical; dyn.cell_rescaling: 2 dyn.group_kinetic: 4 dyn.kinetic: 9 dyn.load_cell: 7 dyn.momentum: 2 dyn.pressure: 2 dyn.scale: 4 dyn.scale_cell: 2 dyn.scale_positions: 2 dyn.scaling_work: 2 dyn.shift: 2 dyn.store_cell: 2 dyn.to_bath: 2 dyn.velocity_rescaling: 2
