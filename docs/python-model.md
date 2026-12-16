@@ -197,6 +197,7 @@ Python simulation had the neighbor matrix alone, and the rates of
 | Python | Control file | Values |
 |---|---|---|
 | `Execution.term_streams` | `[execution] term_streams` | `"SINGLE"` (default), `"RECIPROCAL"`, or `"TERMS"` (D449). `Program.plan` records the resolved value as `term_streams` and the request as `term_streams_requested`. |
+| `Execution.integration_chain` | `[execution] integration_chain` | `"AUTO"` (default), `"ON"`, or `"OFF"` (D[integration-chain-choice]). `Program.plan` records the resolved value as `integration_chain` and the request as `integration_chain_requested`. |
 | `Execution.step_graph` | `[execution] step_graph` | `"LAUNCH"` (default), `"GRAPH"`, or `"AUTO"`; `"SPANS"`, the default of `mdir run`, is refused (D448). Segmented simulations resolve AUTO to LAUNCH and refuse GRAPH. `Program.plan` records the resolved value and the reason for AUTO. |
 | `Execution.neighbor_structure` | `[execution] neighbor_structure` | `mdir.NeighborStructure.Auto` (the default, D261), `mdir.NeighborStructure.Matrix`, `mdir.NeighborStructure.Groups`, or `mdir.NeighborStructure.Towers` (periodic GPU mixed precision with deterministic mode off, D468) |
 | `Execution.towers_shape` | `[execution] towers_shape` | `mdir.Auto` (default), or a dict of optional pins with the same keys and values as the inline table. Reading it back preserves the given keys and values. |

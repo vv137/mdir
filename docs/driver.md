@@ -491,6 +491,22 @@ simulation of the Python interface, under a Nose–Hoover chain and under Langev
 `resolved_choices.coupling_step` give the request, the value and the
 reason; `mdir pin MANIFEST` writes the key.
 
+The `[execution] integration_chain` key chooses whether a device chains
+consecutive integration runs of a step into one pair of kernels (D482,
+D[integration-chain-choice]). `"AUTO"`, the default, is a rule: on, on a
+device, since the chain was at least as fast as the runs apart on every
+system measured. `"ON"` pins the chain; `"OFF"` lowers the runs apart
+(`chain-integration=false` of `convert-md-exec-to-gpu`). The CPU target has
+no chain: there every value resolves to `"OFF"`. The setup log line
+`MDIR: integration_chain` and the manifest's
+`resolved_choices.integration_chain` give the request, the value, the
+reason, the inputs, `changes_rounding`, and the number of chains that the
+lowering made (`chains`) with the stages of each (`stages`). In the
+deterministic mode, and with `fast_math = false`, the chain rounds as the
+runs apart; otherwise contraction may fuse across stages, and
+`changes_rounding` is true for `"ON"`. `mdir pin MANIFEST` writes the key.
+Python takes `Execution.integration_chain`.
+
 The `[barostat] work` key chooses the closing steps of a period of C-rescale
 and the count of its work (D92, D469). `"AUTO"`, the
 default, takes `"TROTTER"` where the gain $G_P$ of one scaling on the
