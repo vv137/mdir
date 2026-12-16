@@ -23,7 +23,7 @@ Recorded at its merge.
 
 *Rounding.* The order changes which particle sits at which place, so it changes the order of the sums of the forces and of the reductions, not their terms. In double precision on the CPU, 100 steps of Langevin dynamics of 855 atoms of propane and water give the energies of the order that the order of the units replaces to $10^{-9}$ of the largest magnitude of each column and the state, by identity, to about $10^{-11}$ (bound $10^{-8}$); on a device in the deterministic mode, to about $5\times10^{-13}$. Under TOWERS in mixed precision, 20 steps give the forces to $5\times10^{-5}$ of the largest magnitude and the energies to $3\times10^{-7}$, as much as two runs in the order of the input differ.
 
-*Bitwise.* An input whose units are contiguous runs the program of `main`: in the deterministic mode (MATRIX), 1000 steps of JAC under Langevin dynamics and with velocity rescaling, and 17 of the 19 programs of OPC water with a dipeptide of D482 (400 steps each, double and mixed precision), give rows of the log and checkpoints identical to `main` to the bit; the other two, of Brownian dynamics, stop at step 1 with the same failure of the set `settles` in both builds, with identical rows. The rates and the ensemble averages below were measured with the first key; the orders of JAC and TYK2 are the same under both keys (no hydrogen of either precedes its heavy atom), and 1000 steps of TYK2 in the deterministic mode give identical rows and checkpoints with the two builds.
+*Bitwise.* An input whose units are contiguous runs the program of `main`: in the deterministic mode (MATRIX), 1000 steps of JAC under Langevin dynamics and with velocity rescaling, and 17 of the 19 programs of OPC water with a dipeptide of D482 (400 steps each, double and mixed precision), give rows of the log and checkpoints identical to `main` to the bit; the other two, of Brownian dynamics, stop at step 1 with the same failure of the set `settles` in both builds, with identical rows. The ensemble averages below were measured with the first key; the orders of JAC and TYK2 are the same under both keys (no hydrogen of either precedes its heavy atom), and 1000 steps of TYK2 in the deterministic mode give identical rows and checkpoints with the two builds. The rates were measured at the final change.
 
 *Ensemble averages.* NVT Langevin dynamics at 300 K, 2 fs, 50,000 steps from the same input, three seeds per build, the means of the second half of each run (mixed precision, so runs of one build differ as well); the mean over seeds and its standard error:
 
@@ -40,16 +40,16 @@ Every difference is within 1.4 combined standard errors.
 
 | System | Structure | Thermostat | `main` | this change |
 |---|---|---|---:|---:|
-| JAC | TOWERS | Langevin | 110.7 / 113.8 | 110.9 / 113.7 |
-| JAC | TOWERS | velocity rescaling | 94.8 / 97.8 | 94.6 / 97.6 |
-| JAC | MATRIX | Langevin | 138.8 / 143.7 | 138.8 / 143.8 |
-| JAC | MATRIX | velocity rescaling | 122.0 / 127.1 | 121.9 / 126.9 |
-| TYK2 | TOWERS | Langevin | 240.8 / 247.1 | 215.9 / 221.2 |
-| TYK2 | TOWERS | velocity rescaling | 199.1 / 203.9 | 187.3 / 191.8 |
-| TYK2 | MATRIX | Langevin | 438.6 / 444.8 | 407.2 / 412.3 |
-| TYK2 | MATRIX | velocity rescaling | 388.6 / 392.5 | 374.2 / 378.3 |
+| JAC | TOWERS | Langevin | 110.7 / 113.9 | 110.7 / 113.9 |
+| JAC | TOWERS | velocity rescaling | 94.8 / 97.5 | 94.9 / 97.7 |
+| JAC | MATRIX | Langevin | 138.8 / 143.7 | 138.9 / 143.6 |
+| JAC | MATRIX | velocity rescaling | 122.0 / 126.9 | 122.1 / 126.9 |
+| TYK2 | TOWERS | Langevin | 240.5 / 247.0 | 216.1 / 220.8 |
+| TYK2 | TOWERS | velocity rescaling | 199.0 / 203.7 | 187.0 / 191.9 |
+| TYK2 | MATRIX | Langevin | 438.7 / 444.5 | 407.2 / 412.1 |
+| TYK2 | MATRIX | velocity rescaling | 388.5 / 392.5 | 374.0 / 377.6 |
 
-JAC, whose program does not change, is within 0.2 µs. TYK2 takes 24.9 to 32.5 µs a step less under Langevin dynamics and 11.8 to 14.4 less with velocity rescaling (TOWERS with Langevin dynamics: 800 instead of 718 ns/day in the first job). A trace of each build of TYK2 puts the difference in the integration kernels (the first kernel and the second together): under TOWERS 68.9 against 48.7 µs a step for the chain of Langevin dynamics and 36.0 against 24.0 for the run of velocity rescaling, with the force kernel of TOWERS within 1.7 µs. The gain is more than the second kernel took alone (D482: 21.9 µs for the four stages); the trace does not separate the two kernels, and the rest is presumably the first kernel, whose warps no longer store the values of the members of listed groups for the second kernel (not measured apart). The excluded pairs that the mask of TOWERS does not cover (a partner more than 32 numbers ahead) fall from 29 to 4 of 69,785, too few to matter.
+With the shape that the setup trial of TOWERS chooses (no pinned shape), TYK2 takes 241.2 / 247.2 against 216.3 / 221.2 µs a step under Langevin dynamics and 199.2 / 203.7 against 187.3 / 191.7 with velocity rescaling; the trial in the order of the units chose the same launch as `main` but for the records a block keeps (1,296 instead of 2,509). JAC, whose program does not change, is within 0.2 µs. TYK2 takes 24.4 to 32.4 µs a step less under Langevin dynamics and 11.8 to 14.9 less with velocity rescaling (TOWERS with Langevin dynamics: 800 instead of 718 ns/day in the first job). A trace of each build of TYK2 puts the difference in the integration kernels (the first kernel and the second together): under TOWERS 68.9 against 48.7 µs a step for the chain of Langevin dynamics and 36.0 against 24.0 for the run of velocity rescaling, with the force kernel of TOWERS within 1.7 µs. The gain is more than the second kernel took alone (D482: 21.9 µs for the four stages); the trace does not separate the two kernels, and the rest is presumably the first kernel, whose warps no longer store the values of the members of listed groups for the second kernel (not measured apart). The excluded pairs that the mask of TOWERS does not cover (a partner more than 32 numbers ahead) fall from 29 to 4 of 69,785, too few to matter.
 
 *Not chosen.* An order by space for TOWERS: TOWERS bins the particles itself at every rebuild, and an order of the state by space adds nothing to it. Padding the partitions to the units: the order makes the units contiguous, so the boundary rule of D110 suffices. The order of the units for distributed runs, whose midpoint ownership would take fewer exceptions, waits for its own validation.
 

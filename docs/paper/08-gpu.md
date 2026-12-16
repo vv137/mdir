@@ -220,8 +220,8 @@ order, the 470 groups of TYK2 took 19.0 to 21.2 µs for each of the three
 runs of a Langevin step in one block of 128 threads (RTX 4090), the
 threads taking 4 groups one after another; in 48 blocks of 32 threads
 they took 4.6 to 4.7 µs, and the step 246.0 µs against 293.0. In the
-order of the units a step of TYK2 under Langevin dynamics takes 215.9
-instead of 240.8 µs under TOWERS and 407.2 instead of 438.6 under the
+order of the units a step of TYK2 under Langevin dynamics takes 216.1
+instead of 240.5 µs under TOWERS and 407.2 instead of 438.7 under the
 neighbor matrix; JAC is unchanged. Without the sites, the extra point of an OPC water near a face of a
 cell of the order went to another cell than its atoms: ubiquitin in 5700
 OPC waters listed 232 tuples a step, 13.8 µs of one block, against 1.5
