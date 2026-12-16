@@ -1,0 +1,97 @@
+# The order of the units (D[unit-order]) with virtual sites, on a device.
+# Inputs/gromacs/unit_sites.py writes propane whose hydrogen H11 comes
+# before its carbon C1, with a site placed from H11, C1, and H12 (its
+# anchor is reached through a hydrogen of a group of SHAKE), and water of
+# four sites whose extra point comes before its oxygen. The order of the
+# units moves 8 of the 12 particles of each propane: the unit of C1 takes
+# the place of its first member, H11, and keeps the order of its members,
+# the site last.
+#
+# REQUIRES: cuda, towers-mma, hdf5
+#
+# RUN: rm -rf %t && mkdir -p %t
+# RUN: cp %S/Inputs/gromacs/forcefield.itp %t
+# RUN: %python %S/Inputs/gromacs/unit_sites.py %t 40 60 3.0 5 | FileCheck %s --check-prefix=INPUT
+# INPUT: particles moved 320
+
+# TOWERS, fixed order, against the order of the input: the record counts
+# the particles that the order moves, and the units of five members (C1,
+# its hydrogens, and the site) lie across no warp. The bounds are those of
+# unit-order-gpu.test: TOWERS sums in binary32 in an order that follows the
+# places, and two runs in the order of the input differ as much.
+# RUN: sed -n '/^#--- run.toml/,/^#--- end/p' %s | sed '1d;$d' > %t/units.toml
+# RUN: sed -e 's|^unit_order = "AUTO"|unit_order = "OFF"|' -e 's|units.h5|input.h5|' %t/units.toml > %t/input.toml
+# RUN: cd %t && mdir run units.toml > units.log && mdir run input.toml > input.log
+# RUN: FileCheck %s --check-prefix=UNITS < %t/units.log
+# UNITS: MDIR: unit_order {"across":{{.*}}"warp":0},{{.*}}"moved":320,"order":"UNITS",{{.*}}"value":"ON","wider_than_warp":0,"widest":5}
+# RUN: %python %S/Inputs/compare_logs.py %t/input.log %t/units.log 1e-5 | FileCheck %s --check-prefix=AGREE
+# AGREE: logs agree
+# RUN: cd %t && sh -c 'for s in input units; do for f in forces positions velocities; do mdir checkpoint $s.h5 --print=$f > $s.$f || exit 1; done; done'
+# RUN: %python %S/Inputs/compare_states.py %t/input %t/units 1e-3 | FileCheck %s --check-prefix=STATES
+# STATES: states: ok
+
+# A continuation under TOWERS from the checkpoint of step 10 takes the same
+# order again, a function of the input alone, and arrives at the state of
+# the run that was not interrupted, within the bounds above (TOWERS is not
+# deterministic). A checkpoint written in the places of the order, or an
+# order applied twice, would put the particles elsewhere.
+# RUN: sed -e 's|^steps      = 20|steps      = 10|' -e 's|units.h5|resumed.h5|' -e '/^\[input\]/a checkpoint = "units.h5.prev"' %t/units.toml > %t/resumed.toml
+# RUN: cd %t && mdir run resumed.toml > resumed.log
+# RUN: cd %t && sh -c 'for f in forces positions velocities; do mdir checkpoint resumed.h5 --print=$f > resumed.$f || exit 1; done'
+# RUN: %python %S/Inputs/compare_states.py %t/units %t/resumed 1e-3 | FileCheck %s --check-prefix=STATES
+
+# The order by cells, within a cell by the order of the units
+# (CELLS_BY_UNITS), against the cells by number, under the matrix in the
+# deterministic mode in double precision: the energies to 1e-9 and the
+# state to 1e-8 of the largest magnitudes, as on the CPU.
+# RUN: sed -e 's|^neighbor_structure = "TOWERS"|neighbor_structure = "MATRIX"\ndeterministic = true|' -e 's|"MIXED"|"DOUBLE"|' -e 's|units.h5|cellunits.h5|' %t/units.toml > %t/cellunits.toml
+# RUN: sed -e 's|^unit_order = "AUTO"|unit_order = "OFF"|' -e 's|cellunits.h5|cells.h5|' %t/cellunits.toml > %t/cells.toml
+# RUN: cd %t && mdir run cellunits.toml > cellunits.log && mdir run cells.toml > cells.log
+# RUN: FileCheck %s --check-prefix=CELLUNITS < %t/cellunits.log
+# CELLUNITS: MDIR: unit_order {{.*}}"order":"CELLS_BY_UNITS",{{.*}}"value":"ON"
+# RUN: %python %S/Inputs/compare_logs.py %t/cells.log %t/cellunits.log 1e-9 | FileCheck %s --check-prefix=AGREE
+# RUN: cd %t && sh -c 'for s in cells cellunits; do for f in forces positions velocities; do mdir checkpoint $s.h5 --print=$f > $s.$f || exit 1; done; done'
+# RUN: %python %S/Inputs/compare_states.py %t/cells %t/cellunits 1e-8 | FileCheck %s --check-prefix=STATES
+
+#--- run.toml
+[input]
+topology    = "sites.top"
+coordinates = "sites.gro"
+
+[output]
+energy_interval = 10
+checkpoint = "units.h5"
+checkpoint_interval = 10
+
+[energy]
+cutoff            = 8.0
+pairlist_distance = 9.0
+electrostatics    = "PME"
+
+[dynamics]
+integrator = "VELOCITY_VERLET"
+time_step  = 0.002
+steps      = 20
+seed       = 11
+
+[ensemble]
+ensemble    = "NVT"
+temperature = 300.0
+
+[thermostat]
+method   = "LANGEVIN"
+friction = 1.0
+
+[constraints]
+hydrogen_bonds = true
+rigid_water    = true
+
+[boundary]
+type = "PERIODIC"
+
+[execution]
+target = "GPU"
+precision = "MIXED"
+neighbor_structure = "TOWERS"
+unit_order = "AUTO"
+#--- end

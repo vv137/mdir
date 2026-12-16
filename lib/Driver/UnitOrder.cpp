@@ -73,8 +73,7 @@ llvm::StringRef mdir::driver::unitOrderRefusal(const Control &control) {
 
 UnitOrderChoice mdir::driver::resolveUnitOrder(const Control &control,
                                                const Topology *topology) {
-  bool cells = control.reorder && !control.minimize && !control.frames &&
-               control.neighborStructure != NeighborStructure::Towers;
+  bool cells = takesCellOrder(control);
   UnitOrderChoice choice;
   auto off = [&](llvm::StringRef why) {
     choice.value = "OFF";
@@ -97,6 +96,21 @@ UnitOrderChoice mdir::driver::resolveUnitOrder(const Control &control,
                           : "the units are put together once";
   choice.order = cells ? "CELLS_BY_UNITS" : "UNITS";
   return choice;
+}
+
+bool mdir::driver::takesCellOrder(const Control &control) {
+  return control.reorder && !control.minimize && !control.frames &&
+         control.neighborStructure != NeighborStructure::Towers;
+}
+
+std::vector<int32_t> mdir::driver::getFixedUnitOrder(const Control &control,
+                                                     const Topology *topology) {
+  if (takesCellOrder(control) || !resolveUnitOrder(control, topology).isOn())
+    return {};
+  std::vector<int32_t> order = getUnitOrder(getUnitAnchors(*topology));
+  if (isIdentity(order))
+    order.clear();
+  return order;
 }
 
 bool mdir::driver::isIdentity(llvm::ArrayRef<int32_t> order) {

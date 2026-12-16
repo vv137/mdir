@@ -11,9 +11,9 @@
 # RUN: %python %S/Inputs/gromacs/scrambled.py %t 60 65 3.0 5 | FileCheck %s --check-prefix=INPUT
 # INPUT: groups across warps 38
 # RUN: sed -n '/^#--- run.toml/,/^#--- end/p' %s | sed '1d;$d' > %t/input.toml
-# RUN: sed -e 's|^spatial_order = false|spatial_order = false\nunit_order = "ON"|' -e 's|input.h5|units.h5|' %t/input.toml > %t/units.toml
-# RUN: sed -e 's|^spatial_order = false|spatial_order = true\nunit_order = "OFF"|' -e 's|input.h5|cells.h5|' %t/input.toml > %t/cells.toml
-# RUN: sed -e 's|^spatial_order = false|spatial_order = true|' -e 's|input.h5|cellunits.h5|' %t/input.toml > %t/cellunits.toml
+# RUN: sed -e 's|^spatial_order = false|spatial_order = false\nunit_order = "ON"|' -e 's|input.h5|units.h5|' -e 's|input.jsonl|units.jsonl|' %t/input.toml > %t/units.toml
+# RUN: sed -e 's|^spatial_order = false|spatial_order = true\nunit_order = "OFF"|' -e 's|input.h5|cells.h5|' -e 's|input.jsonl|cells.jsonl|' %t/input.toml > %t/cells.toml
+# RUN: sed -e 's|^spatial_order = false|spatial_order = true|' -e 's|input.h5|cellunits.h5|' -e 's|input.jsonl|cellunits.jsonl|' %t/input.toml > %t/cellunits.toml
 
 # The choice: AUTO keeps the order of the input that 'spatial_order =
 # false' asks for; "ON" takes the order of the units, fixed; with the order
@@ -47,6 +47,17 @@
 # RUN: cd %t && mdir run input.toml > input.log && mdir run units.toml > units.log
 # RUN: cd %t && mdir run cells.toml > cells.log && mdir run cellunits.toml > cellunits.log
 # RUN: FileCheck %s --check-prefix=RECORD < %t/units.log
+# The pin of each run: the value that was asked for, and AUTO where AUTO
+# took the order by its rule, which a minimization or a program of frames
+# would refuse as ON.
+# RUN: mdir pin %t/units.jsonl | FileCheck %s --check-prefix=PIN-ON
+# RUN: mdir pin %t/cellunits.jsonl | FileCheck %s --check-prefix=PIN-AUTO
+# RUN: mdir pin %t/cells.jsonl | FileCheck %s --check-prefix=PIN-OFF
+# RUN: mdir pin %t/input.jsonl | FileCheck %s --check-prefix=PIN-OFF
+# RUN: %python %S/Inputs/manifest_schema.py %S/../../docs/run-manifest.schema.json %t/cellunits.jsonl
+# PIN-ON: unit_order = "ON"
+# PIN-AUTO: unit_order = "AUTO"
+# PIN-OFF: unit_order = "OFF"
 # RECORD: MDIR: unit_order {{.*}}"order":"UNITS"{{.*}}"value":"ON"
 # RUN: %python %S/Inputs/compare_logs.py %t/input.log %t/units.log 1e-9 | FileCheck %s --check-prefix=AGREE
 # RUN: %python %S/Inputs/compare_logs.py %t/cells.log %t/cellunits.log 1e-9 | FileCheck %s --check-prefix=AGREE
@@ -54,6 +65,22 @@
 # RUN: cd %t && sh -c 'for s in input units cells cellunits; do for f in forces positions velocities; do mdir checkpoint $s.h5 --print=$f > $s.$f || exit 1; done; done'
 # RUN: %python %S/Inputs/compare_states.py %t/input %t/units 1e-8 | FileCheck %s --check-prefix=STATES
 # RUN: %python %S/Inputs/compare_states.py %t/cells %t/cellunits 1e-8 | FileCheck %s --check-prefix=STATES
+
+# Virtual sites and a unit whose first member is not its anchor
+# (Inputs/gromacs/unit_sites.py: propane with its hydrogen H11 before its
+# carbon C1 and a site placed from H11, C1, and H12; water of four sites
+# whose extra point comes first): the fixed order against the order of the
+# input, to the same bounds.
+# RUN: %python %S/Inputs/gromacs/unit_sites.py %t 40 60 3.0 5 | FileCheck %s --check-prefix=SITES-INPUT
+# SITES-INPUT: particles moved 320
+# RUN: sed -e 's|scrambled\.|sites.|' -e 's|units.h5|sites-units.h5|' -e 's|units.jsonl|sites-units.jsonl|' %t/units.toml > %t/sites-units.toml
+# RUN: sed -e 's|^unit_order = "ON"|unit_order = "OFF"|' -e 's|sites-units|sites-input|' %t/sites-units.toml > %t/sites-input.toml
+# RUN: cd %t && mdir run sites-units.toml > sites-units.log && mdir run sites-input.toml > sites-input.log
+# RUN: FileCheck %s --check-prefix=SITES < %t/sites-units.log
+# SITES: MDIR: unit_order {{.*}}"moved":320,"order":"UNITS",{{.*}}"widest":5}
+# RUN: %python %S/Inputs/compare_logs.py %t/sites-input.log %t/sites-units.log 1e-9 | FileCheck %s --check-prefix=AGREE
+# RUN: cd %t && sh -c 'for s in sites-input sites-units; do for f in forces positions velocities; do mdir checkpoint $s.h5 --print=$f > $s.$f || exit 1; done; done'
+# RUN: %python %S/Inputs/compare_states.py %t/sites-input %t/sites-units 1e-8 | FileCheck %s --check-prefix=STATES
 # STATES: states: ok
 
 # The refusals of "ON": where the particles keep another order, and a value
@@ -83,6 +110,7 @@ coordinates = "scrambled.gro"
 [output]
 energy_interval = 20
 checkpoint = "input.h5"
+manifest = "input.jsonl"
 checkpoint_interval = 100
 
 [energy]

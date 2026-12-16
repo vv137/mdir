@@ -188,8 +188,7 @@ llvm::Error Builder::build() {
   // the tuples and build their incidence structures on the host at every
   // frame, which is most of what the start of an activation costs, and the
   // neighbor structures bin the particles themselves.
-  program.reorders = control.reorder && !control.minimize && !control.frames &&
-                     control.neighborStructure != NeighborStructure::Towers;
+  program.reorders = takesCellOrder(control);
   // The members of each unit follow one another in the state
   // (D[unit-order]): by cells, within a cell by the order of the units, or,
   // without an order by cells, in the order of the units, fixed.

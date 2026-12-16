@@ -32,6 +32,20 @@ llvm::Error Builder::adoptArrays() {
   // from the topology.
   const Topology &topology = *system.topology;
   size_t count = topology.getNumParticles();
+  // A set given by its places in the order of the units (D[unit-order],
+  // collectUnitOrder) was sorted when it was made; a refill writes the
+  // values of its tuples in the order of the topology. No set that is
+  // placed has a field that a tunable enters (the excluded pairs have no
+  // fields), and a build that would refill one stops here rather than put
+  // the values on the wrong tuples.
+  for (const Program::TupleSet &set : program.tupleSets)
+    if (set.placed)
+      for (const Program::Field &field : set.fields)
+        if (field.values.empty())
+          return makeError("the field '" + set.name + "." + field.name +
+                           "' takes the values of the tunables, but its set "
+                           "is given in the order of the units; set "
+                           "'unit_order = \"OFF\"' in [execution]");
   for (const TermBuilder *builder : getTermBuilders())
     builder->refillArrays(*this);
   // Nothing is left without its numbers: an array that a value of a

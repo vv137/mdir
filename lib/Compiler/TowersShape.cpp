@@ -7,6 +7,7 @@
 #include "TowersTrialRecord.h"
 #include "mdir/Compiler/Compile.h"
 #include "mdir/Compiler/CompileCache.h"
+#include "mdir/Driver/UnitOrder.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/StringExtras.h"
@@ -366,7 +367,10 @@ timeCandidates(const Control &control, const System &system,
   if (!rebuildImage)
     return rebuildImage.takeError();
   double cutoff = control.cutoffDistance * units::length;
-  auto frame = createTowersTrial(limits.device, system, layout, *parameters);
+  // The trial takes the particles in the order of the run (D[unit-order]).
+  auto frame = createTowersTrial(
+      limits.device, system, layout, *parameters,
+      driver::getFixedUnitOrder(control, system.topology.get()));
   if (!frame)
     return frame.takeError();
   auto population = readTowersPopulation(**frame, *rebuildImage);
@@ -807,7 +811,9 @@ mdir::compiler::checkTowersShape(const Control &control, const System &system,
   }
   if (!*spec) {
     if (setup) {
-      auto frame = createTowersTrial((*limits)->device, system, layout, {});
+      auto frame = createTowersTrial(
+          (*limits)->device, system, layout, {},
+          driver::getFixedUnitOrder(control, system.topology.get()));
       if (!frame)
         return frame.takeError();
       auto population = readTowersPopulation(**frame, rebuildOnly);

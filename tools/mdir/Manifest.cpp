@@ -55,10 +55,17 @@ llvm::Expected<std::string> mdir::tool::getExecutionPins(StringRef path) {
   if (auto *coupling = choices->getObject("coupling_step"))
     if (auto value = coupling->getString("value"))
       os << "coupling_step = \"" << *value << "\"\n";
-  // The order of the units (D[unit-order]).
+  // The order of the units (D[unit-order]). Like term_streams and
+  // coupling_step, the pin is the resolved value, except where AUTO took
+  // the order by its rule: "ON" would be refused where AUTO falls back
+  // (a minimization, a program of frames, a distributed run), and AUTO
+  // resolves the same way again for the same input.
   if (auto *units = choices->getObject("unit_order"))
-    if (auto value = units->getString("value"))
-      os << "unit_order = \"" << *value << "\"\n";
+    if (auto value = units->getString("value")) {
+      bool rule = units->getString("requested") == "AUTO" && *value == "ON";
+      os << "unit_order = \"" << (rule ? StringRef("AUTO") : *value)
+         << "\"\n";
+    }
   if (auto *shape = choices->getObject("towers_shape")) {
     os << "neighbor_structure = \"TOWERS\"\ntowers_shape = { ";
     for (StringRef key : {"threads", "blocks_per_sm", "panel", "stripe", "records", "split"}) {

@@ -73,8 +73,36 @@ struct TowersTrial {
         return false;
     return true;
   }
-  bool setup(const driver::System &system, const TowersBuffers &buffers) {
+  bool setup(const driver::System &system, const TowersBuffers &input,
+             llvm::ArrayRef<int32_t> order) {
     TowersCell cell(system);
+    // In the order of the run (D[unit-order]): place k holds the particle
+    // order[k] of the input, and particle i is at place rank[i].
+    std::vector<double> placed;
+    std::vector<int32_t> rank;
+    TowersBuffers permuted;
+    const TowersBuffers &buffers = order.empty() ? input : permuted;
+    const double *coordinates = system.positions.data();
+    if (!order.empty()) {
+      size_t n = order.size();
+      rank.resize(n);
+      placed.resize(system.positions.size());
+      for (size_t k = 0; k != n; ++k) {
+        rank[order[k]] = int32_t(k);
+        for (int a = 0; a != 3; ++a)
+          placed[3 * k + a] = system.positions[3 * size_t(order[k]) + a];
+      }
+      coordinates = placed.data();
+      permuted = input;
+      for (size_t f = 0; f != input.fields; ++f) {
+        const auto &from = input.values[f];
+        auto &to = permuted.values[f];
+        size_t width = from.size() / n;
+        for (size_t k = 0; k != n; ++k)
+          std::copy_n(from.data() + size_t(order[k]) * width, width,
+                      to.data() + k * width);
+      }
+    }
     cartesian = !cell.triclinic && cells <= atoms;
     std::array<double, 6> cellEdges{system.box[0],  system.box[1],
                                     system.box[2],  system.tilt[0],
@@ -82,9 +110,14 @@ struct TowersTrial {
     std::vector<std::pair<unsigned, unsigned>> pairs;
     if (system.topology)
       pairs = system.topology->exclusions;
-    for (auto &[i, j] : pairs)
+    for (auto &[i, j] : pairs) {
+      if (!rank.empty()) {
+        i = unsigned(rank[i]);
+        j = unsigned(rank[j]);
+      }
       if (i > j)
         std::swap(i, j);
+    }
     llvm::sort(pairs);
     std::vector<int32_t> edges;
     edges.reserve(2 * pairs.size());
@@ -111,7 +144,7 @@ struct TowersTrial {
                 "query cooperative grid size")) ||
         !check(api.Start(handle), "cuStreamCreate") ||
         !allocate(retries, bytes.retries) ||
-        !allocate(positions, bytes.positions, system.positions.data()) ||
+        !allocate(positions, bytes.positions, coordinates) ||
         !allocate(edgesBox, bytes.edgesBox, cellEdges.data()) ||
         !allocate(raw, bytes.raw) ||
         !allocate(box, bytes.box,
@@ -350,7 +383,8 @@ struct Sample {
 
 llvm::Expected<TrialFrame>
 createTowersTrial(int device, const driver::System &system,
-                  kernels::TowersLayout layout, const TowersBuffers &buffers) {
+                  kernels::TowersLayout layout, const TowersBuffers &buffers,
+                  llvm::ArrayRef<int32_t> order) {
   auto *api = towersRuntime();
   if (!api)
     return llvm::createStringError(
@@ -366,7 +400,7 @@ createTowersTrial(int device, const driver::System &system,
     operation = "retain trial context";
   else if (stage == MDRT_TRIAL_ENTER)
     operation = "enter trial context";
-  if (!f->check(result, operation) || !f->setup(system, buffers))
+  if (!f->check(result, operation) || !f->setup(system, buffers, order))
     return llvm::createStringError("towers_shape: %s", f->error.c_str());
   return f;
 }

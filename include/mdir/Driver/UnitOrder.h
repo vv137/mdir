@@ -40,6 +40,18 @@ std::vector<int32_t> getUnitAnchors(const Topology &topology);
 /// Whether a particle of `topology` has an anchor other than itself.
 bool hasUnits(const Topology &topology);
 
+/// Whether the run orders its particles by cells (D44): `program.reorders`.
+/// A minimization, a program of frames (D251), and TOWERS keep the order of
+/// the input or a fixed one.
+bool takesCellOrder(const Control &control);
+
+/// The fixed order of the units that a run without an order by cells takes
+/// at its start (D[unit-order]), entry `k` the particle at place `k`; empty
+/// where the run keeps the order of the input (the choice is off, the run
+/// orders by cells, or the order of the units is the identity).
+std::vector<int32_t> getFixedUnitOrder(const Control &control,
+                                       const Topology *topology);
+
 /// The order of the units: the particles sorted by (the smallest number of
 /// their unit, their number), where a unit is the set of particles with the
 /// same root anchor. Entry `k` is the particle at place `k`; the order is
