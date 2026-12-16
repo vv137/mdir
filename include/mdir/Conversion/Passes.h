@@ -34,6 +34,16 @@ class VectorDialect;
 } // namespace mlir
 
 namespace mdir {
+
+/// The module's record of the chains of integration runs that
+/// convert-md-exec-to-gpu lowered (D482): an array of dictionaries with
+/// the function and the number of stages of each chain, in the order of
+/// the lowering. A module without a chain has no record. `mdir run` takes
+/// it off the module once the passes have run, for the record of
+/// `[execution] integration_chain` (D[integration-chain-choice]).
+inline constexpr llvm::StringLiteral kIntegrationChainsAttrName =
+    "mdir.integration_chains";
+
 namespace md_alg {
 class MDAlgDialect;
 } // namespace md_alg

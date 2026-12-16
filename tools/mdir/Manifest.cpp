@@ -66,6 +66,20 @@ llvm::Expected<std::string> mdir::tool::getExecutionPins(StringRef path) {
       os << "unit_order = \"" << (rule ? StringRef("AUTO") : *value)
          << "\"\n";
     }
+  // The chain of integration runs (D[integration-chain-choice]): the
+  // resolved value, which pins the rule's ON on a device, except where the
+  // CPU target turned a request of AUTO or ON off. The target decided that,
+  // not the rule, and the request resolves the same way there again; a pin
+  // of OFF would turn the chain off if the target were changed.
+  if (auto *chain = choices->getObject("integration_chain")) {
+    auto value = chain->getString("value");
+    auto requested = chain->getString("requested");
+    if ((value != "ON" && value != "OFF") ||
+        (requested != "AUTO" && requested != "ON" && requested != "OFF"))
+      return llvm::createStringError("invalid integration chain");
+    os << "integration_chain = \""
+       << (*value == "OFF" ? *requested : *value) << "\"\n";
+  }
   if (auto *shape = choices->getObject("towers_shape")) {
     os << "neighbor_structure = \"TOWERS\"\ntowers_shape = { ";
     for (StringRef key : {"threads", "blocks_per_sm", "panel", "stripe", "records", "split"}) {

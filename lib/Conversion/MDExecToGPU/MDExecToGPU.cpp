@@ -2741,8 +2741,22 @@ LogicalResult Lowering::lowerIntegration(const kernels::IntegrationRun &given) {
   OpBuilder builder(after);
   setPurpose(before);
   purpose += "_integration" + std::to_string(run.loops.size());
-  if (!run.chained.empty())
+  if (!run.chained.empty()) {
     purpose += "_chain" + std::to_string(run.chained.size() + 1);
+    // The record of the chains (D[integration-chain-choice]).
+    SmallVector<Attribute> chains;
+    if (auto recorded = module->getAttrOfType<ArrayAttr>(
+            kIntegrationChainsAttrName))
+      llvm::append_range(chains, recorded.getValue());
+    Builder at(context);
+    chains.push_back(at.getDictionaryAttr(
+        {at.getNamedAttr("function",
+                         at.getStringAttr(after->getParentOfType<func::FuncOp>()
+                                              .getSymName())),
+         at.getNamedAttr("stages", at.getI64IntegerAttr(
+                                       int64_t(run.chained.size() + 1)))}));
+    module->setAttr(kIntegrationChainsAttrName, at.getArrayAttr(chains));
+  }
 
   // The loops over tuples of every stage, in order.
   SmallVector<md_exec::TupleForOp> allLoops(run.loops.begin(),

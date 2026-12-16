@@ -565,6 +565,11 @@ std::string mdir::compiler::getPipeline(const Control &control,
        << (control.resolveCouplingStep().first == "DEVICE"
                ? "device-coupling=true "
                : "")
+       // Consecutive integration runs stay apart where the chain is off
+       // (D482, D[integration-chain-choice]).
+       << (control.resolveIntegrationChain().first == "OFF"
+               ? "chain-integration=false "
+               : "")
        << (units ? "bonded-units=" + std::to_string(units) + " " : "")
        // A check of the pruning of the dual lists, for tests
        // (D268).

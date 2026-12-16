@@ -537,6 +537,19 @@ struct Control {
   std::pair<llvm::StringRef, llvm::StringRef> resolveCouplingStep() const;
   /// The record of the choice for the log and the manifest (#952).
   llvm::json::Object couplingStepRecord() const;
+  /// `[execution] integration_chain` (D[integration-chain-choice]):
+  /// whether a device chains consecutive integration runs of a step into
+  /// one pair of kernels (D482). `AUTO`, the default, is a rule:
+  /// on a device always, since the chain rounds as the runs apart; `ON` and
+  /// `OFF` pin it. The CPU target has no chain.
+  std::string integrationChain = "AUTO";
+  bool integrationChainGiven = false;
+  /// Whether the runs are chained (`ON` or `OFF`), and why.
+  std::pair<llvm::StringRef, llvm::StringRef> resolveIntegrationChain() const;
+  /// The record of the choice for the log and the manifest (#952), without
+  /// the counts of the chains, which the lowering gives (`mdir run` adds
+  /// them).
+  llvm::json::Object integrationChainRecord() const;
   TowersShape towersShape;
   TowersSetup towersSetup;
   bool towersShapeGiven = false, towersShapeTable = false;

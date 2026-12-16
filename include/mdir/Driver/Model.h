@@ -324,6 +324,9 @@ struct Execution {
   /// `[execution] unit_order` (D483): AUTO, ON or OFF, as the
   /// control file's.
   std::string unitOrder = "AUTO";
+  /// `[execution] integration_chain` (D[integration-chain-choice]): AUTO,
+  /// ON or OFF, as the control file's.
+  std::string integrationChain = "AUTO";
   driver::NeighborStructure neighborStructure = driver::NeighborStructure::Auto;
   /// `[execution] towers_shape`: AUTO, or an inline table of pins.
   std::optional<driver::TowersShapeTable> towersShape;

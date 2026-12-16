@@ -319,6 +319,59 @@
                 }
               }
             },
+            "integration_chain": {
+              "type": "object",
+              "required": [
+                "requested",
+                "category",
+                "value",
+                "reason",
+                "inputs",
+                "changes_rounding",
+                "chains",
+                "stages"
+              ],
+              "properties": {
+                "requested": {
+                  "enum": [
+                    "AUTO",
+                    "ON",
+                    "OFF"
+                  ]
+                },
+                "value": {
+                  "enum": [
+                    "ON",
+                    "OFF"
+                  ]
+                },
+                "category": {
+                  "enum": [
+                    "rule"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "inputs": {
+                  "type": "object"
+                },
+                "changes_rounding": {
+                  "type": "boolean"
+                },
+                "chains": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "stages": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 2
+                  }
+                }
+              }
+            },
             "barostat_work": {
               "type": "object",
               "required": [

@@ -1246,6 +1246,23 @@ static int runControlImpl(StringRef controlFile, Emit emit,
   // The execution parameters of the md_alg ops, for the log and the
   // manifest (D408).
   auto [algPolicy, algPolicyLine] = takeAlgPolicy(*module);
+  // The chains of integration runs that the lowering made, for the record
+  // of `[execution] integration_chain` (D[integration-chain-choice]).
+  llvm::json::Object chainRecord = control->integrationChainRecord();
+  {
+    llvm::json::Array stages;
+    if (auto recorded = (*module)->getAttrOfType<mlir::ArrayAttr>(
+            kIntegrationChainsAttrName)) {
+      for (mlir::Attribute chain : recorded)
+        stages.push_back(mlir::cast<mlir::IntegerAttr>(
+                             mlir::cast<mlir::DictionaryAttr>(chain).get(
+                                 "stages"))
+                             .getInt());
+      (*module)->removeAttr(kIntegrationChainsAttrName);
+    }
+    chainRecord["chains"] = static_cast<int64_t>(stages.size());
+    chainRecord["stages"] = std::move(stages);
+  }
 
   // Read the compiled choice so custom pipelines report the path they emit.
   bool hasFusedInverse =
@@ -1779,6 +1796,7 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     resolvedChoices["coupling_step"] = control->couplingStepRecord();
     resolvedChoices["unit_order"] =
         getUnitOrderRecord(*control, system->topology.get());
+    resolvedChoices["integration_chain"] = llvm::json::Object(chainRecord);
     if (control->barostat)
       resolvedChoices["barostat_work"] = control->barostatWorkRecord();
     llvm::json::Object metadata{
@@ -2206,6 +2224,11 @@ static int runControlImpl(StringRef controlFile, Emit emit,
       "MDIR: unit_order %s\n",
       llvm::formatv("{0}", llvm::json::Value(getUnitOrderRecord(
                                *control, system->topology.get())))
+          .str()
+          .c_str());
+  output.log.print(
+      "MDIR: integration_chain %s\n",
+      llvm::formatv("{0}", llvm::json::Value(llvm::json::Object(chainRecord)))
           .str()
           .c_str());
   if (control->barostat)

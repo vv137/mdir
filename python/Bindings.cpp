@@ -790,6 +790,7 @@ PYBIND11_MODULE(_core, m) {
   property(execution, "step_graph", &model::Execution::stepGraph);
   property(execution, "term_streams", &model::Execution::termStreams);
   property(execution, "unit_order", &model::Execution::unitOrder);
+  property(execution, "integration_chain", &model::Execution::integrationChain);
   property(execution, "neighbor_structure", &model::Execution::neighborStructure);
   execution.def_property("towers_shape", [](const Input<model::Execution> &o) -> py::object {
     if (!o.value.towersShape)
@@ -948,6 +949,8 @@ PYBIND11_MODULE(_core, m) {
       d["unit_order"] = driver::resolveUnitOrder(
           resolved, p.prepared->system.topology.get()).value;
       d["unit_order_requested"] = c.execution.unitOrder;
+      d["integration_chain"] = resolved.resolveIntegrationChain().first.str();
+      d["integration_chain_requested"] = c.execution.integrationChain;
       d["neighbor_structure"] = driver::getNeighborStructureName(resolved.neighborStructure);
       if (c.towersShapeReport) {
         d["towers_shape"] = toPython(*c.towersShapeReport);

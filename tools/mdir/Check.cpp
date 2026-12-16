@@ -954,6 +954,8 @@ int mdir::tool::checkControl(llvm::StringRef controlFile, bool json) {
     (*object.getObject("run"))["coupling_step"] = control->couplingStepRecord();
     (*object.getObject("run"))["unit_order"] =
         getUnitOrderRecord(*control, system->topology.get());
+    (*object.getObject("run"))["integration_chain"] =
+        control->integrationChainRecord();
     if (control->barostat)
       (*object.getObject("run"))["barostat_work"] =
           control->barostatWorkRecord();
@@ -989,6 +991,11 @@ int mdir::tool::checkControl(llvm::StringRef controlFile, bool json) {
         llvm::outs() << ", groups across warps "
                      << *across->getInteger("warp");
       llvm::outs() << "\n";
+    }
+    if (control->integrationChainGiven) {
+      auto chain = control->integrationChainRecord();
+      llvm::outs() << "integration_chain " << *chain.getString("value")
+                   << " (" << *chain.getString("reason") << ")\n";
     }
     if (control->barostat)
       llvm::outs() << "barostat_work "

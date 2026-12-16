@@ -3179,7 +3179,7 @@ Error Reader::readExecution(const toml::table &table) {
                                    "spatial_order", "deterministic",
                                    "neighbor_structure", "towers_shape", "step_graph",
                                    "term_streams", "coupling_step",
-                                   "unit_order"}))
+                                   "unit_order", "integration_chain"}))
     return error;
   StringRef units = "AUTO";
   if (Error error = readChoice<StringRef>(table, "unit_order", units,
@@ -3192,6 +3192,12 @@ Error Reader::readExecution(const toml::table &table) {
     return error;
   control.couplingStep = coupling.str();
   control.couplingStepGiven = table.contains("coupling_step");
+  StringRef chain = "AUTO";
+  if (Error error = readChoice<StringRef>(table, "integration_chain", chain,
+          {{"AUTO", "AUTO"}, {"ON", "ON"}, {"OFF", "OFF"}}))
+    return error;
+  control.integrationChain = chain.str();
+  control.integrationChainGiven = table.contains("integration_chain");
   StringRef streams = "SINGLE";
   if (Error error = readChoice<StringRef>(table, "term_streams", streams,
           {{"SINGLE", "SINGLE"}, {"RECIPROCAL", "RECIPROCAL"},
@@ -3616,6 +3622,39 @@ llvm::json::Object mdir::driver::Control::couplingStepRecord() const {
                           {"thermostat", method},
                           {"barostat", barostat}}},
       {"changes_rounding", false}};
+}
+
+std::pair<StringRef, StringRef>
+mdir::driver::Control::resolveIntegrationChain() const {
+  if (integrationChain == "OFF")
+    return {"OFF", "as requested"};
+  if (target != Target::GPU)
+    return {"OFF", "the CPU target has no chain"};
+  if (integrationChain == "ON")
+    return {"ON", "as requested"};
+  // In the deterministic mode the chain ends in the state of the runs
+  // apart, bit for bit, and it was at least as fast on every system
+  // measured (D482): the rule takes it always.
+  return {"ON", "always on a device"};
+}
+
+llvm::json::Object mdir::driver::Control::integrationChainRecord() const {
+  auto [value, why] = resolveIntegrationChain();
+  // A rule of the request and the target (#952). The stages of a chain
+  // round as the kernels they replace where nothing is contracted (the
+  // deterministic mode, or fast_math off); otherwise a product of one
+  // stage may be fused with a sum of the next, as within a run (D482).
+  bool contracts = fastMath && !deterministic;
+  return llvm::json::Object{
+      {"requested", integrationChain},
+      {"value", value.str()},
+      {"category", "rule"},
+      {"reason", why.str()},
+      {"inputs",
+       llvm::json::Object{{"target", target == Target::GPU ? "GPU" : "CPU"},
+                          {"deterministic", deterministic},
+                          {"fast_math", fastMath}}},
+      {"changes_rounding", value == "ON" && contracts}};
 }
 
 StringRef mdir::driver::Control::stepGraphRefusal(size_t constraints) const {

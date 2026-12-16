@@ -550,6 +550,11 @@ llvm::Expected<PreparedModel> mdir::model::prepare(
   c.unitOrder = execution.unitOrder;
   if (c.unitOrder != "AUTO" && c.unitOrder != "ON" && c.unitOrder != "OFF")
     return input("unit_order requires AUTO, ON or OFF");
+  c.integrationChain = execution.integrationChain;
+  c.integrationChainGiven = execution.integrationChain != "AUTO";
+  if (c.integrationChain != "AUTO" && c.integrationChain != "ON" &&
+      c.integrationChain != "OFF")
+    return input("integration_chain requires AUTO, ON or OFF");
   c.rigidUnits = execution.rigidUnits;
   c.rigidUnitsGiven = execution.rigidUnits != driver::RigidUnits::Auto;
   if (c.neighborStructure == driver::NeighborStructure::Groups &&
