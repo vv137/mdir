@@ -504,7 +504,8 @@ reason, the inputs, `changes_rounding`, and the number of chains that the
 lowering made (`chains`) with the stages of each (`stages`). In the
 deterministic mode, and with `fast_math = false`, the chain rounds as the
 runs apart; otherwise contraction may fuse across stages, and
-`changes_rounding` is true for `"ON"`. `mdir pin MANIFEST` writes the key.
+`changes_rounding` is true for `"ON"`. `mdir pin MANIFEST` writes the
+resolved value, or the request where the CPU target turned it off.
 Python takes `Execution.integration_chain`.
 
 The `[barostat] work` key chooses the closing steps of a period of C-rescale

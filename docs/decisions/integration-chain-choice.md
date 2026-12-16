@@ -44,9 +44,22 @@ The counts come from the lowering itself. `convert-md-exec-to-gpu` adds a dictio
 
 `changes_rounding` is false where nothing is contracted (the deterministic mode, or `fast_math = false`) and where the value is `OFF`. D482 shows that in the deterministic mode the chain ends in the state of the runs apart, bit for bit. Outside it, contraction may fuse a product of one stage with a sum of the next, as within a run: the rows of OPC water differed in the last digit of one column, and were identical with `fast_math = false`. The record says so: `changes_rounding` is true for `ON` where the kernels are contracted.
 
-`mdir pin MANIFEST` writes `integration_chain = "<value>"` under `[execution]`. Python takes `Execution.integration_chain`; `Program.plan` gives `integration_chain` and `integration_chain_requested`. A key given in Python enters the fingerprint of a checkpoint as the control file's does (D172).
+`mdir pin MANIFEST` writes `integration_chain` under `[execution]`. On a device it writes the resolved value, so a pin keeps `ON` if the rule changes. Where the CPU target turned a request of `AUTO` or `ON` into `OFF`, it writes the request instead. The target decided that value, not the rule, and the request resolves the same way there again. A pin of `OFF` would turn the chain off if the target were later changed to the GPU. D483 (`unit_order`) makes the same kind of exception: it pins `AUTO` where `ON` would be refused in the cases where `AUTO` falls back. A manifest value other than `ON` or `OFF` is refused. Python takes `Execution.integration_chain`; `Program.plan` gives `integration_chain` and `integration_chain_requested`. A key given in Python enters the fingerprint of a checkpoint as the control file's does (D172).
 
 ## 5. Tests
 
-- `test/Driver/integration-chain.test` (no device): `mdir check --json` for `AUTO`, `ON` and `OFF` on the GPU and the CPU target, the pipeline (`chain-integration=false` with `OFF` alone), the kernel names of the lowered program for a GPU target (`_chain4_` with `AUTO`, none with `OFF`), and the refusal of a value that is not a choice. On CPU runs, the manifest record validates against `docs/run-manifest.schema.json` and `mdir pin` writes the key; Python's `Execution.integration_chain`.
-- `test/Driver/integration-chain-gpu.test`: the Langevin program of `langevin-chain-gpu.test` with `AUTO` and `OFF`. The record gives one chain of four stages, or none, and validates against the schema. The kernels are named so, `mdir pin` writes the value, and in the deterministic mode the two runs end in the same state, bit for bit.
+- `test/Driver/integration-chain.test` (no device), for a Langevin step of the dipeptide in water:
+  - the record of `mdir check --json` for `AUTO`, `ON` and `OFF` on the GPU and the CPU target, and in the deterministic mode;
+  - the pipeline: `chain-integration=false` with `OFF` alone, and the default unchanged;
+  - the kernels of the lowered GPU program: a chain of four stages (`_chain4_`) with `AUTO`, none with `OFF`;
+  - CPU runs: the log line equals the manifest's record, which validates against `docs/run-manifest.schema.json`;
+  - the schema rejects a record without `stages`, `value = "AUTO"`, a stage count of 1 and a negative count;
+  - `mdir pin`: the request where the CPU target turned it off, `ON` from a manifest that gives it, and a refusal of `AUTO` as a value;
+  - the refusal of `integration_chain = "MAYBE"`.
+- `test/Driver/integration-chain-python.test`: `Execution.integration_chain`, the plan, and the refusal of an unknown value.
+- `test/Driver/integration-chain-gpu.test`, on the program of `langevin-chain-gpu.test` (propane with its hydrogens after its carbons, g-BAOAB, deterministic, mixed precision) with `AUTO` and `OFF`:
+  - with `AUTO` the record gives two chains of four stages (`stages: [4, 4]`; the step's integration runs appear twice in `mdir_run`), and with `OFF` none;
+  - the kernels are named accordingly;
+  - the manifests validate against the schema;
+  - `mdir pin` writes `ON` and `OFF`;
+  - the two runs end in the same state, bit for bit, with the same rows of the log.
