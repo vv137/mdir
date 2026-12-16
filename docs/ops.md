@@ -1230,7 +1230,7 @@ The reference of every op is [dialects/md_exec.md](dialects/md_exec.md).
 | Op | Purpose |
 |---|---|
 | `md_exec.build_cells` | Bins particles into cells. |
-| `md_exec.spatial_order` | Computes the order of the particles by cell, and within a cell by their numbers. |
+| `md_exec.spatial_order` | Computes the order of the particles by cell, and within a cell by their numbers; with `ranks`, by the numbers alone, a permutation (D[unit-order]). |
 | `md_exec.permute` | Returns a field in an order. |
 | `md_exec.build_neighbors` | Builds a physical neighbor structure. |
 | `md_exec.empty_neighbors` | A neighbor structure that is valid for no configuration. |

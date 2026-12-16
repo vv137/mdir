@@ -184,19 +184,39 @@ does nothing, and one below it takes every entry its index plus a multiple
 of the number of threads. Where the count is not zero, each block counts
 itself done after its threads have read the count and taken their groups,
 and the block that finds itself last sets both counts to zero for the next
-step. Where it is zero, no block touches the counts. For the
-members of a group to follow one another, the driver orders the particles
-by the position of an *anchor*, the heavy atom of the group (Section 4.2),
-and a virtual site by that of the first atom that places it; every group
-of the Amber suite is then contiguous, and the second kernel finds nothing
-to do. Under TOWERS the state keeps the order of the input, without the sort of
-Section 4.2, and an input whose hydrogens do not follow their heavy atom lists
-groups at every step: TYK2 (48,940 atoms, 1,504 groups of SHAKE whose
-members do not follow one another) lists 470. In one block of 128 threads
-these took 19.0 to 21.2 µs for each of the three runs of a Langevin step
-(RTX 4090), the threads taking 4 groups one after another; in 48 blocks of
-32 threads they take 4.6 to 4.7 µs, and the step 246.0 µs against 293.0.
-JAC, which lists none, keeps 0.9 µs a run. Without the sites, the extra point of an OPC water near a face of a
+step. Where it is zero, no block touches the counts.
+
+**The order of the units** (D[unit-order]). For the members of a group to
+follow one another, the state takes the order of the *units*. A unit is a
+group of SHAKE, a water, or a virtual site with the atoms that place it,
+and its anchor is the heavy atom, the oxygen, or the anchor of the first
+atom that places the site. With $\mathrm{anc}(i)$ the anchor of particle $i$, the
+order of the units sorts the particles by the key
+$$
+\bigl(\mathrm{anc}(i),\ [\,i \ne \mathrm{anc}(i)\,],\ i\bigr),
+$$
+so that a unit takes the place of its anchor, its anchor first, and a
+particle in no unit keeps its place relative to the others. The members of
+a unit then have consecutive places, and by the claim above no warp
+boundary falls inside a group whose arity is at most $a_\text{max}$. A
+unit lies within one molecule, so every molecule keeps its range of
+places. The order by cells (Section 4.2) puts a particle in the cell of
+its anchor and orders each cell by this key; under TOWERS, which has no
+order by cells, the entry takes the order once at the start, a function
+of the input alone. The order changes which particle sits at which place,
+and so the order of the sums, not their terms. In TYK2 (48,940 atoms) the
+hydrogens of a residue follow all of its heavy atoms: 1,504 of its 1,505
+groups of SHAKE are not contiguous in the order of the input, and the
+first kernel listed 470 at every step under TOWERS. By cells with a cell
+ordered by number, 235 were listed at the input coordinates. In the order
+of the units no group is listed. JAC, whose hydrogens follow their heavy
+atoms, lists none in any order. A unit wider than a warp, which only a
+rigid group or a large group of virtual sites could be, still goes to the
+second kernel; the record of the choice counts such units. Before the
+order, the 470 groups of TYK2 took 19.0 to 21.2 µs for each of the three
+runs of a Langevin step in one block of 128 threads (RTX 4090), the
+threads taking 4 groups one after another; in 48 blocks of 32 threads
+they took 4.6 to 4.7 µs, and the step 246.0 µs against 293.0. Without the sites, the extra point of an OPC water near a face of a
 cell of the order went to another cell than its atoms: ubiquitin in 5700
 OPC waters listed 232 tuples a step, 13.8 µs of one block, against 1.5
 with them (525 to 543 ns/day). `test/Driver/integration-gpu.test` runs propane with

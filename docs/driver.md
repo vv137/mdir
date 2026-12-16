@@ -463,6 +463,20 @@ give the request, the value, the reason, the inputs and
 `Execution.term_streams`. Events fork and join the enabled independent
 streams, so an ordinary step graph captures them as parallel branches.
 
+The `[execution] unit_order` key chooses the order of the units in the
+state (D[unit-order]): the members of each constraint group, rigid water,
+and virtual site with its anchor follow one another. `"AUTO"`, the default,
+takes it unless `spatial_order = false`; the order by cells then orders a
+cell by the order of the units instead of by number, and a run without one
+(TOWERS, or `spatial_order = false` with `"ON"`) takes it once at the
+start. `"ON"` is refused for a minimization, a program of frames, and a
+distributed run. The setup log line `MDIR: unit_order`, `mdir check`, and
+the manifest's `resolved_choices.unit_order` give the request, the value,
+the reason, the order, `changes_rounding`, and the counts of the units
+(those wider than a warp, and for an order that does not depend on the
+positions those moved, not contiguous, and across boundaries); `mdir pin
+MANIFEST` writes the key. Python takes `Execution.unit_order`.
+
 The `[execution] coupling_step` key chooses where the arithmetic of the
 coupling step on the sums of the step runs (D452).
 `"DEVICE"`, the default, computes the factor of V-rescale, the heat of the

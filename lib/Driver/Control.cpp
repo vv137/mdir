@@ -4116,6 +4116,9 @@ precision     = "DOUBLE"        # SINGLE, MIXED, DOUBLE
 fast_math     = true            # allow rewrites that change rounding
 spatial_order = true            # keep the particles in the order of their
                                 # positions
+unit_order    = "AUTO"          # AUTO, ON, OFF: the members of each unit
+                                # (constraint group, water, virtual site)
+                                # next to one another in the state
 deterministic = false           # on a GPU, sums in an order the threads do
                                 # not decide: the same bits from run to run
                                 # (on the CPU they always are)
