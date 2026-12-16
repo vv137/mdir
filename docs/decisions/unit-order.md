@@ -23,6 +23,34 @@ Recorded at its merge.
 
 *Rounding.* The order changes which particle sits at which place, so it changes the order of the sums of the forces and of the reductions, not their terms. In double precision on the CPU, 100 steps of Langevin dynamics of 855 atoms of propane and water give the energies of the order that the order of the units replaces to $10^{-9}$ of the largest magnitude of each column and the state, by identity, to about $10^{-11}$ (bound $10^{-8}$); on a device in the deterministic mode, to about $5\times10^{-13}$. Under TOWERS in mixed precision, 20 steps give the forces to $5\times10^{-5}$ of the largest magnitude and the energies to $3\times10^{-7}$, as much as two runs in the order of the input differ.
 
+*Bitwise.* An input whose units are contiguous runs the program of `main`: in the deterministic mode (MATRIX), 1000 steps of JAC under Langevin dynamics and with velocity rescaling, and the 19 programs of OPC water with a dipeptide of D482 (400 steps each, double and mixed precision), give rows of the log and checkpoints identical to `main` to the bit; the two programs of Brownian dynamics stop at step 1 with the same failure of the set `settles` in both builds.
+
+*Ensemble averages.* NVT Langevin dynamics at 300 K, 2 fs, 50,000 steps from the same input, three seeds per build, the means of the second half of each run (mixed precision, so runs of one build differ as well); the mean over seeds and its standard error:
+
+| System | Structure | $\langle T\rangle$ `main` (K) | this change | $\langle U\rangle$ `main` (kcal/mol) | this change |
+|---|---|---:|---:|---:|---:|
+| JAC | TOWERS | 299.93 ± 0.32 | 300.38 ± 0.08 | −72,411.6 ± 15.0 | −72,401.7 ± 10.6 |
+| JAC | MATRIX | 300.17 ± 0.15 | 300.26 ± 0.23 | −72,396.2 ± 8.7 | −72,388.8 ± 13.2 |
+| TYK2 | TOWERS | 300.14 ± 0.25 | 299.90 ± 0.16 | −155,613.2 ± 21.9 | −155,625.7 ± 8.4 |
+| TYK2 | MATRIX | 299.97 ± 0.23 | 300.11 ± 0.09 | −155,655.4 ± 16.1 | −155,634.1 ± 26.8 |
+
+Every difference is within 1.4 combined standard errors.
+
+*Rates* (RTX 4090, 2 fs, NVT; the rate of the last third of each run, two runs of each build interleaved in each of two jobs on two devices; µs per step, the mean of the two runs of a job, the two jobs separated by a slash; TOWERS with its shape fixed):
+
+| System | Structure | Thermostat | `main` | this change |
+|---|---|---|---:|---:|
+| JAC | TOWERS | Langevin | 110.7 / 113.8 | 110.9 / 113.7 |
+| JAC | TOWERS | velocity rescaling | 94.8 / 97.8 | 94.6 / 97.6 |
+| JAC | MATRIX | Langevin | 138.8 / 143.7 | 138.8 / 143.8 |
+| JAC | MATRIX | velocity rescaling | 122.0 / 127.1 | 121.9 / 126.9 |
+| TYK2 | TOWERS | Langevin | 240.8 / 247.1 | 215.9 / 221.2 |
+| TYK2 | TOWERS | velocity rescaling | 199.1 / 203.9 | 187.3 / 191.8 |
+| TYK2 | MATRIX | Langevin | 438.6 / 444.8 | 407.2 / 412.3 |
+| TYK2 | MATRIX | velocity rescaling | 388.6 / 392.5 | 374.2 / 378.3 |
+
+JAC, whose program does not change, is within 0.2 µs. TYK2 takes 24.9 to 32.5 µs a step less under Langevin dynamics and 11.8 to 14.4 less with velocity rescaling (TOWERS with Langevin dynamics: 800 instead of 718 ns/day in the first job). A trace of each build of TYK2 puts the difference in the integration kernels (the first kernel and the second together): under TOWERS 68.9 against 48.7 µs a step for the chain of Langevin dynamics and 36.0 against 24.0 for the run of velocity rescaling, with the force kernel of TOWERS within 1.7 µs. The gain is more than the second kernel took alone (D482: 21.9 µs for the four stages): a warp of the first kernel whose members of listed groups wrote their values for the second kernel now keeps them in registers. The excluded pairs that the mask of TOWERS does not cover (a partner more than 32 numbers ahead) fall from 29 to 4 of 69,785, too few to matter.
+
 *Not chosen.* An order by space for TOWERS: TOWERS bins the particles itself at every rebuild, and an order of the state by space adds nothing to it. Padding the partitions to the units: the order makes the units contiguous, so the boundary rule of D110 suffices. The order of the units for distributed runs, whose midpoint ownership would take fewer exceptions, waits for its own validation.
 
 `test/Driver/unit-order.test` (the choice, the record, the refusals, CPU runs against the order of the input); `test/Driver/unit-order-gpu.test` (no group across warps under TOWERS, the state against the order of the input, a continuation in either order).
