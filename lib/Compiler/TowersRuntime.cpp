@@ -12,6 +12,7 @@ struct LoadedRuntime {
   llvm::sys::DynamicLibrary library;
   TowersRuntime entries;
   bool complete = false;
+  bool noDriver = false;
   std::string error;
 
   LoadedRuntime() {
@@ -20,21 +21,33 @@ struct LoadedRuntime {
       error = "the directory of the runtime libraries was not found";
       return;
     }
-    // The CUDA runtime needs libmdrt.so. Load it from the same directory
-    // first, in the order of the JIT engine (tools/mdir/Run.cpp), so that
-    // the dependency does not rest on the search path recorded in the CUDA
-    // runtime, which names the build tree that linked it (#1157).
-    llvm::SmallString<256> host(directory);
-    llvm::sys::path::append(host, "libmdrt.so");
-    if (!llvm::sys::DynamicLibrary::getPermanentLibrary(host.c_str(), &error)
-             .isValid()) {
-      error = "cannot load '" + std::string(host) + "': " + error;
-      return;
-    }
     llvm::SmallString<256> path(directory);
     llvm::sys::path::append(path, "libmdrt_cuda.so");
     library = llvm::sys::DynamicLibrary::getLibrary(path.c_str(), &error);
     if (!library.isValid()) {
+      // The CUDA runtime finds libmdrt.so beside it through $ORIGIN. A copy
+      // whose search path names another tree finds it only once it is
+      // loaded: load it from the same directory, as the JIT engine loads it
+      // before the CUDA runtime (tools/mdir/Run.cpp), and try again (#1157).
+      llvm::SmallString<256> host(directory);
+      llvm::sys::path::append(host, "libmdrt.so");
+      std::string message;
+      if (!llvm::sys::DynamicLibrary::getPermanentLibrary(host.c_str(),
+                                                          &message)
+               .isValid()) {
+        error = "cannot load '" + std::string(host) + "': " + message;
+        return;
+      }
+      error.clear();
+      library = llvm::sys::DynamicLibrary::getLibrary(path.c_str(), &error);
+    }
+    if (!library.isValid()) {
+      // A host with the toolkit but without the driver: as a host without a
+      // device, not an MDIR runtime that is broken.
+      std::string probe;
+      noDriver = llvm::StringRef(error).contains("libcuda.so") &&
+                 !llvm::sys::DynamicLibrary::getLibrary("libcuda.so.1", &probe)
+                      .isValid();
       error = "cannot load '" + std::string(path) + "': " + error;
       return;
     }
@@ -64,5 +77,7 @@ const TowersRuntime *towersRuntime() {
 }
 
 const std::string &towersRuntimeError() { return loadedRuntime().error; }
+
+bool towersRuntimeNoDriver() { return loadedRuntime().noDriver; }
 } // namespace mdir::compiler
 #endif
