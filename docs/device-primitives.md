@@ -295,6 +295,15 @@ and launch policies for the target's architecture and device model
   much sparser grid gains later: JAC at $64^3$ and $72^3$ kept the bricks
   faster by 1.5 µs, so JAC at $72^3$ (373,248 points) now spreads 1.5 µs
   slower.
+  On an RTX PRO 6000 Blackwell Max-Q the threshold is 600,000 points
+  (D[pme-tile-points-rtx6000]): with the same measurement, the bricks were
+  faster on every grid of JAC, DHFR, TYK2, and BACE, up to 1,404,928
+  points (TYK2 at its own $70^3$ 14.0 to 14.4 µs against 16.2 to 16.8;
+  BACE at its own $80^3$ = 512,000 points 18.1 to 18.6 against 19.7 to
+  20.2), and ApoA1 (92,224 atoms) at its own $96^3$ = 884,736 points
+  spread in 23.6 to 24.4 µs with the tiles against 24.3 to 24.9. There the
+  crossing follows the atoms (about 90,000) rather than the points; 600,000
+  points keeps BACE on the bricks and gives ApoA1 the tiles.
   Every other device keeps 500,000.
 - **`hash`** for every loop that can take it, with $S$ = 128 × the arity
   rounded up to a power of two (room for every member of a block's
@@ -1712,7 +1721,7 @@ only from that record. The tables are in
 | Table | Values | Default entry | Other entries | Measured |
 |---|---|---|---|---|
 | Pruning in the loop over pairs | `fusedGroups` | 4096 | major version 12: 20,480 | D284, 2026-10-18: TIP3P boxes of 52,686 and 103,158 sites on an RTX 4090; TIP3P boxes, Factor IX, Cellulose, and STMV on an RTX PRO 6000 Blackwell Max-Q at 300 W |
-| Scatter-accumulates | `tileMinPoints`, `tileEdge`, `hashLeast`, `hashProbes`, `pairHashLeast` | 500,000, 8, 100,000, 8, 0 | `sm_89` and the class `RTX4090`: `tileMinPoints` 300,000 (D[pme-tile-points-rtx4090], 2026-12-17: JAC, DHFR, TYK2, BACE, and intermediate grids on an RTX 4090) | D282 and D283, 2026-10-18: the Amber suite on an RTX 4090 and an RTX PRO 6000; D291 for the loops over pairs |
+| Scatter-accumulates | `tileMinPoints`, `tileEdge`, `hashLeast`, `hashProbes`, `pairHashLeast` | 500,000, 8, 100,000, 8, 0 | `sm_89` and the class `RTX4090`: `tileMinPoints` 300,000 (D[pme-tile-points-rtx4090], 2026-12-17: JAC, DHFR, TYK2, BACE, and intermediate grids on an RTX 4090); `sm_120` and the class `RTXPRO6000BlackwellMaxQWorkstationEdition`: 600,000 (D[pme-tile-points-rtx6000], 2026-12-18: the same and ApoA1 on an RTX PRO 6000 Blackwell Max-Q) | D282 and D283, 2026-10-18: the Amber suite on an RTX 4090 and an RTX PRO 6000; D291 for the loops over pairs |
 | Launches | `blockSize`, `rowLanes`, `stageBlockSize`, `blockMemoryBytes`, the gathering's lanes | 128, 16, 256, 48 KiB, 4 a particle up to order 4 and 8 above | none | Not measured as a choice; the lanes of the gathering in the prototype of #334 (Cellulose, RTX 4090; #411) |
 | The SIMT schedule of a list of units | `blockSize`, `rotationLanes`, `columnUnits` | 128, 16, 128 | none | D421, 2026-11-18: the block and rotation are #795's; the units of a column swept over 64 to 256 on #795's six systems on an RTX 4090 (`sm_89`); other architectures take it as a fallback |
 | The build of the groups | `columnParticles` | 64 | `sm_89`: 96 | The default is D89's, not measured as a choice; the entry of `sm_89` is D423, 2026-11-18: the particles of a column swept over 64 to 192 on JAC, Factor IX, Cellulose, STMV, and a TIP3P box on an RTX 4090, NPT |

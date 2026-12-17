@@ -952,7 +952,9 @@ bound of 8 slots it took 13.2 µs.
 decides between strategies that are correct: a grid of at least 500,000
 points in f32 for the tiles (300,000 on an RTX 4090, where TYK2's
 343,000 points spread in 22.1 to 22.4 µs a step against 24.5 to 24.7 with
-the bricks, D[pme-tile-points-rtx4090]), and at least 100,000 tuples for the table,
+the bricks, D[pme-tile-points-rtx4090]; 600,000 on an RTX PRO 6000
+Blackwell Max-Q, whose bricks spread TYK2's grid in 14.0 to 14.4 µs
+against 16.2 to 16.8 with the tiles, D[pme-tile-points-rtx6000]), and at least 100,000 tuples for the table,
 counted on the host. Below these thresholds the blocks are too few to
 occupy the device, and the privatized form is slower (Section 5.3, D283).
 Moving both kernels onto the attribute and the pass left the generated
