@@ -139,9 +139,10 @@ static const Measured kScatterDefaultMeasured[] = {{8, 9}, {12, 0}};
 // against 22.1-22.4; BACE (69,983 atoms) at 80^3 = 512,000 points 33.4-33.8
 // against 27.9-28.3. At the default spacing of 1.2 A, with 0.14 to 0.15
 // atoms a point, the tiles gain from between 157,464 and 343,000 points
-// (about 250,000 by the four systems). A sparser grid gains later: JAC at
-// 64^3 and 72^3 = 373,248 points (0.09 and 0.06 atoms a point) kept the
-// bricks faster by 1.5 us, hence the margin above the crossing.
+// (about 250,000 by the four systems); 300,000 leaves a margin for grids
+// a little sparser. A much sparser grid gains later: JAC at 64^3 and
+// 72^3 = 373,248 points (0.09 and 0.06 atoms a point) kept the bricks
+// faster by 1.5 us, so JAC at 72^3 is now 1.5 us slower in the spreading.
 static const Measured kScatter4090Measured[] = {{8, 9}};
 static const Entry<ScatterPolicy> kScatterTable[] = {
     {{8, 9, "RTX4090"},

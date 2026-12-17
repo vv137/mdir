@@ -291,8 +291,10 @@ and launch policies for the target's architecture and device model
   22.8 to 22.9 at $64^3$ = 262,144, 24.5 to 24.7 against 22.1 to 22.4 at
   its own $70^3$ = 343,000, and 33.4 to 33.8 against 27.9 to 28.3 on BACE
   ($80^3$ = 512,000). At the default spacing, 0.14 to 0.15 atoms a point,
-  the tiles gain from about 250,000 points; a sparser grid gains later (JAC
-  at $64^3$ and $72^3$ kept the bricks faster by 1.5 µs), hence the margin.
+  the tiles gain from about 250,000 points, and 300,000 leaves a margin. A
+  much sparser grid gains later: JAC at $64^3$ and $72^3$ kept the bricks
+  faster by 1.5 µs, so JAC at $72^3$ (373,248 points) now spreads 1.5 µs
+  slower.
   Every other device keeps 500,000.
 - **`hash`** for every loop that can take it, with $S$ = 128 × the arity
   rounded up to a power of two (room for every member of a block's
