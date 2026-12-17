@@ -270,8 +270,9 @@ last.
 
 Where the preconditions hold, the pass chooses by cost. The thresholds,
 the edge, the probes, and the block below are the entries of the scatter
-and launch policies for the target's architecture (Section 8); every
-architecture takes the same entries today.
+and launch policies for the target's architecture and device model
+(Section 8); the RTX 4090 has an entry of its own for the tiles
+(D[pme-tile-points-rtx4090]).
 
 - **`tile`** for a sum in f32 whose grid has at least 500,000 points
   (`tile-min-points`). A smaller grid has too few bins to occupy a device:
@@ -281,9 +282,20 @@ architecture takes the same entries today.
   Factor IX), 1.98 and 1.17. From 1,008 bins up they were faster on both
   devices. A grid in f64 spreads faster without tiles on the devices
   measured, whose f64 is slow and whose atomics of 64 bits in block memory
-  are a loop of compare-and-swap. The threshold is the same for every
-  device; a rule by the number of multiprocessors would tile more of the
-  RTX 4090's systems.
+  are a loop of compare-and-swap. On an RTX 4090 the threshold is
+  300,000 points (D[pme-tile-points-rtx4090]): the spreading kernels a step (weights,
+  binning, and tiles or bricks), TOWERS NVT at 2 fs in mixed precision,
+  bricks against tiles of 8 points, were 14.3 to 14.7 µs against 16.2 to
+  17.5 on JAC and DHFR ($54^3$ = 157,464 points), 23.9 to 24.1 against
+  24.5 to 24.6 on TYK2 at $60^3$ = 216,000 points, 24.0 to 24.3 against
+  22.8 to 22.9 at $64^3$ = 262,144, 24.5 to 24.7 against 22.1 to 22.4 at
+  its own $70^3$ = 343,000, and 33.4 to 33.8 against 27.9 to 28.3 on BACE
+  ($80^3$ = 512,000). At the default spacing, 0.14 to 0.15 atoms a point,
+  the tiles gain from about 250,000 points, and 300,000 leaves a margin. A
+  much sparser grid gains later: JAC at $64^3$ and $72^3$ kept the bricks
+  faster by 1.5 µs, so JAC at $72^3$ (373,248 points) now spreads 1.5 µs
+  slower.
+  Every other device keeps 500,000.
 - **`hash`** for every loop that can take it, with $S$ = 128 × the arity
   rounded up to a power of two (room for every member of a block's
   tuples; 512 slots and 8 KB for a run with dihedrals and forces in f32),
@@ -1700,7 +1712,7 @@ only from that record. The tables are in
 | Table | Values | Default entry | Other entries | Measured |
 |---|---|---|---|---|
 | Pruning in the loop over pairs | `fusedGroups` | 4096 | major version 12: 20,480 | D284, 2026-10-18: TIP3P boxes of 52,686 and 103,158 sites on an RTX 4090; TIP3P boxes, Factor IX, Cellulose, and STMV on an RTX PRO 6000 Blackwell Max-Q at 300 W |
-| Scatter-accumulates | `tileMinPoints`, `tileEdge`, `hashLeast`, `hashProbes`, `pairHashLeast` | 500,000, 8, 100,000, 8, 0 | none | D282 and D283, 2026-10-18: the Amber suite on an RTX 4090 and an RTX PRO 6000; D291 for the loops over pairs |
+| Scatter-accumulates | `tileMinPoints`, `tileEdge`, `hashLeast`, `hashProbes`, `pairHashLeast` | 500,000, 8, 100,000, 8, 0 | `sm_89` and the class `RTX4090`: `tileMinPoints` 300,000 (D[pme-tile-points-rtx4090], 2026-12-17: JAC, DHFR, TYK2, BACE, and intermediate grids on an RTX 4090) | D282 and D283, 2026-10-18: the Amber suite on an RTX 4090 and an RTX PRO 6000; D291 for the loops over pairs |
 | Launches | `blockSize`, `rowLanes`, `stageBlockSize`, `blockMemoryBytes`, the gathering's lanes | 128, 16, 256, 48 KiB, 4 a particle up to order 4 and 8 above | none | Not measured as a choice; the lanes of the gathering in the prototype of #334 (Cellulose, RTX 4090; #411) |
 | The SIMT schedule of a list of units | `blockSize`, `rotationLanes`, `columnUnits` | 128, 16, 128 | none | D421, 2026-11-18: the block and rotation are #795's; the units of a column swept over 64 to 256 on #795's six systems on an RTX 4090 (`sm_89`); other architectures take it as a fallback |
 | The build of the groups | `columnParticles` | 64 | `sm_89`: 96 | The default is D89's, not measured as a choice; the entry of `sm_89` is D423, 2026-11-18: the particles of a column swept over 64 to 192 on JAC, Factor IX, Cellulose, STMV, and a TIP3P box on an RTX 4090, NPT |
@@ -1714,8 +1726,15 @@ architecture. The selection takes an entry of the architecture and the
 class, then one of the architecture, then one of its major version, then
 the default entry. The RTX 5090 and the RTX PRO 6000 are both `sm_120`;
 D284's 20,480 was measured on the PRO 6000, and every `sm_12x` device takes
-it, the RTX 5090 included. No input selects a class yet, and every entry
-has the empty one. A target that names no architecture (PTX for the
+it, the RTX 5090 included. The class is the model of the device that the
+program is compiled for: the NVML name without "NVIDIA" and "GeForce",
+letters and digits alone (`RTX4090`), which `getGpuPipelineOptions()`
+adds as `device-class=` to the options of `mdir-gpu-lower-to-nvvm` where
+NVML gives the architecture (D[pme-tile-points-rtx4090]). Where `MDIR_GPU_ARCH` names
+the architecture, or the devices that an index may name differ in model,
+or the device is a MIG instance, there is no class. The scatter table's
+entry of `sm_89` and `RTX4090` is the one entry with a class; other
+devices of `sm_89` take the default entry. A target that names no architecture (PTX for the
 default one) takes the default entries.
 
 Each entry names the architectures that its measurement covered: the
@@ -1734,7 +1753,10 @@ not measured)`; without an architecture the remarks are those of before.
 ### 8.3 How the passes read them
 
 `getPipeline()` takes the architecture from the option `cubin-chip=` of
-`mdir-gpu-lower-to-nvvm`. It passes it as `arch` to
+`mdir-gpu-lower-to-nvvm`, and the class from its option `device-class=`,
+which it passes as `device-class` to `md-exec-choose-scatter`. The options
+are part of the key of the compile cache, so a program compiled on another
+model is compiled again. It passes the architecture as `arch` to
 `md-exec-choose-scatter`, `convert-md-exec-to-gpu`, and
 `md-exec-lower-stage-bodies`, and it writes the pruning's
 `fuse-pruning-groups` as before. An option of these passes that a table
@@ -1757,5 +1779,9 @@ Section 6).
 for `sm_120`, `sm_121a`, `sm_89`, `sm_80`, and no architecture
 (`mdir-device-policy-test`), and the pipeline for the same and checks
 the pruning's groups and the option `arch`. It also checks the scatter
-entries and the fallback remark of the chooser. The corpus of D406 is
+entries and the fallback remark of the chooser, the entry of the class
+`RTX4090` against another class and another architecture, and the
+choice of tiles on grids of 343,000 and 157,464 points with and without
+the class. `test/Driver/device-class-gpu.test` checks that a device's
+class reaches the pipeline and that `MDIR_GPU_ARCH` gives none. The corpus of D406 is
 identical to that of the base on `sm_89` and `sm_120` (PR #900).

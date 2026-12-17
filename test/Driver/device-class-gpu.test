@@ -1,0 +1,19 @@
+# The model of the device reaches the choosers (D420,
+# D[pme-tile-points-rtx4090]): on a device that NVML names, the pipeline
+# gives md-exec-choose-scatter its class, the NVML name without "NVIDIA" and
+# "GeForce", letters and digits alone (RTX4090), and mdir-gpu-lower-to-nvvm
+# carries it in its options, which key the compile cache. MDIR_GPU_ARCH
+# names an architecture for a program that may run elsewhere: no class.
+#
+# REQUIRES: cuda
+#
+# RUN: rm -rf %t && mkdir -p %t
+# RUN: cp %S/Inputs/dipeptide/dipeptide.prmtop %S/Inputs/dipeptide/dipeptide.inpcrd %t
+# RUN: sed -n '/^#--- run.toml/,/^#--- end/p' %S/device-policy.test | sed '1d;$d' > %t/run.toml
+# RUN: cd %t && env MDIR_GPU_ARCH= mdir emit run.toml --stage=pipeline | FileCheck %s
+# RUN: cd %t && env MDIR_GPU_ARCH=sm_89 mdir emit run.toml --stage=pipeline | FileCheck %s --check-prefix=NAMED
+
+# CHECK: md-exec-choose-scatter{arch=sm_{{[0-9]+[a-z]*}} device-class={{[A-Za-z0-9]+}} }
+# CHECK-SAME: mdir-gpu-lower-to-nvvm{cubin-chip=sm_{{[0-9]+[a-z]*}} cubin-format=bin binary=auto device-class={{[A-Za-z0-9]+}}}
+# NAMED: md-exec-choose-scatter{arch=sm_89 }
+# NAMED-NOT: device-class
