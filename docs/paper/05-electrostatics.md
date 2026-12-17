@@ -361,7 +361,9 @@ mode keeps its fixed-point kernel. On the Amber suite in mixed precision
 (RTX 4090) the spreading of order 4 takes 95 µs a step on Cellulose
 against 165 with the bricks, and 279 against 539 on STMV, the step 0.95
 and 0.94 times as long; at orders 6 and 8 the step takes 0.79 to 0.85
-times as long on Factor IX, Cellulose, and STMV. Below 500,000 points the
+times as long on Factor IX, Cellulose, and STMV. Below 500,000 points
+(300,000 on an RTX 4090, where TYK2's grid of 343,000 points spreads in
+0.90 times the time of the bricks, D[pme-tile-points-rtx4090]) the
 bins are too few to occupy a device (JAC, 512 bins: 1.00 to 1.01 times the
 step at order 4 on an RTX 4090, 1.05 on an RTX PRO 6000), and in f64 the
 tiles are slower (1.01 to 1.02); neither is tiled by default (the tables
