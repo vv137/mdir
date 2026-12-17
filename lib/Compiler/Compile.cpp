@@ -349,6 +349,19 @@ static std::string getTargetArchitecture(StringRef gpuOptions) {
   return "";
 }
 
+/// The model of the device that `gpuOptions` compile for
+/// (`device-class=`, getGpuPipelineOptions), whose entries of the
+/// tuning policies win over those of its architecture (D420), or an
+/// empty name where NVML did not give it.
+static std::string getDeviceClass(StringRef gpuOptions) {
+  llvm::SmallVector<StringRef> words;
+  gpuOptions.split(words, ' ', -1, /*KeepEmpty=*/false);
+  for (StringRef word : words)
+    if (word.consume_front("device-class="))
+      return word.str();
+  return "";
+}
+
 /// The options of the pruning in the loop over pairs (D284): on
 /// from the groups of the pruning policy for the architecture of
 /// `gpuOptions` (D420), unless MDIR_FUSED_PRUNE is `off`;
@@ -503,13 +516,17 @@ std::string mdir::compiler::getPipeline(const Control &control,
     // which takes the default entries.
     std::string arch = getTargetArchitecture(gpuOptions);
     std::string archOption = arch.empty() ? "" : "arch=" + arch + " ";
+    std::string deviceClass = getDeviceClass(gpuOptions);
+    std::string classOption =
+        deviceClass.empty() ? "" : "device-class=" + deviceClass + " ";
     // The strategy of each scatter-accumulate: the tiles of the spreading
     // of PME by the size of its grid (D282), the tables of the tuples
     // evaluated once from 100,000 tuples (D283); MDIR_PME_SPREAD and
     // MDIR_TUPLE_SUMS override the choice, to compare the strategies
     // (D285).
     int units = bondedUnitsMode(control);
-    os << "md-exec-choose-scatter{" << archOption << getScatterOptions(control)
+    os << "md-exec-choose-scatter{" << archOption << classOption
+       << getScatterOptions(control)
        << "},";
     // Kernels in f32 look their tables up in f32.
     const char *fftOverride = std::getenv("MDIR_PME_AXIS_FFT");
