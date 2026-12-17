@@ -304,6 +304,14 @@ private:
   /// sums that run one after another can take one buffer.
   using ScratchKey = std::tuple<Type, Value, int64_t, unsigned, unsigned>;
   llvm::DenseMap<ScratchKey, SmallVector<Value, 1>> sharedScratch;
+  /// The factors of the influence function along the edges on a device
+  /// (D104), which an evaluation reuses from the last one when their
+  /// inputs have not changed (D[pme-tables-on-cell-change]): a buffer of
+  /// their own, shared only by the sums that compute the same tables (the
+  /// same sum at several sites), by the type, the moduli, and the
+  /// attributes the tables depend on.
+  using TablesKey = std::tuple<Type, Value, Attribute>;
+  llvm::DenseMap<TablesKey, Value> sharedTables;
   /// The buffers of the partial sums of the reductions on a device, by
   /// type, shared by the sums of the function (getPartials).
   llvm::DenseMap<Type, SmallVector<Value, 1>> sharedPartials;
@@ -1496,10 +1504,28 @@ LogicalResult Assignment::convertReciprocal(ReciprocalOp op, Scope &scope) {
     // The factors of the influence function along the edges, three for
     // each point of each edge (D104), five with `p3m` (D304).
     // The prolate kernel stores its transform and window coefficients after them.
-    scratch.push_back(
-        allocate(gridType, (op.getP3m() ? 5 : 3) *
-                                   (grid[0] + grid[1] + grid[2]) +
-                               (op.getProlate() ? prolate::SpectrumDeviceTableWords : 0)));
+    // They persist between evaluations, which compute them again only when
+    // their inputs changed (D[pme-tables-on-cell-change]): unlike the
+    // rest of the scratch, the buffer is shared only with sums that compute
+    // the same tables, never with another buffer of the same shape.
+    {
+      int64_t count = (op.getP3m() ? 5 : 3) * (grid[0] + grid[1] + grid[2]) +
+                      (op.getProlate() ? prolate::SpectrumDeviceTableWords : 0);
+      OpBuilder &b = root->builder;
+      Attribute signature = b.getArrayAttr(
+          {op.getGridAttr(), op.getOrderAttr(), op.getBetaAttr(),
+           op.getCoulombAttr(), b.getBoolAttr(op.getDispersion()),
+           b.getBoolAttr(op.getProlate()),
+           b.getBoolAttr(op.getSplineAssignment()),
+           b.getBoolAttr(op.getP3m()), b.getI64IntegerAttr(count)});
+      Value &table = sharedTables[{gridType, moduli, signature}];
+      if (!table)
+        table = allocateLength(
+            MemRefType::get({ShapedType::kDynamic}, gridType,
+                            MemRefLayoutAttrInterface(), space),
+            arith::ConstantIndexOp::create(b, loc, count));
+      scratch.push_back(table);
+    }
     // Bricks are used only by the non-tiled f32 spreading of order 4, or
     // by the non-tiled prolate spreading. The tiled and fixed-order paths
     // never read them (D108, D282, D301).
