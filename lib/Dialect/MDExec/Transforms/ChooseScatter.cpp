@@ -45,7 +45,7 @@ public:
     }
     // The values that the options leave to the policy of the
     // architecture (-1), from its entries (D420).
-    policy = policy::getDevicePolicy(arch);
+    policy = policy::getDevicePolicy(arch, deviceClass);
     auto chosen = [](int64_t option, int64_t entry) {
       return option == -1 ? entry : option;
     };
