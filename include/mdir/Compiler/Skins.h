@@ -63,6 +63,11 @@ struct SkinChoice {
   std::optional<llvm::json::Object> recorded;
   /// The candidates and the result, for the manifest.
   llvm::json::Value toJSON(const driver::Control &control) const;
+  /// What the choice did with the cache, for its record in
+  /// `resolved_choices` (D[choice-planner-record]): null where it did not
+  /// look, else `status` (`hit`, `refused` with `refused`, `stored`, or
+  /// `miss`) and the `entry` that it read or wrote.
+  llvm::json::Value cacheRecord() const;
 };
 
 /// Where a search would apply: whether `control`, with its neighbor

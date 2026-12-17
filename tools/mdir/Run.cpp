@@ -28,6 +28,7 @@
 #include "mdir/Dialect/MDRT/MDRTDialect.h"
 #include "mdir/Driver/Builder.h"
 #include "mdir/Driver/Checkpoint.h"
+#include "mdir/Driver/Choices.h"
 #include "mdir/Driver/Control.h"
 #include "mdir/Driver/UnitOrder.h"
 #include "mdir/Driver/Fingerprint.h"
@@ -916,7 +917,11 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     if (usesTowers)
       towersCellHeight =
           shape->getObject("effective")->getString("cell_height")->str();
-    if (usesTowers) resolvedChoices["towers_shape"] = llvm::json::Object(*shape->getObject("effective"));
+    if (usesTowers) {
+      llvm::json::Object record(*shape->getObject("effective"));
+      addTowersShapeSource(record, *shape);
+      resolvedChoices["towers_shape"] = std::move(record);
+    }
     towersShapeReport = std::move(*shape);
   }
   auto graphChoice = compiler::initialStepGraphChoice(control->stepGraph, graphRefusal,
@@ -1774,13 +1779,34 @@ static int runControlImpl(StringRef controlFile, Emit emit,
       effective["towers_shape"] = towersShapeReport;
     if (!towersCellHeight.empty())
       effective["towers_cell_height"] = towersCellHeight;
+    // Every record holds its source (D[choice-planner-record]).
+    addStepGraphSource(graphChoice);
     resolvedChoices["step_graph"] = std::move(graphChoice);
-    resolvedChoices["term_streams"] = control->termStreamsRecord();
-    resolvedChoices["coupling_step"] = control->couplingStepRecord();
-    resolvedChoices["unit_order"] =
+    llvm::json::Object streams = control->termStreamsRecord();
+    addRuleSource(streams, control->termStreamsGiven);
+    resolvedChoices["term_streams"] = std::move(streams);
+    llvm::json::Object coupling = control->couplingStepRecord();
+    addRuleSource(coupling, control->couplingStepGiven);
+    resolvedChoices["coupling_step"] = std::move(coupling);
+    llvm::json::Object units =
         getUnitOrderRecord(*control, system->topology.get());
-    if (control->barostat)
-      resolvedChoices["barostat_work"] = control->barostatWorkRecord();
+    addRuleSource(units, units.getString("requested") != "AUTO");
+    resolvedChoices["unit_order"] = std::move(units);
+    if (control->barostat) {
+      llvm::json::Object work = control->barostatWorkRecord();
+      addRuleSource(work, work.getString("requested") != "AUTO");
+      resolvedChoices["barostat_work"] = std::move(work);
+    }
+    resolvedChoices["neighbor_structure"] =
+        getNeighborStructureRecord(*control, system->getNumParticles());
+    resolvedChoices["pairlist_distance"] =
+        getReachRecord(*control, /*outer=*/true, skinChoice.cacheRecord());
+    resolvedChoices["pruned_distance"] =
+        getReachRecord(*control, /*outer=*/false, skinChoice.cacheRecord());
+    resolvedChoices["rigid_units"] = getRigidUnitsRecord(*control);
+    if (program->pme)
+      resolvedChoices["pme_parameters"] =
+          getPMEParametersRecord(*control, *program);
     llvm::json::Object metadata{
         {"build", getManifestBuild()}, {"effective", std::move(effective)},
         {"resolved_choices", std::move(resolvedChoices)},

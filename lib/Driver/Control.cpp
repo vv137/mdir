@@ -2537,6 +2537,8 @@ Error Reader::readPME(const toml::table &table) {
                              control.pmeMaxSpacing, control.pmeOrder,
                              prolate && control.pmeWindow == "PROLATE"))
     return error;
+  control.pmeSpacingGiven = table.contains("max_spacing");
+  control.pmeOrderGiven = table.contains("order");
   if (Error error = readPositive(table, "bandwidth", control.pmeBandwidth))
     return error;
   if (Error error = readPositive(table, "window_bandwidth",
@@ -3198,6 +3200,7 @@ Error Reader::readExecution(const toml::table &table) {
            {"TERMS", "TERMS"}}))
     return error;
   control.termStreams = streams.str();
+  control.termStreamsGiven = table.contains("term_streams");
   StringRef mode = "SPANS";
   if (Error error = readChoice<StringRef>(table, "step_graph", mode,
           {{"LAUNCH", "LAUNCH"}, {"SPANS", "SPANS"}, {"GRAPH", "GRAPH"},

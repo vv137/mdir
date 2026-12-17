@@ -513,6 +513,8 @@ struct Control {
   /// over tuples (bonded terms, exclusion corrections) there as well, with
   /// a force destination of their own.
   std::string termStreams = "SINGLE";
+  /// Whether `term_streams` was given (D[choice-planner-record]).
+  bool termStreamsGiven = false;
   /// The schedule that the compiler gives the force terms, and why it
   /// differs from `termStreams` where it does (empty otherwise): one
   /// stream on the CPU; `TERMS` keeps the tuples with the pairs in the
@@ -718,6 +720,9 @@ struct Control {
   int64_t pmeGrid[3] = {0, 0, 0};
   double pmeMaxSpacing = 1.2;
   int64_t pmeOrder = 4;
+  /// Whether `max_spacing` and `order` of [pme] were given, for the record
+  /// of the automatic choices (D[choice-planner-record]).
+  bool pmeSpacingGiven = false, pmeOrderGiven = false;
   int64_t pmeContinuity = 0, pmeBasisTerms = 0;
   std::string pmeWindow;
   bool pmeShift = false;

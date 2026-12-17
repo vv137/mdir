@@ -624,6 +624,19 @@ std::string compiler::getSkinCacheKey(const Control &control,
   return text;
 }
 
+llvm::json::Value compiler::SkinChoice::cacheRecord() const {
+  if (recorded)
+    return llvm::json::Object{{"status", "hit"}, {"entry", cachePath}};
+  if (!refused.empty())
+    return llvm::json::Object{
+        {"status", "refused"}, {"refused", refused}, {"entry", refusedPath}};
+  if (searched && !cachePath.empty())
+    return llvm::json::Object{{"status", "stored"}, {"entry", cachePath}};
+  if (searched || !notCached.empty())
+    return llvm::json::Object{{"status", "miss"}};
+  return nullptr;
+}
+
 llvm::json::Value
 compiler::SkinChoice::toJSON(const driver::Control &control) const {
   auto optional = [](const std::string &text) {
