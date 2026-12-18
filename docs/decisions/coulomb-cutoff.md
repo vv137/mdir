@@ -4,6 +4,8 @@ Recorded at its merge.
 
 **`[energy] coulomb_cutoff` cuts the real-space Coulomb sum of particle mesh Ewald (Gaussian kernel) below the Lennard-Jones cutoff, with $\beta$ from the tolerance at it, and the TOWERS screen drops a pair beyond it unless its particles share the Lennard-Jones role.** By default it equals `cutoff`, and every input runs as before, bit for bit. Issue #1170, part (b) of #1124.
 
+**Outcome.** At matched force error the split does not make a step faster on TYK2 or JAC on an RTX 4090 (Section 5). The key stays as an option that is off by default: no automatic choice takes it. It is for a user who wants a shorter real-space Coulomb cutoff than the Lennard-Jones cutoff, for a comparison with a setup that uses one or for a study of the accuracy. An automatic choice of the split, if one is ever made, belongs to the planner (#1146).
+
 ## 1. The key
 
 | Key | Meaning | Default |
@@ -57,19 +59,31 @@ The defaults agree with an independent NumPy evaluation of the same frames to fo
 - the real space, $2 f S e^{-\beta^2 R_Q^2}/\sqrt{N R_Q V}$, with $S = \sum_i q_i^2$ [[KolafaPerram1992]](../references.md#kolafaperram1992);
 - the mesh, $f S\sqrt{Q/(NV)}$, with $Q$ the error functional of analytic differentiation of docs/pme.md, Section 1.1, for the influence function the kernels take [[DesernoHolm1998]](../references.md#desernoholm1998).
 
-It prints the same estimate for the run without the key ($\beta$ at `cutoff`, the grid of `max_spacing`), and warns with `coulomb_cutoff_error` when the first is larger. On 4,000 random charges of $\pm1$ in a 32 Å cube ($\beta$ = 0.39 Å⁻¹, 16³ to 32³), the measured mesh error is 1.06 to 1.10 times the estimate. On the two proteins in water it is 0.21 to 0.39 times the estimate, and the factor grows with $\beta$ (TYK2: 0.210 at the default, 0.224 to 0.268 at $R_Q$ = 7 to 8 Å; JAC: 0.256, then 0.271 to 0.385). The estimate therefore puts a split cutoff too low against the default. For example, TYK2 at 7 Å on 96³ is predicted 0.896 times the default and measured 1.037 times. It is reported as the error of uncorrelated charges, not as a bound for molecular systems; the warning catches only the larger misses (TYK2 7 Å on 90³, predicted 1.134 and measured 1.445).
+It prints the same estimate for the run without the key ($\beta$ at `cutoff`, the grid of `max_spacing` even where `grid` is given), and warns with `coulomb_cutoff_error` when the first is larger. On 4,000 random charges of $\pm1$ in a 32 Å cube ($\beta$ = 0.39 Å⁻¹, 16³ to 32³), the measured mesh error is 1.06 to 1.10 times the estimate. On the two proteins in water it is 0.21 to 0.39 times the estimate, and the factor grows with $\beta$ and with the spacing of the grid (TYK2: 0.210 at the default, 0.223 to 0.268 at $R_Q$ = 7 to 8 Å; JAC: 0.256, then 0.271 to 0.385 at $R_Q$ = 6.5 to 7.5 Å). The estimate therefore puts a split cutoff too low against the default. For example, TYK2 at 7 Å on 96³ is predicted 0.896 times the default and measured 1.037 times. It is reported as the error of uncorrelated charges, not as a bound for molecular systems; the warning catches only the larger misses (TYK2 7 Å on 90³, predicted 1.134 and measured 1.445). In a small, dilute box the real-space part dominates, and it grows as $R_Q^{-1/2}$ at a fixed tail: there the warning comes at any grid.
 
 ## 4. The TOWERS screen
 
 The role analysis of D480 gains one atom, "the pair lies at $r^2 \ge R^2$", which a select on $r^2 < R^2$ takes on its other branch. The analysis then proves, for the pair region of the topology, that beyond $R_Q$ a pair contributes only if its particles share the Lennard-Jones role. The screen of each 32-source group keeps a source when it lies within the near limit of $R_Q$ and shares a role with the target, or within the limit of $R_L$ and shares the Lennard-Jones role. The near test reuses the residual of the matrix screen, shifted by the difference of the two limits, so it adds four additions and one bit vote per fragment. AUTO takes the roles when two particles of the setup frame share no role beyond $R_Q$ (in TIP3P water, every hydrogen).
 
-## 5. Measurements so far
+## 5. Validation and measurements
 
-**Default to the bit.** With the key absent, and with `coulomb_cutoff = cutoff`, the emitted module and the lowered program are byte-identical to `main`'s. This holds for TYK2 on TOWERS with a pinned shape and for JAC on the CPU in double precision. Under AUTO the shape trial may choose another shape than a cached one; that comes from the cache, not from the program.
+**Default to the bit.** With the key absent, and with `coulomb_cutoff = cutoff`, the emitted module and the lowered program are byte-identical to `main`'s. This holds for TYK2 on TOWERS with a pinned shape and for JAC on the CPU in double precision. Under AUTO the shape trial may choose another shape than a cached one; that comes from the cache, not from the program. `test/Driver/coulomb-cutoff.test` compares the emitted modules of three waters with and without the key equal to `cutoff`.
 
-**Forces.** On TYK2, $R_Q$ = 7 Å, 96³, one step with constraints off, TOWERS in mixed precision with the roles of Section 4 differs from the CPU in double precision by 1.0e-4 of the rms force. The same holds without the roles. The two GPU runs differ by 1.8e-7, the run-to-run noise of the atomic sums.
+**Tests.**
 
-**Speed.** RTX 4090, TOWERS with the AUTO shape, NVT Langevin, 2 fs, mixed precision. The step is the mean of four runs in two exclusive jobs, interleaved with `main`, each the rate over the last third of a run. Only settings whose measured error is at most the default's (Section 3) are listed.
+- `test/Driver/coulomb-cutoff.test`, on the CPU in double precision: three OPC waters with $\beta$ of 9 Å given, so that $\mathrm{erfc}(\beta R_Q) = 7.1\times10^{-2}$ at $R_Q$ = 3.7 Å. The direct sum agrees with the Ewald sum of `test/Driver/Inputs/ewald_reference.py` at $R_Q$ to the eight digits printed, without the shift (−14.462197 kcal/mol) and with it (−11.590334); the Lennard-Jones (including an O–O pair at 4.367 Å, in the shell), the excluded pairs, the reciprocal sum and the self term keep the values of the run without the key. The trace of the virial agrees with $-dU/d\lambda$ to $2.0\times10^{-5}$. It also holds each refusal of Section 1 and the warning of Section 3.
+- `test/Driver/coulomb-cutoff-gpu.test`, through `System.coulomb_cutoff`: alanine dipeptide in OPC water, $R_L$ = 9 Å, $R_Q$ = 5 Å, $\beta$ of 9 Å given. The split changes the forces by $6.0\times10^{-2}$ of their rms. Against the CPU in double precision, the rms force difference over the rms force is:
+
+| Path | Measured | Bound |
+|---|---:|---:|
+| CPU, mixed | 3.1e-6 | 5e-5 |
+| GPU lists, double | 8.6e-12 | 1e-9 |
+| GPU lists, mixed | 3.1e-6 | 5e-5 |
+| TOWERS, mixed, roles ON, OFF, AUTO (AUTO takes them) | 2.6e-6 | 5e-5 |
+
+**Forces on TYK2.** $R_Q$ = 7 Å, 96³, one step with constraints off, TOWERS in mixed precision with the roles of Section 4 differs from the CPU in double precision by 1.0e-4 of the rms force. The same holds without the roles. The two GPU runs differ by 1.8e-7, the run-to-run noise of the atomic sums.
+
+**Speed.** RTX 4090, TOWERS with the AUTO shape, NVT Langevin, 2 fs, mixed precision. The step is the mean of four runs in two exclusive jobs, interleaved with `main`, each the rate over the last third of a run. Only settings whose measured error is at most the default's (Section 3) are listed. Within one job, two runs of one setting differ by up to about 1 µs (0.5% on TYK2), so 0.992 and 0.997 are no gain.
 
 | System | Setting | µs/step | vs `main` |
 |---|---|---:|---:|
@@ -93,4 +107,29 @@ The TOWERS force kernel, from a trace of 8,000 steps:
 | | 7.0 Å, 70³ | on | 31.1 |
 | | 7.0 Å, 70³ | off | 30.8 |
 
-The screen removes about 43% of the pairs that are evaluated on TYK2 and 27% on JAC, but the cells, the stage and the screen keep the size of $R_L$. The kernel loses 14 µs on TYK2 and nothing on JAC, and the finer mesh costs about as much. With both cutoffs at 7 Å, the cells of that size give a kernel of 53 µs on TYK2.
+The screen removes about 43% of the pairs that are evaluated on TYK2 and 27% on JAC, but the cells, the stage and the screen keep the size of $R_L$. The kernel loses 14 µs on TYK2 and nothing on JAC, and the finer mesh costs about as much.
+
+## 6. Why the split does not pay, and what was not built
+
+The split saves pair work only if the cells shrink with $R_Q$. A second cell layout for the Lennard-Jones pairs between $R_Q$ and $R_L$ was estimated before it was built, against a bound of 0.933 times the step of `main` (a gain of about 7%). RTX 4090, TOWERS with the AUTO shape, NVT, mixed precision, 2 fs; each step the mean of two runs in one exclusive job, kernel times from traces of 6,000 steps. These numbers come from one job and are compared only with the `main` of that job.
+
+| TYK2 (48,940 atoms, 19,440 with Lennard-Jones) | Step (µs) | TOWERS force (µs) | PME (µs) |
+|---|---:|---:|---:|
+| `main`, 9 Å, 70³ | 207.2 | 88.0 | 45.3 |
+| Both cutoffs at 7 Å, 98³: the least the split could cost, with no Lennard-Jones beyond 7 Å | 184.4 | 50.6 | 59.6 |
+| The particles with Lennard-Jones alone, at 9 Å: a stand-in for the second layout | | 40.5, with 5.0 of packing and 2.5 of the finish | |
+
+- The bound, 0.933 × 207.2 = 193.3 µs, leaves 8.9 µs for the second layout. The stand-in costs about 48 µs, which predicts a step of about 232 µs.
+- Most of that cost is the capacity of the cells. The particles with Lennard-Jones are dense in the protein (about 0.1 Å⁻³) and sparse in the water (about 0.033 Å⁻³, the oxygens). The capacity is set by the fullest cell (D461), so a typical tile is about a third full: 29 ps per pair, against 11.7 ps in `main`.
+- Even an ideal second layout misses the bound. At the best cost per pair measured (11.7 to 14.4 ps), over only the 0.730 M pairs of the shell between 7 and 9 Å, with about 2 µs of packing, the step would be 194.9 to 206.4 µs.
+- JAC misses before any cost of the shell: both cutoffs at 7 Å on 70³ take 107.5 µs against 106.7 µs for `main`. The force kernel drops from 31.2 to 27.7 µs, and PME rises from 27.9 to 32.0 µs.
+
+The Lennard-Jones terms between the two cutoffs cost about as much as the shorter Coulomb cutoff saves, and the finer mesh that keeps the error takes the rest. The split could pay only where those terms are almost free: with a shorter Lennard-Jones cutoff, which is a choice of the force field, or with the Lennard-Jones beyond $R_Q$ on a mesh, a combination with `lennard_jones = "PME"` that this decision refuses. No second layout is built.
+
+So the default leaves the key off, and no automatic choice takes it. The key is kept for a user who wants a real-space Coulomb cutoff shorter than the Lennard-Jones cutoff: to compare with a setup that uses one, or to study the accuracy of the split. Its cost is the test on $r^2$ in the pair term and the second limit of the TOWERS screen, both emitted only when the key is below `cutoff`.
+
+## 7. Open
+
+- The drift of the energy in NVE with a split was not measured. $\beta$ from the tolerance at $R_Q$ keeps the tail at $R_Q$ equal to that of the default at $R_L$, so the drift is expected to be that of the default; `POTENTIAL_SHIFT` is the setting for a run at constant energy (docs/pme.md, Section 4).
+- Combinations that are neither refused nor tested: `[distribute]` with a split.
+- The uniform capacity of the cells of TOWERS (D461) may also slow ordinary runs of dense solutes; to be filed as its own issue.

@@ -76,6 +76,42 @@ $h_\text{max} = 1.2$ Å; or it is given. The order $n$ of the B-splines is
 each axis. A charge of 100 e or more is rejected, since the deterministic
 mode adds the grid in fixed point at the scale $2^{40}$.
 
+**A Coulomb cutoff below the Lennard-Jones cutoff** (D[coulomb-cutoff]).
+`[energy] coulomb_cutoff` stops the direct sum at $R_Q < R_L$: the term
+$E_\text{dir}$ of Table 5.1 takes $r_{ij} < R_Q$, and the shift $s$ is
+taken at $R_Q$, while the Lennard-Jones and the neighbor structures keep
+$R_L$. The splitting is exact for any $\beta$, so the cut changes only the
+error. Two parts of the error matter. The direct sum leaves out
+$f q_iq_j\,\mathrm{erfc}(\beta r)/r$ beyond $R_Q$; its rms force error for
+$N$ uncorrelated charges is $2f\sum_i q_i^2\,e^{-\beta^2R_Q^2}/\sqrt{NR_QV}$
+[[KolafaPerram1992]](references.md#kolafaperram1992). With $\beta$ found
+from the tolerance at $R_Q$, $\mathrm{erfc}(\beta R_Q)$ is that of the
+default at $R_L$, and $\beta$ grows as $R_L/R_Q$. The reciprocal sum then
+has to resolve a Gaussian narrower by the same factor. Its error at
+order $n$ grows about as $(\beta h)^n$ for a spacing $h$
+[[DesernoHolm1998]](references.md#desernoholm1998), so the same error
+needs $h$ smaller by $R_Q/R_L$, and $(R_L/R_Q)^3$ times the grid points.
+The pairs of the direct sum fall as $(R_Q/R_L)^3$; the pairs of particles
+that both carry Lennard-Jones stay to $R_L$. Whether the split pays
+therefore depends on how much of the step the pairs between $R_Q$ and
+$R_L$ and the mesh take.
+
+Measured on an RTX 4090 in mixed precision at 2 fs, with TOWERS, at a
+force error no larger than the default's (a converged Ewald sum as the
+reference): TYK2 (48,940 atoms) takes 208.9 µs a step at $R_L$ = 9 Å on
+70³, and 209.9 µs at $R_Q$ = 7 Å on 98³; JAC (23,558 atoms) takes 107.7 µs
+at 8 Å on 54³, and 112.2 µs at $R_Q$ = 7 Å on 70³. On TYK2 the pair kernel
+drops from 87.7 to 74.1 µs (7 Å on 96³), since its cells keep the size of
+$R_L$, and the finer mesh takes the rest. In another job, with both cutoffs
+at 7 Å on 98³, the least a split could cost, the TYK2 step is 184.4 µs
+against 207.2 µs for 9 Å on 70³, the mesh 59.6 µs against 45.3. The
+Lennard-Jones pairs between 7 and 9 Å (0.73 million, against 3.52 million
+pairs within 7 Å) would then have to cost less than 9 µs for a gain of 7%,
+and the least cost per pair measured puts them at about 10 to 22 µs.
+The key is therefore off by default, and no automatic choice takes it.
+It serves a comparison with a setup that uses a shorter Coulomb cutoff,
+and studies of accuracy.
+
 ## 5.2 The reciprocal sum
 
 The approved decomposition for #452 is described in

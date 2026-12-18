@@ -674,6 +674,16 @@ with cutoff electrostatics and the shift raises `InputError` at
 "POTENTIAL_SWITCH"` (D478), the potential switch of
 GROMACS, for a topology, with `System.switch_distance` below the cutoff.
 
+`System.coulomb_cutoff` (D[coulomb-cutoff], #1170) is the control file's
+`[energy] coulomb_cutoff`, in nm: the cutoff of the direct sum of PME,
+below which the Lennard-Jones keeps `System.cutoff`. As
+`System.switch_distance`, it reads the cutoff until it is set, and `None`
+makes it follow the cutoff again. `compile` raises `InputError` for a value
+above the cutoff or not positive, without `Electrostatics.PME`, and for
+the combinations the control file refuses ([pme.md](pme.md), Section 4). It
+does not make a step faster at matched force error; it is for comparisons
+and studies of accuracy.
+
 `System.coulomb_constant` (D472, #1047) is the control
 file's `[energy] coulomb_constant`: a preset name, `"MDIR"` (the default),
 `"CHARMM"`, or `"AMBER"`, read without regard to case and returned in upper
