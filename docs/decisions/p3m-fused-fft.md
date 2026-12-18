@@ -15,4 +15,13 @@ $W_{ab} = E\big(\delta_{ab} - (2\pi^2/\beta^2)A_{ab} - 2B_{ab}/\mathrm{tr}\,B\bi
 
 *Validation.* `Integration/pme-p3m-axis-fft-gpu.test`: on meshes of 8 × 9 × 12 and 15 × 7 × 10, the energy, the forces, and the nine components of the virial against the separate product after cuFFT, and both against a direct DFT in NumPy with the sums over the aliases (any cell), whose virial is the central difference of the energy under each of the nine strains. In double precision the generated transform equals cuFFT to $1.4\times10^{-14}$ (energy), $4.5\times10^{-14}$ (forces), and $2.1\times10^{-14}$ (virial) absolute, against a bound of $2\times10^{-12}$ of the largest value; a swap of the two alias rows fails it. In mixed precision it is within $3.9\times10^{-5}$ of the direct DFT and $2.4\times10^{-5}$ of cuFFT (forces, absolute, largest value 12), against a bound of $3\times10^{-5}$ of the largest value. `Driver/pme-p3m-axis-fft-gpu.test`: the three waters of `pme-p3m.test` with the transform, the reciprocal energy of cuFFT to the digits of the log in double precision, the virial checks of `pme-p3m.test`, the plan chosen under AUTO on `sm_89`, and the dispersion sum's reason.
 
-*Measured.* Pending: main against the change on TYK2 and JAC (PR #TBD).
+*Measured.* One RTX 4090, mixed precision, TOWERS, NVT at 2 fs, `main` and the change interleaved in two exclusive jobs (orders ABBAAB and BAABBA), the rate of the last third of each run, median of six runs a build:
+
+| System, influence, mesh | `main` | Change | Difference |
+|---|---:|---:|---:|
+| TYK2, P3M, 9 Å, 70³ | 213.0 µs | 208.3 µs | −4.8 µs (−2.2 %) |
+| TYK2, P3M, 7 Å, 96³ | 235.8 µs | 223.1 µs | −12.7 µs (−5.4 %) |
+| JAC, P3M, 8 Å, 54³ | 112.8 µs | 107.5 µs | −5.3 µs (−4.7 %) |
+| TYK2, SPME, 9 Å, 70³ (control) | 209.0 µs | 208.8 µs | −0.1 µs |
+
+In nsys traces the five generated kernels of P3M take 12.0 µs a step on TYK2 at 70³ (SPME: 12.0), 19.5 µs at 96³, and 8.7 µs on JAC, where cuFFT and its callback took 16.9, 32.2, and 13.9 µs. The reciprocal energy at the start differs from `main`'s (cuFFT) by $3.8\times10^{-7}$ (TYK2, 70³), $2.5\times10^{-7}$ (96³), and $3.4\times10^{-7}$ (JAC) of its value, the rounding of the two transforms in f32.
