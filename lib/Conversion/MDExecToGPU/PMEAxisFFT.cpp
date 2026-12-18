@@ -3,6 +3,7 @@
 // of the edges have the layout of the Gaussian's and two rows more each.
 #include "DevicePME.h"
 #include "mdir/Conversion/AxisFFTEmitter.h"
+#include "llvm/Support/ErrorHandling.h"
 
 using namespace mlir;
 using namespace mdir::kernels;
@@ -10,7 +11,11 @@ using namespace mdir::kernels;
 func::FuncOp DevicePME::emitAxisFFT(StringRef name, ArrayRef<int64_t> grid,
                                     int64_t pitch, bool observed, bool tilted,
                                     bool radial, bool p3m) {
-  assert(!(p3m && (tilted || radial)) && "P3M takes a rectangular cell");
+  // P3M has no triclinic or radial product: never emit the Gaussian's in
+  // its place. The lowering refuses a triclinic P3M sum before it gets
+  // here; this keeps the emitter safe for any other caller.
+  if (p3m && (tilted || radial))
+    llvm::report_fatal_error("the P3M axis transform takes a rectangular cell");
   auto buffer = globalMem({ShapedType::kDynamic}, realType);
   SmallVector<Type> inputs{buffer, buffer, buffer}, results;
   if (observed) {

@@ -39,13 +39,44 @@
 # AUTO: @mdrt_gpu_pme_axis_fft_18x20x24_p3m
 # AUTO-NOT: mdrtCudaFFT
 
+# P3M keeps cuFFT where the Gaussian does, on the same mesh under AUTO on
+# sm_89: in double precision, in the deterministic mode (fixed-order
+# spreading), and with splines of an order other than 4.
+# RUN: sed -e 's/^precision = "mixed"/precision = "double"/' %t/auto.toml > %t/auto-double.toml
+# RUN: sed -e 's/^precision = "mixed"/precision = "mixed"\ndeterministic = true/' %t/auto.toml > %t/auto-fixed.toml
+# RUN: sed -e 's/^order = 4/order = 6/' %t/auto.toml > %t/auto-order6.toml
+# RUN: env -u MDIR_PME_AXIS_FFT MDIR_GPU_BINARY=ptx MDIR_GPU_ARCH=sm_89 mdir emit %t/auto-double.toml --stage=lowered \
+# RUN: | FileCheck %s --check-prefix=CUFFT
+# RUN: env -u MDIR_PME_AXIS_FFT MDIR_GPU_BINARY=ptx MDIR_GPU_ARCH=sm_89 mdir emit %t/auto-fixed.toml --stage=lowered \
+# RUN: | FileCheck %s --check-prefix=CUFFT
+# RUN: env -u MDIR_PME_AXIS_FFT MDIR_GPU_BINARY=ptx MDIR_GPU_ARCH=sm_89 mdir emit %t/auto-order6.toml --stage=lowered \
+# RUN: | FileCheck %s --check-prefix=CUFFT
+# CUFFT-NOT: mdrt_gpu_pme_axis_fft
+# CUFFT: call @mdrtCudaFFTForward3D
+# CUFFT-NOT: mdrt_gpu_pme_axis_fft
+# The reasons of the plans, which do not depend on the device: AUTO in
+# double precision, the deterministic mode, and order 6 even when the
+# transform is requested.
+# RUN: sed -e 's/^steps .*/steps = 10/' -e 's/^energy_interval .*/energy_interval = 10/' %t/auto-double.toml > %t/short-double.toml
+# RUN: sed -e 's/^steps .*/steps = 10/' -e 's/^energy_interval .*/energy_interval = 10/' %t/auto-fixed.toml > %t/short-fixed.toml
+# RUN: sed -e 's/^steps .*/steps = 10/' -e 's/^energy_interval .*/energy_interval = 10/' %t/auto-order6.toml > %t/short-order6.toml
+# RUN: env -u MDIR_PME_AXIS_FFT mdir run %t/short-double.toml | FileCheck %s --check-prefix=REASON-DOUBLE
+# RUN: env -u MDIR_PME_AXIS_FFT mdir run %t/short-fixed.toml | FileCheck %s --check-prefix=REASON-FIXED
+# RUN: env MDIR_PME_AXIS_FFT=on mdir run %t/short-order6.toml | FileCheck %s --check-prefix=REASON-ORDER
+# REASON-DOUBLE: MDIR: PME FFT plans [{"backend":"cufft",{{.*}}"reason":"P3M AUTO requires sm_89 and mixed precision"
+# REASON-DOUBLE-NOT: "backend":"axis"
+# REASON-FIXED: MDIR: PME FFT plans [{"backend":"cufft",{{.*}}"reason":"fixed-order evaluation"
+# REASON-FIXED-NOT: "backend":"axis"
+# REASON-ORDER: MDIR: PME FFT plans [{"backend":"cufft",{{.*}}"reason":"unqualified spline order"
+# REASON-ORDER-NOT: "backend":"axis"
+
 # The dispersion sum keeps cuFFT and says why, beside a Coulomb sum of P3M
 # in the transform.
 # RUN: sed -n '/^#--- ljpme.toml/,/^#--- end/p' %s | sed '1d;$d' > %t/ljpme.toml
 # RUN: cd %t && env MDIR_PME_AXIS_FFT=on mdir run ljpme.toml | FileCheck %s --check-prefix=LJPME
 # LJPME: MDIR: PME FFT plans
 # LJPME-SAME: {"backend":"axis",{{.*}}"evaluation":"observed","grid":[24,24,24]
-# LJPME-SAME: {"backend":"cufft",{{.*}}"reason":"requires Gaussian or P3M influence"
+# LJPME-SAME: {"backend":"cufft",{{.*}}"reason":"dispersion sum"
 
 #--- ljpme.toml
 [input]

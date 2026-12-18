@@ -6203,6 +6203,13 @@ LogicalResult Lowering::lowerReciprocal(md_exec::ReciprocalOp op) {
   // A triclinic cell takes the kernels of its own where they depend on the
   // cell (docs/triclinic.md).
   bool tilted = isTriclinic(op.getCellMutable().get());
+  // Influence "P3M" factors over the edges of a rectangular cell alone
+  // (D304; #475): neither its tables nor either product has a triclinic
+  // form, so a module that reaches here with one is refused, in a release
+  // build too.
+  if (op.getP3m() && tilted)
+    return op->emitOpError()
+           << "'p3m' takes a rectangular cell; this cell is triclinic";
   // The listed particles alone (D262); the
   // potential at the particles takes every particle.
   Value listed = op.getPotential() ? Value() : op.getListed();
@@ -6480,13 +6487,15 @@ LogicalResult Lowering::lowerReciprocal(md_exec::ReciprocalOp op) {
     fallback = "fixed-order evaluation";
   else if (request == "auto-cufft")
     fallback = radial ? "no qualified timing for this prolate target or split"
-                      : "Gaussian AUTO requires sm_89 and mixed precision";
+               : op.getP3m()
+                   ? "P3M AUTO requires sm_89 and mixed precision"
+                   : "Gaussian AUTO requires sm_89 and mixed precision";
   else if (!position.isF64())
     fallback = "requires f64 positions";
   else if (!radial && op.getOrder() != 4)
     fallback = "unqualified spline order";
   else if (op.getDispersion())
-    fallback = "requires Gaussian or P3M influence";
+    fallback = "dispersion sum";
   else if (radial && request != "on" && tilted && !isFoldingFFTMesh(grid))
     fallback = "unqualified triclinic mesh";
   else if (radial && request == "auto" && !tilted && isFoldingFFTMesh(grid))
@@ -6496,10 +6505,12 @@ LogicalResult Lowering::lowerReciprocal(md_exec::ReciprocalOp op) {
   else if (op->hasAttr("md_exec.fft_measured_cufft"))
     fallback = "axis did not win both whole-step timings";
   else if (!radial && request == "auto" && !inGaussianAxisFFTRange(grid))
-    fallback = kGaussianAxisFFTOutsideRange;
+    fallback = op.getP3m() ? kP3MAxisFFTOutsideRange
+                           : kGaussianAxisFFTOutsideRange;
   else if (!pitch || pitch.getInt() != axisFFTPitch(grid[2]))
-    fallback = radial ? "no qualified prolate axis timing for this mesh"
-                      : "no qualified Gaussian axis timing for this mesh";
+    fallback = radial      ? "no qualified prolate axis timing for this mesh"
+               : op.getP3m() ? "no qualified P3M axis timing for this mesh"
+                             : "no qualified Gaussian axis timing for this mesh";
   else if (!forceOnly && (grid[2] / 2 + 8) / 8 > grid[0])
     fallback = "insufficient block partial storage";
   if (fallback.empty()) {
@@ -6537,7 +6548,7 @@ LogicalResult Lowering::lowerReciprocal(md_exec::ReciprocalOp op) {
         reason = tilted ? "qualified triclinic prolate folding mesh"
                         : "prolate axis faster in both timing orders";
       else
-        reason = kGaussianAxisFFTRange;
+        reason = op.getP3m() ? kP3MAxisFFTRange : kGaussianAxisFFTRange;
     }
     recordFFTPlan(module, op, reason, fn);
     SmallVector<Value> args{real, complex, tables};
