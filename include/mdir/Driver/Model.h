@@ -128,6 +128,10 @@ struct System {
     return pairlistDistance.value_or((cutoff / driver::units::length + 1.5) * driver::units::length);
   }
   double getSwitchDistance() const { return switchDistance.value_or(cutoff); }
+  /// The cutoff of the Coulomb direct sum of PME, `[energy]
+  /// coulomb_cutoff` (D[coulomb-cutoff]), in nm; not given, the cutoff.
+  std::optional<double> coulombCutoff;
+  double getCoulombCutoff() const { return coulombCutoff.value_or(cutoff); }
   /// The reach of the inner list of a dual list, `[energy] pruned_distance`
   /// (D114), in nm, between the cutoff and the pairlist distance; 0, the
   /// default, keeps one list. It needs the groups
