@@ -1,0 +1,96 @@
+# D[coulomb-cutoff]
+
+Recorded at its merge.
+
+**`[energy] coulomb_cutoff` cuts the real-space Coulomb sum of particle mesh Ewald (Gaussian kernel) below the Lennard-Jones cutoff, with $\beta$ from the tolerance at it, and the TOWERS screen drops a pair beyond it unless its particles share the Lennard-Jones role.** By default it equals `cutoff`, and every input runs as before, bit for bit. Issue #1170, part (b) of #1124.
+
+## 1. The key
+
+| Key | Meaning | Default |
+|---|---|---|
+| `coulomb_cutoff` in `[energy]` | The cutoff $R_Q$ of the direct (real-space) Coulomb sum of `electrostatics = "PME"`, in Å, with $0 < R_Q \le$ `cutoff` | `cutoff` |
+
+- The Lennard-Jones term, `switch_distance`, `lennard_jones_modifier`, the dispersion correction and the neighbor structures keep `cutoff` ($R_L$).
+- $\beta$ comes from `[pme] tolerance` at $R_Q$, $\mathrm{erfc}(\beta R_Q) = \texttt{tolerance}$, unless `beta` is given. The tail of the direct sum at its cutoff and the force jump there are therefore those of the default at $R_L$, scaled by $R_L/R_Q$ (Section 3).
+- `coulomb_modifier = "POTENTIAL_SHIFT"` shifts the direct sum at $R_Q$; `mdir check` evaluates `pme_cutoff_jump` at $R_Q$.
+- The mesh is unchanged: `grid` or `max_spacing` of `[pme]` (default 1.2 Å).
+- A `coulomb_cutoff` equal to `cutoff` is the run without it, to the bit: the driver emits no test.
+
+Refused, each with a negative test: `coulomb_cutoff` above `cutoff`; without `electrostatics = "PME"`; with `kernel = "PROLATE"` (its splitting is a function of its own cutoff); with `lennard_jones = "PME"`; with `[free_energy]`; and `rigid_units = "ON"` (the route of the units has no Coulomb cutoff of its own). Python's `System` takes `coulomb_cutoff`.
+
+## 2. The pair term
+
+The Coulomb part of the pair kernel of the topology becomes
+
+$$u_Q(r) = f q_i q_j\,\Big[\frac{\mathrm{erfc}(\beta r)}{r} - s\Big]\,[r^2 < R_Q^2],$$
+
+with $s = \mathrm{erfc}(\beta R_Q)/R_Q$ under `POTENTIAL_SHIFT` and $0$ otherwise. The test is on $r^2$, outside the radial function, so the table of $\mathrm{erfc}(\beta r)/r$ in $r^2$ (D94) stays a table of a smooth function and is not interpolated across the step. The excluded pairs, the self term, the background of a net charge and the reciprocal sum depend on $\beta$ alone and are unchanged in form. Every path takes this kernel: the CPU, the GPU lists, and TOWERS; only TOWERS also skips the pairs it zeroes.
+
+## 3. The error and its estimate
+
+The tail of the direct sum at $R_Q$ is that of the default: $\mathrm{erfc}(\beta R_Q) = 10^{-5}$. The mesh is the part that grows, since $\beta$ grows as $1/R_Q$ and the grid of `max_spacing` does not follow it.
+
+**Measured.** The rms error of the Coulomb force over all atoms, against a converged Ewald sum: CPU, double precision, one frame, $\mathrm{erfc}(\beta r_c) = 10^{-13}$ at $R_L$, 0.33 Å, order 8. $\Delta$ is the error over the rms Coulomb force, the force of the topology minus that of the same topology with every charge 0 (the method of `scripts/benchmarks/prolate-ewald/grid_sweep.py`). Order 4, influence `"SPME"` unless marked.
+
+| System | $R_Q$ (Å) | Grid | $\beta$ (Å⁻¹) | rms error (kcal/mol/Å) | $\Delta$ | vs default |
+|---|---:|---:|---:|---:|---:|---:|
+| TYK2, $R_L$ = 9 | 9 (default) | 70³ | 0.347046 | 0.014833 | 6.109e-4 | 1 |
+| | 7.0 | 90³ | 0.446202 | 0.021427 | 8.826e-4 | 1.445 |
+| | 7.0 | 96³ | 0.446202 | 0.015375 | 6.333e-4 | 1.037 |
+| | 7.0 | 96³, `"P3M"` | 0.446202 | 0.014691 | 6.051e-4 | 0.990 |
+| | 7.0 | 98³ | 0.446202 | 0.013974 | 5.756e-4 | 0.942 |
+| | 7.5 | 84³ | 0.416455 | 0.019648 | 8.093e-4 | 1.325 |
+| | 7.5 | 90³ | 0.416455 | 0.013518 | 5.568e-4 | 0.911 |
+| | 8.0 | 80³ | 0.390427 | 0.016873 | 6.950e-4 | 1.138 |
+| | 8.0 | 84³ | 0.390427 | 0.013146 | 5.415e-4 | 0.886 |
+| JAC, $R_L$ = 8 | 8 (default) | 54³ | 0.390427 | 0.032272 | 1.426e-3 | 1 |
+| | 7.5 | 60³ | 0.416455 | 0.031324 | 1.384e-3 | 0.971 |
+| | 7.0 | 64³ | 0.446202 | 0.037079 | 1.638e-3 | 1.149 |
+| | 7.0 | 70³ | 0.446202 | 0.023533 | 1.040e-3 | 0.729 |
+| | 6.5 | 72³ | 0.480525 | 0.034508 | 1.525e-3 | 1.069 |
+| | 6.5 | 80³ | 0.480525 | 0.020465 | 9.043e-4 | 0.634 |
+
+The defaults agree with an independent NumPy evaluation of the same frames to four digits (0.01483 and 0.03227 kcal/mol/Å).
+
+**Predicted.** `mdir check` prints, with `coulomb_cutoff` below `cutoff`, the rms force error that two published estimates give for $N$ charges at uncorrelated places:
+
+- the real space, $2 f S e^{-\beta^2 R_Q^2}/\sqrt{N R_Q V}$, with $S = \sum_i q_i^2$ [[KolafaPerram1992]](../references.md#kolafaperram1992);
+- the mesh, $f S\sqrt{Q/(NV)}$, with $Q$ the error functional of analytic differentiation of docs/pme.md, Section 1.1, for the influence function the kernels take [[DesernoHolm1998]](../references.md#desernoholm1998).
+
+It prints the same estimate for the run without the key ($\beta$ at `cutoff`, the grid of `max_spacing`), and warns with `coulomb_cutoff_error` when the first is larger. On 4,000 random charges of $\pm1$ in a 32 Å cube ($\beta$ = 0.39 Å⁻¹, 16³ to 32³), the measured mesh error is 1.06 to 1.10 times the estimate. On the two proteins in water it is 0.21 to 0.39 times the estimate, and the factor grows with $\beta$ (TYK2: 0.210 at the default, 0.224 to 0.268 at $R_Q$ = 7 to 8 Å; JAC: 0.256, then 0.271 to 0.385). The estimate therefore puts a split cutoff too low against the default. For example, TYK2 at 7 Å on 96³ is predicted 0.896 times the default and measured 1.037 times. It is reported as the error of uncorrelated charges, not as a bound for molecular systems; the warning catches only the larger misses (TYK2 7 Å on 90³, predicted 1.134 and measured 1.445).
+
+## 4. The TOWERS screen
+
+The role analysis of D480 gains one atom, "the pair lies at $r^2 \ge R^2$", which a select on $r^2 < R^2$ takes on its other branch. The analysis then proves, for the pair region of the topology, that beyond $R_Q$ a pair contributes only if its particles share the Lennard-Jones role. The screen of each 32-source group keeps a source when it lies within the near limit of $R_Q$ and shares a role with the target, or within the limit of $R_L$ and shares the Lennard-Jones role. The near test reuses the residual of the matrix screen, shifted by the difference of the two limits, so it adds four additions and one bit vote per fragment. AUTO takes the roles when two particles of the setup frame share no role beyond $R_Q$ (in TIP3P water, every hydrogen).
+
+## 5. Measurements so far
+
+**Default to the bit.** With the key absent, and with `coulomb_cutoff = cutoff`, the emitted module and the lowered program are byte-identical to `main`'s. This holds for TYK2 on TOWERS with a pinned shape and for JAC on the CPU in double precision. Under AUTO the shape trial may choose another shape than a cached one; that comes from the cache, not from the program.
+
+**Forces.** On TYK2, $R_Q$ = 7 Å, 96³, one step with constraints off, TOWERS in mixed precision with the roles of Section 4 differs from the CPU in double precision by 1.0e-4 of the rms force. The same holds without the roles. The two GPU runs differ by 1.8e-7, the run-to-run noise of the atomic sums.
+
+**Speed.** RTX 4090, TOWERS with the AUTO shape, NVT Langevin, 2 fs, mixed precision. The step is the mean of four runs in two exclusive jobs, interleaved with `main`, each the rate over the last third of a run. Only settings whose measured error is at most the default's (Section 3) are listed.
+
+| System | Setting | µs/step | vs `main` |
+|---|---|---:|---:|
+| TYK2 | `main`, 9 Å, 70³ | 208.9 | 1 |
+| | 7.0 Å, 98³ | 209.9 | 1.005 |
+| | 7.0 Å, 96³, `"P3M"` | 217.2 | 1.040 |
+| | 7.5 Å, 90³ | 207.2 | 0.992 |
+| | 8.0 Å, 84³ | 208.3 | 0.997 |
+| JAC | `main`, 8 Å, 54³ | 107.7 | 1 |
+| | 7.5 Å, 60³ | 110.9 | 1.030 |
+| | 7.0 Å, 70³ | 112.2 | 1.042 |
+
+The TOWERS force kernel, from a trace of 8,000 steps:
+
+| System | Setting | Roles | Kernel (µs/step) |
+|---|---|---|---:|
+| TYK2 | `main`, 9 Å | off | 87.7 |
+| | 7.0 Å, 96³ | on | 74.1 |
+| | 7.0 Å, 96³ | off | 88.0 |
+| JAC | `main`, 8 Å | off | 31.1 |
+| | 7.0 Å, 70³ | on | 31.1 |
+| | 7.0 Å, 70³ | off | 30.8 |
+
+The screen removes about 43% of the pairs that are evaluated on TYK2 and 27% on JAC, but the cells, the stage and the screen keep the size of $R_L$. The kernel loses 14 µs on TYK2 and nothing on JAC, and the finer mesh costs about as much. With both cutoffs at 7 Å, the cells of that size give a kernel of 53 µs on TYK2.
