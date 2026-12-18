@@ -1037,8 +1037,9 @@ llvm::Error validateControl(Control &control, llvm::StringRef context);
 
 /// β of the Gaussian kernel of particle mesh Ewald, in nm⁻¹: `beta` of
 /// [pme], or the β with erfc(β r_c) = `tolerance` at the Coulomb cutoff
-/// r_c, by bisection in nm (docs/pme.md, Section 4).
-double getEwaldBeta(const Control &control);
+/// r_c, by bisection in nm (docs/pme.md, Section 4). `cutoff` (Å), if not
+/// 0, stands for the Coulomb cutoff.
+double getEwaldBeta(const Control &control, double cutoff = 0.0);
 /// `[energy] coulomb_constant` (D472): sets the constant of
 /// `control` to the preset `name` ("MDIR", "CHARMM", or "AMBER", without
 /// regard to case), and returns false for another name.

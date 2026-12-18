@@ -3663,11 +3663,11 @@ StringRef mdir::driver::Control::stepGraphRefusal(size_t constraints) const {
   return {};
 }
 
-double mdir::driver::getEwaldBeta(const Control &control) {
+double mdir::driver::getEwaldBeta(const Control &control, double cutoff) {
   double beta = control.pmeAlpha / units::length;
   if (beta != 0.0)
     return beta;
-  double rc = control.getCoulombCutoff() * units::length;
+  double rc = (cutoff > 0.0 ? cutoff : control.getCoulombCutoff()) * units::length;
   double low = 0.0, high = 1.0;
   while (std::erfc(high * rc) > control.pmeAlphaTolerance)
     high *= 2.0;

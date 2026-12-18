@@ -764,22 +764,7 @@ void NonbondedWork::collectFreeEnergyConstants() {
 /// PMETables.cpp): change both together.
 static constexpr int64_t P3MAliases = 2;
 
-/// The smallest even number of points, at least `least`, whose prime
-/// factors are 2, 3, 5, and 7, which the FFT handles fast. On an even grid
-/// the influence function of sander agrees with MDIR's (docs/pme.md,
-/// Section 1.1).
-static int64_t getSmoothSize(int64_t least) {
-  for (int64_t size = least;; ++size) {
-    if (size % 2 != 0)
-      continue;
-    int64_t rest = size;
-    for (int64_t factor : {2, 3, 5, 7})
-      while (rest % factor == 0)
-        rest /= factor;
-    if (rest == 1)
-      return size;
-  }
-}
+using influence::getSmoothSize;
 
 llvm::Error NonbondedWork::collectPME() {
   const Topology &topology = *system.topology;
