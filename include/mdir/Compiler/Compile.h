@@ -1,6 +1,7 @@
 // Shared lowering service for the CLI and embedded front ends.
 #ifndef MDIR_COMPILER_COMPILE_H
 #define MDIR_COMPILER_COMPILE_H
+#include "llvm/Support/JSON.h"
 #include "mdir/Compiler/CompileCache.h"
 #include "mdir/Driver/Model.h"
 #include "mlir/IR/BuiltinOps.h"
@@ -31,6 +32,14 @@ std::string getPipeline(const driver::Control &, const driver::Program &,
 /// (D284): "off" or "always" as MDIR_FUSED_PRUNE says, else
 /// "default", from a number of groups that depends on the architecture.
 llvm::StringRef getFusedPruningSetting();
+/// The records of the choices that the driver passes to the passes of the
+/// GPU pipeline as options (D[choice-planner-record]): `pme_fft` and
+/// `fused_pruning`, and the thresholds of the scatter policy of the
+/// architecture (`scatter_policy`) for the reasons of the strategies that
+/// md-exec-choose-scatter takes. Empty on the CPU target.
+llvm::json::Object getPipelineChoices(const driver::Control &,
+                                      const driver::Program &,
+                                      llvm::StringRef gpuOptions = {});
 /// The CUDA toolkit whose libdevice the kernels of a GPU link: the one that
 /// CUDA_ROOT, CUDA_HOME, or CUDA_PATH names; else the copy of libdevice
 /// installed with mdir, <prefix>/share/mdir/cuda (a release build,

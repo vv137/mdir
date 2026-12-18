@@ -24,6 +24,7 @@
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/ThreadPool.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/Path.h"
 #include <cstdlib>
 #include <dlfcn.h>
@@ -492,6 +493,111 @@ std::string mdir::compiler::getPairRegionPipeline(const Control &control,
   return pipeline;
 }
 
+namespace {
+/// The option `pme-axis-fft` of md-exec-assign-storage that the driver
+/// passes, empty for none, and why (D[choice-planner-record]).
+struct AxisFFTOption {
+  std::string option, reason;
+  bool given = false;
+};
+AxisFFTOption getAxisFFTOption(const Control &control, const Program &program,
+                               StringRef arch) {
+  AxisFFTOption result;
+  const char *fftOverride = std::getenv("MDIR_PME_AXIS_FFT");
+  StringRef fftChoice = fftOverride && *fftOverride ? fftOverride : "auto";
+  result.given = fftChoice != "auto";
+  bool measuredTarget = arch == "sm_89" &&
+                        control.precision == Precision::Mixed &&
+                        !control.deterministic;
+  bool towers = control.neighborStructure == NeighborStructure::Towers;
+  // D445 qualifies the prolate split and assignment together on TOWERS.
+  // The Gaussian mesh range applies across traversals
+  // (D451); storage assignment checks each mesh.
+  bool measuredProgram =
+      !program.pmeProlate ||
+      (towers && control.pmeContinuity == 2 && control.pmeBasisTerms == 8 &&
+       control.pmeWindow == "BSPLINE");
+  if (fftChoice == "auto" && program.pme) {
+    bool measured = measuredTarget && measuredProgram;
+    result.option = measured ? "auto" : "auto-cufft";
+    result.reason =
+        measured ? "the axis FFT where the pass takes it for the mesh: the "
+                   "program and the device (sm_89, mixed, not "
+                   "deterministic) were measured"
+                 : !measuredTarget
+                       ? "cuFFT: the axis FFT was measured on sm_89 in mixed "
+                         "precision outside the deterministic mode only"
+                       : "cuFFT: the axis FFT was not measured for this "
+                         "prolate program";
+  } else if (fftChoice == "on") {
+    result.option = "on";
+    result.reason = "MDIR_PME_AXIS_FFT=on";
+  } else if (result.given) {
+    result.reason = ("MDIR_PME_AXIS_FFT=" + fftChoice).str();
+  } else {
+    result.reason = "the program has no PME";
+  }
+  return result;
+}
+} // namespace
+
+llvm::json::Object
+mdir::compiler::getPipelineChoices(const Control &control,
+                                   const Program &program,
+                                   StringRef gpuOptions) {
+  llvm::json::Object choices;
+  if (control.target != Target::GPU)
+    return choices;
+  std::string arch = getTargetArchitecture(gpuOptions);
+  const md_exec::policy::DevicePolicy &policy =
+      md_exec::policy::getDevicePolicy(arch);
+  if (program.pme) {
+    AxisFFTOption fft = getAxisFFTOption(control, program, arch);
+    choices["pme_fft"] = llvm::json::Object{
+        {"requested", fft.given ? llvm::json::Value(std::getenv(
+                                      "MDIR_PME_AXIS_FFT"))
+                                : llvm::json::Value("AUTO")},
+        {"option", fft.option.empty() ? llvm::json::Value(nullptr)
+                                      : llvm::json::Value(fft.option)},
+        {"source", fft.given ? "given" : "rule"},
+        {"reason", fft.reason},
+        {"inputs", llvm::json::Object{{"arch", arch}}}};
+  }
+  // The pruning in the loop over pairs (D284): the setting, and the groups
+  // of the last build from which the loop prunes, decided on the device.
+  StringRef setting = getFusedPruningSetting();
+  const char *oracle = std::getenv("MDIR_TRAVERSE_ORACLE");
+  bool serialOracle = oracle && *oracle && StringRef(oracle) != "simt";
+  int64_t groups = policy.pruning.fusedGroups;
+  std::string reason =
+      setting == "off" ? "MDIR_FUSED_PRUNE=off"
+      : serialOracle  ? "the serial oracle prunes in the refresh"
+      : setting == "always"
+          ? "MDIR_FUSED_PRUNE=always: at every build"
+          : llvm::formatv("from {0} groups of the last build on, the device "
+                          "policy of {1} (D284, D420)",
+                          groups, arch.empty() ? "the default" : arch)
+                .str();
+  choices["fused_pruning"] = llvm::json::Object{
+      {"requested", setting == "default" ? llvm::json::Value("AUTO")
+                                         : llvm::json::Value(setting)},
+      {"value", setting == "off" || serialOracle ? "OFF"
+                : setting == "always"           ? "ALWAYS"
+                                                : "FROM_GROUPS"},
+      {"source", setting == "default" ? "rule" : "given"},
+      {"reason", reason},
+      {"inputs", llvm::json::Object{{"groups", groups}, {"arch", arch}}}};
+  // The thresholds of the scatter policy (D282, D283, D420), for the
+  // reasons of the strategies that md-exec-choose-scatter took.
+  choices["scatter_policy"] = llvm::json::Object{
+      {"arch", arch},
+      {"tile_min_points", policy.scatter.tileMinPoints},
+      {"tile_edge", policy.scatter.tileEdge},
+      {"hash_least", policy.scatter.hashLeast},
+      {"fallback", policy.describeFallback(policy.scatterFallback)}};
+  return choices;
+}
+
 std::string mdir::compiler::getPipeline(const Control &control,
                                const Program &program, StringRef gpuOptions) {
   std::string pipeline = getPairRegionPipeline(control, program);
@@ -512,25 +618,10 @@ std::string mdir::compiler::getPipeline(const Control &control,
     os << "md-exec-choose-scatter{" << archOption << getScatterOptions(control)
        << "},";
     // Kernels in f32 look their tables up in f32.
-    const char *fftOverride = std::getenv("MDIR_PME_AXIS_FFT");
-    StringRef fftChoice = fftOverride && *fftOverride ? fftOverride : "auto";
-    bool measuredTarget = arch == "sm_89" &&
-                          control.precision == Precision::Mixed &&
-                          !control.deterministic;
-    bool towers = control.neighborStructure == NeighborStructure::Towers;
-    // D445 qualifies the prolate split and assignment together on TOWERS.
-    // The Gaussian mesh range applies across traversals
-    // (D451); storage assignment checks each mesh.
-    bool measuredProgram =
-        !program.pmeProlate ||
-        (towers && control.pmeContinuity == 2 && control.pmeBasisTerms == 8 &&
-         control.pmeWindow == "BSPLINE");
     os << "md-exec-assign-storage{memory=device";
-    if (fftChoice == "auto" && program.pme)
-      os << " pme-axis-fft="
-         << (measuredTarget && measuredProgram ? "auto" : "auto-cufft");
-    else if (fftChoice == "on")
-      os << " pme-axis-fft=on";
+    AxisFFTOption fft = getAxisFFTOption(control, program, arch);
+    if (!fft.option.empty())
+      os << " pme-axis-fft=" << fft.option;
     os << (control.precision == Precision::Double ? "" : " tables=f32")
        << "},md-exec-assign-streams" << getStreamOptions(control) << ","
        // The batched bodies of models in stages (D293).

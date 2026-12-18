@@ -64,6 +64,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <map>
 #include <optional>
 #include <unistd.h>
 
@@ -215,6 +216,179 @@ public:
 private:
   std::set<std::string> &kinds;
 };
+
+/// What md-exec-choose-scatter and md-exec-choose-host-pairs decided,
+/// read from the ops right after each pass (D[choice-planner-record]):
+/// the strategy of each scatter-accumulate (D282, D283, D291) and the
+/// lanes of each loop over pairs on the host (D402). Nothing is changed.
+class ManifestKernelChoices : public mlir::PassInstrumentation {
+public:
+  /// The count of the sites of each strategy, by the record they belong to.
+  std::map<std::string, std::map<std::string, int64_t>> sites;
+  /// The points of the PME grids, for the reason of the spreading.
+  std::vector<int64_t> gridPoints;
+  bool scatterRan = false, hostPairsRan = false;
+  void runAfterPass(mlir::Pass *pass, mlir::Operation *operation) override {
+    auto strategy = [](md_exec::ScatterAttr scatter) {
+      if (!scatter)
+        return std::string("atomic");
+      std::string text;
+      llvm::raw_string_ostream os(text);
+      scatter.printBody(os);
+      return text;
+    };
+    if (pass->getArgument() == "md-exec-choose-scatter") {
+      scatterRan = true;
+      operation->walk([&](md_exec::ReciprocalOp op) {
+        if (op.isStorageForm())
+          return;
+        int64_t points = 1;
+        for (int64_t length : op.getGrid())
+          points *= length;
+        gridPoints.push_back(points);
+        auto scatter = op.getScatterAttr();
+        ++sites["pme_spread"][scatter ? strategy(scatter) : "global"];
+      });
+      operation->walk([&](md_exec::TupleForOp op) {
+        if (!op.getOuts().empty())
+          ++sites["tuple_sums"][strategy(op.getScatterAttr())];
+      });
+      operation->walk([&](md_exec::ScatterAddOp op) {
+        ++sites["tuple_sums"][strategy(op.getScatterAttr())];
+      });
+      operation->walk([&](md_exec::PairForOp op) {
+        if (op.getConflict() == md_exec::Conflict::Atomic &&
+            !op.getOuts().empty())
+          ++sites["pair_sums"][strategy(op.getScatterAttr())];
+      });
+    }
+    if (pass->getArgument() == "md-exec-choose-host-pairs") {
+      hostPairsRan = true;
+      operation->walk([&](md_exec::PairForOp op) {
+        auto lanes = op.getHostLanes();
+        ++sites["host_pairs"][lanes ? "lanes(" + std::to_string(*lanes) + ")"
+                                    : std::string("scalar")];
+      });
+    }
+  }
+};
+
+/// The records of the choices of the kernels (D[choice-planner-record]):
+/// `pme_spread`, `tuple_sums`, `pair_sums`, and `host_pairs` from what the
+/// passes took, with the thresholds of the policy for their reasons;
+/// `pme_fft` and `fused_pruning` from the options of the driver, with the
+/// paths that the meshes took.
+static void addKernelChoices(
+    llvm::json::Object &choices, llvm::json::Object pipeline,
+    const ManifestKernelChoices *kernels,
+    const std::map<std::string, std::set<std::string>> &fftPaths, bool pme) {
+  auto counts = [&](StringRef name) {
+    llvm::json::Object value;
+    if (kernels && kernels->sites.count(name.str()))
+      for (const auto &[strategy, count] : kernels->sites.at(name.str()))
+        value[strategy] = count;
+    return value;
+  };
+  auto given = [](const char *variable) -> llvm::json::Value {
+    const char *value = std::getenv(variable);
+    if (value && *value)
+      return value;
+    return "AUTO";
+  };
+  auto source = [](const llvm::json::Value &requested) {
+    return requested == llvm::json::Value("AUTO") ? "rule" : "given";
+  };
+  const llvm::json::Object *policy = pipeline.getObject("scatter_policy");
+  auto threshold = [&](StringRef key) -> int64_t {
+    return policy ? policy->getInteger(key).value_or(0) : 0;
+  };
+  std::string arch =
+      policy ? policy->getString("arch").value_or("").str() : std::string();
+  std::string fallback =
+      policy ? policy->getString("fallback").value_or("").str() : std::string();
+  if (kernels && kernels->scatterRan) {
+    if (pme) {
+      llvm::json::Value requested = given("MDIR_PME_SPREAD");
+      llvm::json::Array points;
+      for (int64_t p : kernels->gridPoints)
+        points.push_back(p);
+      std::string reason =
+          requested == llvm::json::Value("AUTO")
+              ? llvm::formatv("tiles for a grid in f32 of at least {0} "
+                              "points, the policy of {1}{2} (D282, D420)",
+                              threshold("tile_min_points"),
+                              arch.empty() ? "the default" : arch, fallback)
+                    .str()
+              : "MDIR_PME_SPREAD";
+      choices["pme_spread"] = llvm::json::Object{
+          {"requested", requested},
+          {"value", counts("pme_spread")},
+          {"source", source(requested)},
+          {"reason", reason},
+          {"inputs", llvm::json::Object{
+                         {"grid_points", std::move(points)},
+                         {"tile_min_points", threshold("tile_min_points")},
+                         {"arch", arch}}}};
+    }
+    llvm::json::Value tuples = given("MDIR_TUPLE_SUMS");
+    choices["tuple_sums"] = llvm::json::Object{
+        {"requested", tuples},
+        {"value", counts("tuple_sums")},
+        {"source", source(tuples)},
+        {"reason",
+         tuples == llvm::json::Value("AUTO")
+             ? llvm::formatv("a table where a launch has at least {0} items, "
+                             "chosen on the host by the count, else the "
+                             "atomics (D283, D420)",
+                             threshold("hash_least"))
+                   .str()
+             : std::string("MDIR_TUPLE_SUMS")}};
+    llvm::json::Value pairs = given("MDIR_PAIR_SUMS");
+    choices["pair_sums"] = llvm::json::Object{
+        {"requested", pairs},
+        {"value", counts("pair_sums")},
+        {"source", source(pairs)},
+        {"reason", pairs == llvm::json::Value("AUTO")
+                       ? "the atomics: the table was measured slower at every "
+                         "loop over pairs (D291)"
+                       : "MDIR_PAIR_SUMS"}};
+  }
+  if (kernels && kernels->hostPairsRan) {
+    llvm::json::Value requested = given("MDIR_HOST_PAIRS");
+    choices["host_pairs"] = llvm::json::Object{
+        {"requested", requested},
+        {"value", counts("host_pairs")},
+        {"source", source(requested)},
+        {"reason", requested == llvm::json::Value("AUTO")
+                       ? "the lanes where the policy of the host makes them "
+                         "the default, else the scalar row (D402)"
+                       : "MDIR_HOST_PAIRS"}};
+  }
+  if (llvm::json::Object *fft = pipeline.getObject("pme_fft")) {
+    llvm::json::Object record = std::move(*fft);
+    llvm::json::Object paths;
+    for (const auto &[path, reasons] : fftPaths) {
+      llvm::json::Array why;
+      for (const std::string &reason : reasons)
+        why.push_back(reason);
+      paths[path] = std::move(why);
+    }
+    llvm::json::Value value = nullptr;
+    if (fftPaths.size() == 1)
+      value = fftPaths.begin()->first;
+    else if (!fftPaths.empty()) {
+      llvm::json::Array all;
+      for (const auto &entry : fftPaths)
+        all.push_back(entry.first);
+      value = std::move(all);
+    }
+    record["value"] = std::move(value);
+    record["paths"] = std::move(paths);
+    choices["pme_fft"] = std::move(record);
+  }
+  if (llvm::json::Object *pruning = pipeline.getObject("fused_pruning"))
+    choices["fused_pruning"] = std::move(*pruning);
+}
 
 /// The policy that each md_alg op with a determinism aspect was lowered
 /// with (D408), taken off the module after the passes, so that the
@@ -1167,8 +1341,13 @@ static int runControlImpl(StringRef controlFile, Emit emit,
   mlir::PassManager manager(&context,
                             mlir::ModuleOp::getOperationName(),
                             mlir::PassManager::Nesting::Implicit);
-  if (!control->manifestFile.empty())
+  ManifestKernelChoices *kernelChoices = nullptr;
+  if (!control->manifestFile.empty()) {
     manager.addInstrumentation(std::make_unique<ManifestNeighbors>(neighborKinds));
+    auto observer = std::make_unique<ManifestKernelChoices>();
+    kernelChoices = observer.get();
+    manager.addInstrumentation(std::move(observer));
+  }
   // The kernels are compiled for the device that runs them: the first
   // visible one, or the one MDRT_DEVICE names (D214).
   auto gpu = compiler::getGpuOptions(*control, /*device=*/0);
@@ -1257,6 +1436,7 @@ static int runControlImpl(StringRef controlFile, Emit emit,
       module->lookupSymbol("_mlir_ciface_mdrtCudaFFTGaussianBackwardF32");
   const char *pmeForceProduct = hasFusedInverse ? "inverse_load" : "separate";
   llvm::json::Array fftPlans;
+  std::map<std::string, std::set<std::string>> fftPaths;
   if (auto plans =
           (*module)->getAttrOfType<mlir::ArrayAttr>(kernels::kAxisFFTPlans)) {
     for (mlir::Attribute plan : plans) {
@@ -1278,6 +1458,10 @@ static int runControlImpl(StringRef controlFile, Emit emit,
       if (!hasFusedInverse && record.getString("backend") == "axis" &&
           record.getString("evaluation") == "forces")
         pmeForceProduct = "axis_x";
+      // The path each mesh took and why, for its record among the
+      // resolved choices (D[choice-planner-record]).
+      fftPaths[StringRef(record.getString("backend").value_or("")).upper()]
+          .insert(record.getString("reason").value_or("").str());
       fftPlans.push_back(std::move(record));
     }
     (*module)->removeAttr(kernels::kAxisFFTPlans);
@@ -1758,7 +1942,7 @@ static int runControlImpl(StringRef controlFile, Emit emit,
         {"neighbor_structures", std::move(neighbors)},
         // The policy each md_alg op was lowered with (D408): a
         // bitwise comparison of two runs compares these first.
-        {"md_alg_policy", std::move(algPolicy)},
+        {"md_alg_policy", llvm::json::Array(algPolicy)},
         {"buffer_precision", llvm::json::Object{{"state", element(program->state)},
             {"force", element(program->force)}, {"mass", element(program->mass)},
             {"parameter", element(program->parameter)}}}, {"pme", std::move(pme)}};
@@ -1807,6 +1991,21 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     if (program->pme)
       resolvedChoices["pme_parameters"] =
           getPMEParametersRecord(*control, *program);
+    // The choices of the kernels: those the driver passes as options, and
+    // those the passes took, read from the ops (ManifestKernelChoices).
+    if (control->target == Target::GPU)
+      addKernelChoices(resolvedChoices,
+                       compiler::getPipelineChoices(*control, *program, *gpu),
+                       kernelChoices, fftPaths, program->pme);
+    else if (kernelChoices && kernelChoices->hostPairsRan)
+      addKernelChoices(resolvedChoices, {}, kernelChoices, fftPaths, false);
+    if (!algPolicy.empty())
+      resolvedChoices["md_alg_policy"] = llvm::json::Object{
+          {"requested", "AUTO"},
+          {"value", std::move(algPolicy)},
+          {"source", "rule"},
+          {"reason", "the device policy of the architecture of the kernels "
+                     "(D408, D420)"}};
     llvm::json::Object metadata{
         {"build", getManifestBuild()}, {"effective", std::move(effective)},
         {"resolved_choices", std::move(resolvedChoices)},

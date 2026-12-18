@@ -117,12 +117,20 @@ Object mdir::driver::getReachRecord(const Control &control, bool outer,
   if (source == "given")
     reason = "given";
   else if (source == "default")
-    reason = automatic && !control.skinReason.empty()
+    reason = automatic && !control.skinReason.empty() &&
+                     control.skinSource == "default"
                  ? "the default of the structure (D261); not searched: " +
                        control.skinReason
                  : std::string("the default of the structure (D261)");
   else
     reason = control.skinReason;
+  // TOWERS rebuilds at each direct evaluation and takes its grid from the
+  // cutoff: no reach is used, whatever was given (#952).
+  if (control.neighborStructure == NeighborStructure::Towers) {
+    value = nullptr;
+    reason = "not used: TOWERS rebuilds at each direct evaluation and sets "
+             "its grid from the cutoff";
+  }
   Object record = makeChoiceRecord(std::move(requested), std::move(value),
                                    kind, reason);
   record["unit"] = "angstrom";
