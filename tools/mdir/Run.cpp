@@ -1177,6 +1177,9 @@ static int runControlImpl(StringRef controlFile, Emit emit,
   graphChoice["value"] = control->stepGraph;
   compiler::addSpansChoice(graphChoice, control->target == Target::GPU, trial != nullptr);
   bool spansOn = *graphChoice.getBoolean("spans");
+  // Every record holds its source (D[choice-planner-record]); the log
+  // prints the record of the manifest.
+  addStepGraphSource(graphChoice);
   std::string graphReport = llvm::formatv("{0}", llvm::json::Value(llvm::json::Object(graphChoice))).str();
   // The stored forces use the writer's strict pair predicate. Rebuild
   // them at the restored positions if the requested traversal or its
@@ -1964,8 +1967,6 @@ static int runControlImpl(StringRef controlFile, Emit emit,
       effective["towers_shape"] = towersShapeReport;
     if (!towersCellHeight.empty())
       effective["towers_cell_height"] = towersCellHeight;
-    // Every record holds its source (D[choice-planner-record]).
-    addStepGraphSource(graphChoice);
     resolvedChoices["step_graph"] = std::move(graphChoice);
     llvm::json::Object streams = control->termStreamsRecord();
     addRuleSource(streams, control->termStreamsGiven);
