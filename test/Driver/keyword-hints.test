@@ -13,7 +13,7 @@
 # RUN: not mdir check %t/scope.toml 2>&1 | FileCheck %s --check-prefix=SCOPE
 #
 # DELETION: deletion.toml:4: unknown keyword 'cutof' in [energy]; did you mean 'cutoff'?
-# DELETION-NEXT: valid keywords: cutoff, switch_distance, pairlist_distance,
+# DELETION-NEXT: valid keywords: cutoff, coulomb_cutoff, switch_distance, pairlist_distance,
 # DELETION-NEXT: try 'mdir template md' or 'mdir template amber' for a control file with the supported keywords
 # INSERTION: insertion.toml:4: unknown keyword 'cutofff' in [energy]; did you mean 'cutoff'?
 # REPLACEMENT: replacement.toml:4: unknown keyword 'cutofx' in [energy]; did you mean 'cutoff'?

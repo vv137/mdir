@@ -4224,6 +4224,8 @@ cutoff            = 9.0         # of the direct terms (Å)
 electrostatics    = "PME"       # PME, CUTOFF
 coulomb_modifier  = "POTENTIAL_SHIFT"  # NONE, POTENTIAL_SHIFT: the direct
                                        # sum shifted to zero at the cutoff
+# coulomb_cutoff  = 9.0         # cutoff of the direct sum of PME (Å), at
+                                # most cutoff; not a speed option
 # dispersion_correction = "ENERGY_PRESSURE"  # NONE, ENERGY_PRESSURE
 # lennard_jones   = "CUTOFF"    # CUTOFF, PME: the dispersion beyond the
                                 # cutoff on a grid, with no correction
