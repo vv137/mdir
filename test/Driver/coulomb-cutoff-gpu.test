@@ -1,0 +1,20 @@
+# REQUIRES: python-api, cuda
+# The Coulomb cutoff of PME below the Lennard-Jones cutoff
+# (D[coulomb-cutoff]) through `System.coulomb_cutoff`: the CPU in mixed
+# precision, the GPU lists in double and mixed precision, and TOWERS with
+# the roles of its screen ON, OFF and AUTO agree with the CPU in double
+# precision on the forces of alanine dipeptide in OPC water; the key of the
+# Python model follows the cutoff, converts from nm, and is refused where
+# the control file refuses it (Inputs/coulomb_cutoff_forces.py).
+# RUN: %mdir_python %S/Inputs/coulomb_cutoff_forces.py %S/Inputs | FileCheck %s
+# CHECK: split: {{.*}} of the rms force
+# CHECK: CPU mixed: force
+# CHECK: GPU double: force
+# CHECK: GPU mixed: force
+# CHECK: TOWERS roles ON -> ON
+# CHECK: TOWERS roles OFF -> OFF
+# CHECK: TOWERS roles AUTO -> ON
+# CHECK: System.coulomb_cutoff follows the cutoff until it is set
+# CHECK: refused: is the cutoff of the direct sum of Electrostatics.PME
+# CHECK: equal to the cutoff: same forces True
+# CHECK: coulomb cutoff passed

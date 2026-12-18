@@ -1,0 +1,176 @@
+# `[energy] coulomb_cutoff` (D[coulomb-cutoff]): the direct sum of particle
+# mesh Ewald stops at R_Q below `cutoff` (R_L); the Lennard-Jones, the
+# excluded pairs, the reciprocal sum and the self term do not change.
+#
+# The three OPC waters of pme.test, with the β of 9 A given, so that the tail
+# at R_Q = 3.7 A is large (erfc(β R_Q) = 7.1e-2) and a kernel that ignored
+# the key would be off by whole kcal/mol. The pairs of waters 1 and 2 and of
+# waters 1 and 3 straddle R_Q (the nearest charged pairs at 3.641 and 3.645
+# A, the farthest inside at 3.448 A); the oxygens of waters 2 and 3, 4.367 A
+# apart, keep their Lennard-Jones. The direct sum agrees with the Ewald sum
+# of Inputs/ewald_reference.py at R_Q to the digits printed, without and
+# with the shift; the other terms are those of the run without the key.
+#
+# RUN: rm -rf %t && split-file %s %t
+# RUN: cp %S/Inputs/opc/three.prmtop %S/Inputs/opc/three.inpcrd %t
+# RUN: sed 's/^cutoff = 9.0/&\ncoulomb_cutoff = 3.7/' %t/run.toml > %t/split.toml
+# RUN: sed 's/^electrostatics = "PME"/&\ncoulomb_modifier = "POTENTIAL_SHIFT"/' %t/split.toml > %t/shift.toml
+# RUN: sed -e 's/^cutoff = 9.0/cutoff = 3.7/' -e 's/^pairlist_distance = 10.0/pairlist_distance = 4.7/' %t/run.toml > %t/short.toml
+#
+# RUN: cd %t && mdir run run.toml | FileCheck %s --check-prefix=FULL
+# RUN: cd %t && env MDIR_COMPILE_CACHE_DIR=%t/cache mdir run split.toml | FileCheck %s --check-prefix=SPLIT
+# RUN: cd %t && env MDIR_COMPILE_CACHE_DIR=%t/cache mdir run shift.toml | FileCheck %s --check-prefix=SHIFT
+# RUN: cd %t && mdir run short.toml | FileCheck %s --check-prefix=SHORT
+# RUN: %python %S/Inputs/ewald_reference.py %t/three.prmtop %t/three.inpcrd 3.7 3.47045919371208278 \
+# RUN: | FileCheck %s --check-prefix=EWALD
+# RUN: %python %S/Inputs/ewald_reference.py %t/three.prmtop %t/three.inpcrd 3.7 3.47045919371208278 shift \
+# RUN: | FileCheck %s --check-prefix=EWALD-SHIFT
+#
+# EWALD:       direct       -14.4621972
+# EWALD-SHIFT: direct       -11.5903336
+#
+# FULL:       MDIR:   Lennard-Jones                  2.557942
+# FULL-NEXT:  MDIR:   Coulomb                      -14.357298
+# FULL:       MDIR:   Coulomb excluded             535.126068
+# FULL-NEXT:  MDIR:   Coulomb reciprocal             4.697241
+# FULL-NEXT:  MDIR:   Coulomb self                -539.792827
+#
+# SPLIT:      MDIR:   Lennard-Jones                  2.557942
+# SPLIT-NEXT: MDIR:   Coulomb                      -14.462197
+# SPLIT:      MDIR:   Coulomb excluded             535.126068
+# SPLIT-NEXT: MDIR:   Coulomb reciprocal             4.697241
+# SPLIT-NEXT: MDIR:   Coulomb self                -539.792827
+#
+# SHIFT:      MDIR:   Lennard-Jones                  2.557942
+# SHIFT-NEXT: MDIR:   Coulomb                      -11.590334
+#
+# A single cutoff of 3.7 A drops the Lennard-Jones of the oxygens of waters 2
+# and 3; the split keeps it.
+# SHORT:      MDIR:   Lennard-Jones                  2.663656
+#
+# The two runs above share one compile cache (SPLIT and SHIFT): their
+# programs differ, so each prints its own direct sum.
+#
+# The trace of the virial with the split agrees with −dU/dλ under a scaling
+# of the cell and the positions. The steps of the difference (at most 0.4 %)
+# keep every pair on its side of R_Q; at 1.6 % the pair at 3.641 A crosses
+# it and the check fails, as it should.
+#
+# RUN: sed -e 's/^steps = 0/steps = 1/' -e 's/^energy_interval = 0/energy_interval = 1/' %t/shift.toml > %t/virial.toml
+# RUN: %python %S/Inputs/check_virial.py mdir %t/virial.toml %t/three.inpcrd 4e-3 3e-5 \
+# RUN: | FileCheck %s --check-prefix=VIRIAL
+# VIRIAL: virial ok
+
+# Without the key, and with it equal to `cutoff`, the program is the same to
+# the bit.
+#
+# RUN: sed 's/^cutoff = 9.0/&\ncoulomb_cutoff = 9.0/' %t/run.toml > %t/equal.toml
+# RUN: cd %t && mdir emit run.toml > full.mlir && mdir emit equal.toml > equal.mlir
+# RUN: cmp %t/full.mlir %t/equal.mlir
+# RUN: cd %t && mdir emit split.toml > split.mlir && not cmp -s %t/full.mlir %t/split.mlir
+
+# `mdir check` prints the predicted rms Coulomb force error with and without
+# the key (Kolafa and Perram for the real space, Deserno and Holm for the
+# mesh), and warns when the first is larger. Here the large real-space tail
+# of the given β at 3.7 A dominates. The run without the key takes β at
+# `cutoff` and the grid of `max_spacing`, not a given `grid`: with the
+# tolerance's β at R_Q = 7 A (0.446 A^-1), order 4, a grid of 64 points, and
+# `max_spacing = 2.5` (16 points for the run without the key), the split
+# predicts the smaller error, and nothing is said. In this dilute box the
+# real space would warn at any grid: its estimate grows as R_Q^-1/2 at a
+# fixed tail.
+#
+# RUN: cd %t && mdir check split.toml 2>&1 | FileCheck %s --check-prefix=CHECK-SPLIT
+# RUN: cd %t && mdir check --json split.toml | FileCheck %s --check-prefix=JSON
+# RUN: sed -e '/^beta = /d' -e 's/^coulomb_cutoff = 3.7/coulomb_cutoff = 7.0/' -e 's/^order = 8/order = 4\nmax_spacing = 2.5/' %t/split.toml > %t/tolerance.toml
+# RUN: cd %t && mdir check tolerance.toml 2>&1 | FileCheck %s --check-prefix=CHECK-TOLERANCE
+# RUN: cd %t && mdir check --json tolerance.toml | FileCheck %s --check-prefix=JSON-NONE
+#
+# CHECK-SPLIT: mdir: warning: the predicted rms Coulomb force error at coulomb_cutoff = 3.70 Ang on the grid 64x64x64 is {{.*}} times the {{.*}} kJ/mol/nm of the run without coulomb_cutoff (cutoff 9.00 Ang, grid 36x36x36); a finer 'grid' or a smaller 'max_spacing' of [pme] lowers it
+# CHECK-SPLIT: coulomb cutoff: 3.7 Ang
+# CHECK-SPLIT: coulomb error: predicted rms {{.*}} beta 0.347046 Ang^-1, grid 64x64x64); without coulomb_cutoff {{.*}} (beta 0.347046, grid 36x36x36)
+# JSON: "coulomb_cutoff_angstrom": 3.7
+# JSON: "code": "coulomb_cutoff_error"
+#
+# CHECK-TOLERANCE-NOT: coulomb_cutoff = 7.00 Ang on the grid
+# CHECK-TOLERANCE: coulomb error: predicted rms {{.*}} beta 0.446202 Ang^-1, grid 64x64x64); without coulomb_cutoff {{.*}} (beta 0.347046, grid 16x16x16)
+# JSON-NONE: "coulomb_cutoff_angstrom": 7
+# JSON-NONE-NOT: "code": "coulomb_cutoff_error"
+
+# What the key refuses, each with its reason: a value above `cutoff`, zero
+# or negative, electrostatics other than PME, the prolate kernel, the
+# Lennard-Jones on the mesh, [free_energy], and the route of the rigid
+# units (which has no Coulomb cutoff of its own). Equal to `cutoff`, the
+# rigid units are taken.
+#
+# RUN: sed 's/^coulomb_cutoff = 3.7/coulomb_cutoff = 9.5/' %t/split.toml > %t/above.toml
+# RUN: not mdir check %t/above.toml 2>&1 | FileCheck %s --check-prefix=ABOVE
+# RUN: sed 's/^coulomb_cutoff = 3.7/coulomb_cutoff = 0.0/' %t/split.toml > %t/zero.toml
+# RUN: not mdir check %t/zero.toml 2>&1 | FileCheck %s --check-prefix=POSITIVE
+# RUN: sed 's/^coulomb_cutoff = 3.7/coulomb_cutoff = -1.0/' %t/split.toml > %t/negative.toml
+# RUN: not mdir check %t/negative.toml 2>&1 | FileCheck %s --check-prefix=POSITIVE
+# RUN: sed -e 's/^electrostatics = "PME"/electrostatics = "CUTOFF"/' -e '/^\[pme\]/,/^grid/d' %t/split.toml > %t/cutoff.toml
+# RUN: not mdir check %t/cutoff.toml 2>&1 | FileCheck %s --check-prefix=NOPME
+# RUN: sed -e 's/^beta = .*/kernel = "PROLATE"/' -e '/^order = 8/d' %t/split.toml > %t/prolate.toml
+# RUN: not mdir check %t/prolate.toml 2>&1 | FileCheck %s --check-prefix=PROLATE
+# RUN: sed 's/^electrostatics = "PME"/&\nlennard_jones = "PME"\ndispersion_correction = "NONE"/' %t/split.toml > %t/ljpme.toml
+# RUN: not mdir check %t/ljpme.toml 2>&1 | FileCheck %s --check-prefix=LJPME
+# RUN: cat %t/split.toml %t/free_energy.toml > %t/fe.toml
+# RUN: not mdir check %t/fe.toml 2>&1 | FileCheck %s --check-prefix=FE
+# RUN: cat %t/split.toml %t/units.toml > %t/units-split.toml
+# RUN: not mdir check %t/units-split.toml 2>&1 | FileCheck %s --check-prefix=UNITS
+# RUN: cat %t/equal.toml %t/units.toml > %t/units-equal.toml
+# RUN: mdir check %t/units-equal.toml 2>&1 | FileCheck %s --check-prefix=UNITS-EQUAL
+#
+# ABOVE: 'coulomb_cutoff' exceeds 'cutoff', the cutoff of the neighbor structures and of the Lennard-Jones
+# POSITIVE: expected a positive number for 'coulomb_cutoff'
+# NOPME: 'coulomb_cutoff' is the cutoff of the direct sum of 'electrostatics = "PME"'
+# PROLATE: 'coulomb_cutoff' below 'cutoff' cuts the direct sum of the Gaussian kernel; the prolate kernel's splitting is a function of its own cutoff: give kernel = "GAUSSIAN" in [pme]
+# LJPME: 'coulomb_cutoff' below 'cutoff' is not taken with 'lennard_jones = "PME"' yet
+# FE: 'coulomb_cutoff' below 'cutoff' is not taken with [free_energy] yet
+# UNITS: 'rigid_units = "ON"' cannot apply: a 'coulomb_cutoff' below 'cutoff'
+# UNITS-EQUAL: rigid units: ON: the units (ON was given)
+
+#--- run.toml
+[input]
+topology   = "three.prmtop"
+coordinates = "three.inpcrd"
+
+[output]
+energy_interval = 0
+[energy]
+cutoff = 9.0
+pairlist_distance = 10.0
+electrostatics = "PME"
+
+[pme]
+beta = 0.347045919371208278
+order = 8
+grid = [64, 64, 64]
+
+[dynamics]
+integrator    = "VELOCITY_VERLET"
+time_step     = 0.0001
+steps = 0
+
+[ensemble]
+ensemble    = "NVE"
+temperature = 300.0
+
+[boundary]
+type = "PERIODIC"
+#--- free_energy.toml
+[free_energy]
+couple = ":1"
+state = 0
+[free_energy.lambdas]
+coulomb = [0.0, 1.0]
+vdw = [0.0, 1.0]
+#--- units.toml
+[constraints]
+rigid_water = true
+[execution]
+target = "GPU"
+precision = "MIXED"
+[performance]
+rigid_units = "ON"
