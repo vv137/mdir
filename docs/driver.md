@@ -1988,7 +1988,14 @@ refuses it with its reason, and the run then measures as without it. The
 entries count toward the bound of the compile cache and its eviction of
 the least recently used (`MDIR_COMPILE_CACHE_MAX_MB`), `mdir.clear_compile_cache()`
 removes them (`choice_entries`), and `MDIR_COMPILE_CACHE=off` turns them
-off; `MDIR_SKIN_CACHE=off` turns off the skins alone. The entries of the
+off; `MDIR_SKIN_CACHE=off` turns off the skins alone. Where the compile
+cache has no directory (the default needs a local file system,
+[compile-cache.md](compile-cache.md#where-the-cache-is)), the choice cache
+has none either, and each run measures its choices again; before, the
+skins kept their own directory under the home directory. The record gives
+the status of the cache of each measured choice (`cache` in
+`pairlist_distance`, `pruned_distance`, and `towers_shape`): `hit`,
+`stored`, `refused` with the reason, `miss`, or `off` with the reason. The entries of the
 cache of the skins under `MDIR_SKIN_CACHE_DIR` and the `.shape` entries in
 `gpu/` that earlier builds wrote are not read; removing them is safe.
 
