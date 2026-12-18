@@ -20,6 +20,12 @@
 # RUN: cd %t && %compute_sanitizer --tool synccheck --error-exitcode 1 mdir run double.toml 2>&1 | FileCheck %s
 # RUN: cd %t && %compute_sanitizer --tool memcheck --error-exitcode 1 mdir run mixed.toml 2>&1 | FileCheck %s
 # RUN: cd %t && %compute_sanitizer --tool initcheck --error-exitcode 1 mdir run mixed.toml 2>&1 | FileCheck %s
+# The same in the generated transform (D[p3m-fused-fft]), whose X pass reads
+# the two alias rows of each edge after the three of every edge.
+# RUN: cd %t && env MDIR_PME_AXIS_FFT=on %compute_sanitizer --tool memcheck --error-exitcode 1 mdir run double.toml 2>&1 | FileCheck %s
+# RUN: cd %t && env MDIR_PME_AXIS_FFT=on %compute_sanitizer --tool initcheck --error-exitcode 1 mdir run double.toml 2>&1 | FileCheck %s
+# RUN: cd %t && env MDIR_PME_AXIS_FFT=on %compute_sanitizer --tool racecheck --error-exitcode 1 mdir run mixed.toml 2>&1 | FileCheck %s --check-prefix=RACE
+# RUN: cd %t && env MDIR_PME_AXIS_FFT=on %compute_sanitizer --tool memcheck --error-exitcode 1 mdir run mixed.toml 2>&1 | FileCheck %s
 
 # CHECK: ERROR SUMMARY: 0 errors
 # RACE: RACECHECK SUMMARY: 0 hazards displayed (0 errors, 0 warnings)

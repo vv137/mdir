@@ -1,0 +1,28 @@
+# Influence "P3M" (D304) in the generated five-pass transform (D435, D451,
+# D[p3m-fused-fft]): energy, forces, and the nine components of the virial
+# against the separate product after cuFFT and against an independent direct
+# DFT with the sums over the aliases, whose virial is the difference of the
+# energy under each strain. In double precision the two products agree to
+# 2e-12 of the largest value: a wrong row of the tables of the edges would
+# fail.
+# REQUIRES: cuda, python-api
+# RUN: rm -rf %t
+# RUN: env OPENBLAS_NUM_THREADS=1 %mdir_python %S/pme-p3m-axis-fft.py %t %mlir_c_runner_utils,%mdrt,%mdrt_cuda mdir-opt | FileCheck %s
+# CHECK: mesh (8, 9, 12)
+# CHECK: double axis / double cuFFT virial
+# CHECK: force-only axis forces / direct DFT ok
+# CHECK: mesh (15, 7, 10)
+# CHECK: force-only axis forces / direct DFT ok
+
+# A triclinic cell: the control file refuses P3M with one (Driver/pme-p3m.test),
+# and a module that has one is refused by the lowering, in a release build
+# too, whatever the request of the transform.
+# RUN: env OPENBLAS_NUM_THREADS=1 %mdir_python %S/reciprocal-grid.py emit --tilted --mixed --grid 8 9 12 \
+# RUN: | sed 's/coulomb(138.935) :/coulomb(138.935) p3m :/' > %t/tilted.mlir
+# RUN: not mdir-opt %t/tilted.mlir --md-inline --canonicalize --convert-md-to-md-exec --md-exec-assign-algebra \
+# RUN:   "--md-exec-assign-storage=memory=device pme-axis-fft=on" --convert-md-exec-to-gpu 2>&1 \
+# RUN: | FileCheck %s --check-prefix=TILTED
+# RUN: not mdir-opt %t/tilted.mlir --md-inline --canonicalize --convert-md-to-md-exec --md-exec-assign-algebra \
+# RUN:   "--md-exec-assign-storage=memory=device pme-axis-fft=off" --convert-md-exec-to-gpu 2>&1 \
+# RUN: | FileCheck %s --check-prefix=TILTED
+# TILTED: error: 'md_exec.reciprocal' op 'p3m' takes a rectangular cell; this cell is triclinic

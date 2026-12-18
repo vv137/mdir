@@ -1,0 +1,116 @@
+# Influence "P3M" (D304) in the generated five-pass transform
+# (D[p3m-fused-fft]): the three OPC waters of pme-p3m.test with the
+# transform requested (MDIR_PME_AXIS_FFT=on). In double precision the
+# reciprocal sum is that of cuFFT to the digits of the log, and the virial
+# through the alias rows of the tables passes the checks of pme-p3m.test.
+# In mixed precision the sum is within 1e-5 of cuFFT's (4.586201,
+# pme-p3m-gpu.test) and the energy is conserved. The full tensor, off the
+# diagonal too, is compared with cuFFT and a direct DFT by
+# Integration/pme-p3m-axis-fft-gpu.test.
+#
+# REQUIRES: cuda
+#
+# RUN: rm -rf %t && mkdir -p %t
+# RUN: cp %S/Inputs/opc/three.prmtop %S/Inputs/opc/three.inpcrd %S/Inputs/opc/opc.prmtop %S/Inputs/opc/opc.inpcrd %t
+# RUN: sed -n '/^#--- run.toml/,/^#--- end/p' %S/pme-p3m.test | sed '1d;$d' > %t/run.toml
+# RUN: sed -e 's|^type = "PERIODIC"|type = "PERIODIC"\n[execution]\ntarget = "gpu"\nprecision = "double"|' %t/run.toml > %t/double.toml
+# RUN: sed -e 's|^type = "PERIODIC"|type = "PERIODIC"\n[execution]\ntarget = "gpu"\nprecision = "mixed"|' %t/run.toml > %t/mixed.toml
+# RUN: env MDIR_PME_AXIS_FFT=on mdir run %t/double.toml | FileCheck %s --check-prefixes=PLAN,DOUBLE
+# RUN: env MDIR_PME_AXIS_FFT=on mdir run %t/mixed.toml | FileCheck %s --check-prefixes=PLAN,MIXED
+# RUN: env MDIR_PME_AXIS_FFT=on %python %S/Inputs/check_virial.py mdir %t/double.toml %t/three.inpcrd 8e-3 3e-5 \
+# RUN: | FileCheck %s --check-prefix=VIRIAL
+# RUN: env MDIR_PME_AXIS_FFT=on %python %S/Inputs/check_virial_axes.py mdir %t/double.toml %t/three.inpcrd 8e-3 3e-5 \
+# RUN: | FileCheck %s --check-prefix=VIRIAL
+
+# PLAN: MDIR: PME FFT plans [{"backend":"axis",{{.*}}"evaluation":"observed","grid":[16,20,24]{{.*}}{"backend":"axis",{{.*}}"evaluation":"forces","grid":[16,20,24]
+# DOUBLE: MDIR:   Coulomb reciprocal 4.586208
+# DOUBLE: MDIR: the total energy changed by {{[0-9.]+}}e-0{{[4-9]}} of its value
+# MIXED:  MDIR:   Coulomb reciprocal {{4\.58(619|620|621)[0-9]}}
+# MIXED:  MDIR: the total energy changed by {{[0-9.]+}}e-0{{[4-9]}} of its value
+# VIRIAL: {{virial( of the axes)? ok}}
+
+# AUTO takes the transform for P3M as for the Gaussian on a mesh of its
+# measured range (axes of 18 to 224 points; sm_89, mixed precision), and
+# no cuFFT remains.
+# RUN: sed -e 's/^grid = \[16, 20, 24\]/grid = [18, 20, 24]/' %t/mixed.toml > %t/auto.toml
+# RUN: env -u MDIR_PME_AXIS_FFT MDIR_GPU_BINARY=ptx MDIR_GPU_ARCH=sm_89 mdir emit %t/auto.toml --stage=lowered \
+# RUN: | FileCheck %s --check-prefix=AUTO
+# AUTO-NOT: mdrtCudaFFT
+# AUTO: @mdrt_gpu_pme_axis_fft_18x20x24_p3m
+# AUTO-NOT: mdrtCudaFFT
+
+# P3M keeps cuFFT where the Gaussian does, on the same mesh under AUTO on
+# sm_89: in double precision, in the deterministic mode (fixed-order
+# spreading), and with splines of an order other than 4.
+# RUN: sed -e 's/^precision = "mixed"/precision = "double"/' %t/auto.toml > %t/auto-double.toml
+# RUN: sed -e 's/^precision = "mixed"/precision = "mixed"\ndeterministic = true/' %t/auto.toml > %t/auto-fixed.toml
+# RUN: sed -e 's/^order = 4/order = 6/' %t/auto.toml > %t/auto-order6.toml
+# RUN: env -u MDIR_PME_AXIS_FFT MDIR_GPU_BINARY=ptx MDIR_GPU_ARCH=sm_89 mdir emit %t/auto-double.toml --stage=lowered \
+# RUN: | FileCheck %s --check-prefix=CUFFT
+# RUN: env -u MDIR_PME_AXIS_FFT MDIR_GPU_BINARY=ptx MDIR_GPU_ARCH=sm_89 mdir emit %t/auto-fixed.toml --stage=lowered \
+# RUN: | FileCheck %s --check-prefix=CUFFT
+# RUN: env -u MDIR_PME_AXIS_FFT MDIR_GPU_BINARY=ptx MDIR_GPU_ARCH=sm_89 mdir emit %t/auto-order6.toml --stage=lowered \
+# RUN: | FileCheck %s --check-prefix=CUFFT
+# CUFFT-NOT: mdrt_gpu_pme_axis_fft
+# CUFFT: call @mdrtCudaFFTForward3D
+# CUFFT-NOT: mdrt_gpu_pme_axis_fft
+# The reasons of the plans, which do not depend on the device: AUTO in
+# double precision, the deterministic mode, and order 6 even when the
+# transform is requested.
+# RUN: sed -e 's/^steps .*/steps = 10/' -e 's/^energy_interval .*/energy_interval = 10/' %t/auto-double.toml > %t/short-double.toml
+# RUN: sed -e 's/^steps .*/steps = 10/' -e 's/^energy_interval .*/energy_interval = 10/' %t/auto-fixed.toml > %t/short-fixed.toml
+# RUN: sed -e 's/^steps .*/steps = 10/' -e 's/^energy_interval .*/energy_interval = 10/' %t/auto-order6.toml > %t/short-order6.toml
+# RUN: env -u MDIR_PME_AXIS_FFT mdir run %t/short-double.toml | FileCheck %s --check-prefix=REASON-DOUBLE
+# RUN: env -u MDIR_PME_AXIS_FFT mdir run %t/short-fixed.toml | FileCheck %s --check-prefix=REASON-FIXED
+# RUN: env MDIR_PME_AXIS_FFT=on mdir run %t/short-order6.toml | FileCheck %s --check-prefix=REASON-ORDER
+# REASON-DOUBLE: MDIR: PME FFT plans [{"backend":"cufft",{{.*}}"reason":"P3M AUTO requires sm_89 and mixed precision"
+# REASON-DOUBLE-NOT: "backend":"axis"
+# REASON-FIXED: MDIR: PME FFT plans [{"backend":"cufft",{{.*}}"reason":"fixed-order evaluation"
+# REASON-FIXED-NOT: "backend":"axis"
+# REASON-ORDER: MDIR: PME FFT plans [{"backend":"cufft",{{.*}}"reason":"unqualified spline order"
+# REASON-ORDER-NOT: "backend":"axis"
+
+# The dispersion sum keeps cuFFT and says why, beside a Coulomb sum of P3M
+# in the transform.
+# RUN: sed -n '/^#--- ljpme.toml/,/^#--- end/p' %s | sed '1d;$d' > %t/ljpme.toml
+# RUN: cd %t && env MDIR_PME_AXIS_FFT=on mdir run ljpme.toml | FileCheck %s --check-prefix=LJPME
+# LJPME: MDIR: PME FFT plans
+# LJPME-SAME: {"backend":"axis",{{.*}}"evaluation":"observed","grid":[24,24,24]
+# LJPME-SAME: {"backend":"cufft",{{.*}}"reason":"dispersion sum"
+
+#--- ljpme.toml
+[input]
+topology   = "opc.prmtop"
+coordinates = "opc.inpcrd"
+
+[output]
+energy_interval = 10
+[energy]
+cutoff        = 9.0
+pairlist_distance = 10.0
+electrostatics = "PME"
+lennard_jones = "PME"
+
+[pme]
+grid = [24, 24, 24]
+influence = "P3M"
+
+[dynamics]
+integrator    = "VELOCITY_VERLET"
+time_step     = 0.001
+steps         = 10
+
+[ensemble]
+ensemble    = "NVE"
+temperature = 300.0
+
+[constraints]
+rigid_water = true
+
+[boundary]
+type = "PERIODIC"
+
+[execution]
+target = "gpu"
+precision = "mixed"
+#--- end

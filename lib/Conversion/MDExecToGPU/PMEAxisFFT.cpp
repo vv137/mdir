@@ -1,13 +1,21 @@
-// Spectral product on the last forward axis [Essmann1995, Liang2026].
+// Spectral product on the last forward axis [Essmann1995, Liang2026]; with
+// `p3m`, the influence of eq. 2.28 of [Ballenegger2012] (D304), whose tables
+// of the edges have the layout of the Gaussian's and two rows more each.
 #include "DevicePME.h"
 #include "mdir/Conversion/AxisFFTEmitter.h"
+#include "llvm/Support/ErrorHandling.h"
 
 using namespace mlir;
 using namespace mdir::kernels;
 
 func::FuncOp DevicePME::emitAxisFFT(StringRef name, ArrayRef<int64_t> grid,
                                     int64_t pitch, bool observed, bool tilted,
-                                    bool radial) {
+                                    bool radial, bool p3m) {
+  // P3M has no triclinic or radial product: never emit the Gaussian's in
+  // its place. The lowering refuses a triclinic P3M sum before it gets
+  // here; this keeps the emitter safe for any other caller.
+  if (p3m && (tilted || radial))
+    llvm::report_fatal_error("the P3M axis transform takes a rectangular cell");
   auto buffer = globalMem({ShapedType::kDynamic}, realType);
   SmallVector<Type> inputs{buffer, buffer, buffer}, results;
   if (observed) {
@@ -45,8 +53,11 @@ func::FuncOp DevicePME::emitAxisFFT(StringRef name, ArrayRef<int64_t> grid,
                        llvm::MutableArrayRef<Value> sums) {
     SmallVector<Value, 3> wave;
     Value square;
-    SmallVector<Value, 3> factors;
+    SmallVector<Value, 3> factors, squares, aliasMean, aliasSquare;
     int64_t offset = 0;
+    // The two rows of each edge after the three of every edge (D304):
+    // the alias-weighted mean of the wave number and of its square.
+    int64_t extra = 3 * (grid[0] + grid[1] + grid[2]);
     Value indices[] = {x, y, z};
     for (auto [k, length] : llvm::zip(indices, grid)) {
       auto component = [&](int field) {
@@ -58,9 +69,20 @@ func::FuncOp DevicePME::emitAxisFFT(StringRef name, ArrayRef<int64_t> grid,
         wave.push_back(component(0));
       if (!tilted) {
         Value s = component(1);
+        squares.push_back(s);
         square = square ? addf(square, s) : s;
       }
       factors.push_back(component(2));
+      if (p3m && observed) {
+        auto row = [&](int field) {
+          Value start = arith::ConstantIndexOp::create(
+              b, loc, extra + field * length);
+          return load(tables, {addi(start, k)});
+        };
+        aliasMean.push_back(row(0));
+        aliasSquare.push_back(row(1));
+        extra += 2 * length;
+      }
       offset += 3 * length;
     }
     Value zero = arith::ConstantOp::create(b, loc, b.getFloatAttr(realType, 0));
@@ -97,6 +119,24 @@ func::FuncOp DevicePME::emitAxisFFT(StringRef name, ArrayRef<int64_t> grid,
       Value e = mulf(mulf(select(edge, half, one), influence),
                      addf(mulf(c.re, c.re), mulf(c.im, c.im)));
       sums[0] = addf(sums[0], e);
+      if (p3m) {
+        // W_ab = sum E (delta_ab - (2 pi^2/beta^2) A_ab - (2/k^2) B_ab), the
+        // diagonal of A and B the mean squares of the aliases (D304), as in
+        // the separate product (PMEConvolve.cpp).
+        Value ea = mulf(e, addf(gauss, gauss));
+        Value inverse = mode.virialTerm;
+        Value eb = mulf(e, addf(inverse, inverse));
+        int col = 1;
+        for (int i = 0; i < 3; ++i)
+          for (int j = i; j < 3; ++j, ++col) {
+            Value a = i == j ? aliasSquare[i]
+                             : mulf(aliasMean[i], aliasMean[j]);
+            Value bq = i == j ? squares[i] : mulf(wave[i], wave[j]);
+            Value t = addf(mulf(ea, a), mulf(eb, bq));
+            sums[col] = addf(sums[col], subf(i == j ? e : zero, t));
+          }
+        return FFTCoefficient{mulf(c.re, influence), mulf(c.im, influence)};
+      }
       Value eh;
       if (radial) {
         Value magnitude = addf(mulf(c.re, c.re), mulf(c.im, c.im));
