@@ -869,8 +869,11 @@ mdir::compiler::readPlainCacheEntry(CacheDirectory &directory, StringRef kind,
   if (at < 0)
     return nullptr;
   SmallString<128> component(name);
+  // Only a regular file is an entry: a link is not followed (O_NOFOLLOW),
+  // and the open of a FIFO in its place does not wait for a writer
+  // (O_NONBLOCK, which does not change the reads of a regular file).
   Descriptor fd(::openat(at, component.c_str(),
-                         O_RDONLY | O_NOFOLLOW | O_CLOEXEC));
+                         O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC));
   struct stat status;
   if (fd.get() < 0 || ::fstat(fd.get(), &status) != 0 ||
       !S_ISREG(status.st_mode))
@@ -1157,8 +1160,14 @@ ClearedCache mdir::compiler::clearCache(CacheDirectory &directory) {
       // the choices (D[choice-planner-record]) the opening of their JSON.
       Descriptor fd(::openat(at, name.data(), O_RDONLY | O_NOFOLLOW |
                                                   O_CLOEXEC));
-      char head[sizeof(kMagic)];
-      size_t want = choice ? sizeof(kChoiceTag) - 1 : sizeof(kMagic);
+      // The buffer holds the longer of the two tags: the opening of a
+      // choice entry is longer than the magic tag of the layout.
+      constexpr size_t choiceTagSize = sizeof(kChoiceTag) - 1;
+      char head[std::max(sizeof(kMagic), choiceTagSize)];
+      static_assert(sizeof(head) >= sizeof(kMagic) &&
+                        sizeof(head) >= choiceTagSize,
+                    "the buffer must hold either tag");
+      size_t want = choice ? choiceTagSize : sizeof(kMagic);
       if (fd.get() < 0 ||
           ::pread(fd.get(), head, want, 0) != static_cast<ssize_t>(want) ||
           std::memcmp(head, choice ? kChoiceTag : kMagic, want) != 0)

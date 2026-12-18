@@ -82,6 +82,17 @@
 # RUN: cd %t && env MDIR_SKIN_CACHE=on MDIR_COMPILE_CACHE_DIR=%t/cc mdir check auto.toml 2>&1 | FileCheck %s --check-prefixes=REFUSED,CANDIDATE-NO-COMPILE
 # RUN: %python %S/Inputs/skin_entry.py %t/key.json %t/cc candidate-no-run
 # RUN: cd %t && env MDIR_SKIN_CACHE=on MDIR_COMPILE_CACHE_DIR=%t/cc mdir check auto.toml 2>&1 | FileCheck %s --check-prefixes=REFUSED,CANDIDATE-NO-RUN
+# A symbolic link to a whole entry, a FIFO, or a directory in the place of
+# the entry is no entry: the run takes the reaches of a run without one,
+# refuses nothing, and does not wait on the FIFO.
+# RUN: %python %S/Inputs/skin_entry.py %t/key.json %t/cc symlink
+# RUN: cd %t && env MDIR_SKIN_CACHE=on MDIR_COMPILE_CACHE_DIR=%t/cc mdir check auto.toml 2>&1 | FileCheck %s --check-prefix=NOT-REGULAR --implicit-check-not=refused --implicit-check-not='skins: cached'
+# RUN: %python -c "import json, os; n = json.load(open('%t/key.json'))['run']['skins']['cache_entry_name']; assert os.path.islink('%t/cc/choices/' + n); print('link kept')" | FileCheck %s --check-prefix=LINK
+# LINK: link kept
+# RUN: %python %S/Inputs/skin_entry.py %t/key.json %t/cc fifo
+# RUN: cd %t && env MDIR_SKIN_CACHE=on MDIR_COMPILE_CACHE_DIR=%t/cc timeout 300 mdir check auto.toml 2>&1 | FileCheck %s --check-prefix=NOT-REGULAR --implicit-check-not=refused --implicit-check-not='skins: cached'
+# RUN: %python %S/Inputs/skin_entry.py %t/key.json %t/cc directory
+# RUN: cd %t && env MDIR_SKIN_CACHE=on MDIR_COMPILE_CACHE_DIR=%t/cc mdir check auto.toml 2>&1 | FileCheck %s --check-prefix=NOT-REGULAR --implicit-check-not=refused --implicit-check-not='skins: cached'
 # An entry of one list (a pruned reach of 0, a candidate's null) is taken.
 # RUN: %python %S/Inputs/skin_entry.py %t/key.json %t/cc one-list
 # RUN: cd %t && env MDIR_SKIN_CACHE=on MDIR_COMPILE_CACHE_DIR=%t/cc mdir check auto.toml 2>&1 | FileCheck %s --check-prefix=ONE-LIST --implicit-check-not=refused
@@ -89,6 +100,7 @@
 # ONE-LIST: skins: cached (the choice of an earlier run of the same key)
 # TAKEN: skins: cached (the choice of an earlier run of the same key)
 # REFUSED-DAG: skins: rule (a short run:
+# NOT-REGULAR: skins: rule (a short run:
 # CUT-DAG: mdir: note: the entry '{{.*}}choices/{{[0-9a-f]+}}.json' of the cache of the skins is refused: it is not JSON
 # NOT-OBJECT-DAG: mdir: note: the entry '{{.*}}choices/{{[0-9a-f]+}}.json' of the cache of the skins is refused: it is not a JSON object;
 # NO-FORMAT-DAG: mdir: note: the entry '{{.*}}choices/{{[0-9a-f]+}}.json' of the cache of the skins is refused: it names no format;

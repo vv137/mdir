@@ -4,11 +4,14 @@ reports, whole or with one defect, for the tests of the reader.
 
 Usage: skin_entry.py CHECK_JSON COMPILE_CACHE_DIR CASE
 The entry goes to COMPILE_CACHE_DIR/choices/, under the name that
-`mdir check --json` gives. CASE is `whole` or the name of a defect (see
-DEFECTS).
+`mdir check --json` gives. CASE is `whole`, the name of a defect (see
+DEFECTS), or one of NOT_REGULAR: the whole entry is then written beside
+`choices/` and the place of the entry holds a symbolic link to it, a FIFO,
+or a directory, none of which is an entry.
 """
 import json
 import os
+import shutil
 import sys
 
 check, directory, case = sys.argv[1:4]
@@ -77,13 +80,32 @@ DEFECTS = {
     "one-list": lambda: (value.update(pruned_distance_angstrom=0.0),
                          search["candidates"][0].update(pruned_distance_angstrom=None)),
 }
-DEFECTS[case]()
+NOT_REGULAR = ("symlink", "fifo", "directory")
+if case not in NOT_REGULAR:
+    DEFECTS[case]()
 text = json.dumps(entry, indent=2)
 if case == "cut":
     text = text[:len(text) // 2]
 elif case == "not-object":
     text = json.dumps([entry])
-directory = os.path.join(directory, "choices")
-os.makedirs(directory, exist_ok=True)
-with open(os.path.join(directory, name), "w") as f:
-    f.write(text)
+choices = os.path.join(directory, "choices")
+os.makedirs(choices, exist_ok=True)
+path = os.path.join(choices, name)
+# The place of the entry is emptied first: a write through a link that an
+# earlier case left would change its target, not the entry.
+if os.path.isdir(path) and not os.path.islink(path):
+    shutil.rmtree(path)
+elif os.path.lexists(path):
+    os.remove(path)
+if case == "symlink":
+    target = os.path.join(directory, "linked-entry.json")
+    with open(target, "w") as f:
+        f.write(text)
+    os.symlink(target, path)
+elif case == "fifo":
+    os.mkfifo(path)
+elif case == "directory":
+    os.makedirs(path)
+else:
+    with open(path, "w") as f:
+        f.write(text)
