@@ -3705,6 +3705,16 @@ llvm::Error mdir::driver::validateControl(Control &control, StringRef path) {
           llvm::inconvertibleErrorCode(),
           "%s: 'unit_order = \"ON\"' cannot apply: %s", path.str().c_str(),
           why.str().c_str());
+  // The range of 'coulomb_cutoff', for every route that fills the control,
+  // not only the reader of the file (D[coulomb-cutoff]): β and the shift
+  // are never taken beyond the cutoff of the neighbor structures.
+  if (control.coulombCutoffDistance < 0.0 ||
+      !std::isfinite(control.coulombCutoffDistance) ||
+      control.coulombCutoffDistance > control.cutoffDistance)
+    return llvm::createStringError(
+        llvm::inconvertibleErrorCode(),
+        "%s: 'coulomb_cutoff' must be positive and at most 'cutoff'",
+        path.str().c_str());
   // A Coulomb cutoff below 'cutoff' (D[coulomb-cutoff]) cuts the direct sum
   // of the Gaussian kernel. What it has not been validated with is
   // refused.
