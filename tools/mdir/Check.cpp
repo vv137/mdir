@@ -522,24 +522,12 @@ static void checkCutoffJump(const Control &control, const System &system,
       !system.topology)
     return;
   // In nm, nm⁻¹, and kJ/mol, as the forces of MDIR.
-  double rc = control.cutoffDistance * units::length;
+  // The cutoff of the Coulomb direct sum (D[coulomb-cutoff]).
+  double rc = control.getCoulombCutoff() * units::length;
   if (!(rc > 0.0))
     return;
-  double beta = control.pmeAlpha / units::length;
-  if (beta == 0.0) {
-    // As the driver finds it from the tolerance (docs/pme.md).
-    double low = 0.0, high = 1.0;
-    while (std::erfc(high * rc) > control.pmeAlphaTolerance)
-      high *= 2.0;
-    for (int i = 0; i != 100; ++i) {
-      double middle = 0.5 * (low + high);
-      if (std::erfc(middle * rc) > control.pmeAlphaTolerance)
-        low = middle;
-      else
-        high = middle;
-    }
-    beta = 0.5 * (low + high);
-  }
+  // As the driver finds it from the tolerance (docs/pme.md).
+  double beta = getEwaldBeta(control);
   double product = getLargestChargeProduct(*system.topology);
   double tail = std::erfc(beta * rc);
   double slope = tail / (rc * rc) + 2.0 * beta *
@@ -598,7 +586,7 @@ static void checkCutoffJump(const Control &control, const System &system,
            "by up to the jump; the jump also degrades the conservation of "
            "energy in either precision. To derive beta from the cutoff, "
            "{7}",
-           beta * units::length, control.cutoffDistance, tail, product,
+           beta * units::length, control.getCoulombCutoff(), tail, product,
            jump, expected, shell, advice)
            .str()});
 }
@@ -630,6 +618,10 @@ static void describeRun(const Control &control, const System &system,
                   control.pressure);
   }
   std::printf("cutoff:             %g Ang\n", control.cutoffDistance);
+  // A Coulomb cutoff of its own (D[coulomb-cutoff]); without it the
+  // output is that of before.
+  if (control.splitsCoulombCutoff())
+    std::printf("coulomb cutoff:     %g Ang\n", control.getCoulombCutoff());
   std::printf("electrostatics:     %s\n", getElectrostatics(control));
   // A given Coulomb constant (D472); without the key the
   // output is that of before.

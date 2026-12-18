@@ -249,6 +249,8 @@ std::string getProgramReason(const Control &control, const System &system) {
     return "lennard_jones = \"PME\"";
   if (control.pme && control.pmeKernel != PMEKernel::Gaussian)
     return "a kernel of PME other than GAUSSIAN";
+  if (control.splitsCoulombCutoff())
+    return "a 'coulomb_cutoff' below 'cutoff'";
   if (control.frames || control.frameProduct || control.tunableGradient ||
       control.dependentTerms || control.tunables ||
       !control.observedTunables.empty() ||

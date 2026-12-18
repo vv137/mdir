@@ -368,6 +368,9 @@ struct DirectCoulombIRConfig {
   bool scalesCoulomb = false, pme = false, prolate = false;
   bool polynomialSplit = false, prolateSeries = false, shift = false, reactionField = false;
   bool shiftsAtCutoff = false;
+  /// Whether the direct sum of the Gaussian kernel stops at `cutoff`
+  /// before the cutoff of the pairs (D[coulomb-cutoff]).
+  bool cutsBefore = false;
   int continuity = 0;
   std::vector<double> farSeries;
   double beta = 0.0, cutoff = 0.0;
@@ -465,6 +468,16 @@ static mlir::Value buildDirectCoulomb(mlir::OpBuilder &builder,
     if (shift) {
       Value shiftValue = constant(std::erfc(beta * cutoff) / cutoff);
       screened = sub(screened, shiftValue);
+    }
+    if (config.cutsBefore) {
+      // Zero beyond the Coulomb cutoff, which lies within the cutoff of
+      // the pairs (D[coulomb-cutoff]). The test is on r², which the pair
+      // loops compute, and stays outside the radial function.
+      Value inside = arith::CmpFOp::create(builder, loc,
+                                           arith::CmpFPredicate::OLT,
+                                           mul(r, r), constant(cutoff * cutoff));
+      screened = arith::SelectOp::create(builder, loc, inside, screened,
+                                         constant(0.0));
     }
     return mul(fqq, screened);
   }
@@ -770,30 +783,15 @@ static int64_t getSmoothSize(int64_t least) {
 
 llvm::Error NonbondedWork::collectPME() {
   const Topology &topology = *system.topology;
-  double rc = control.cutoffDistance * units::length;
 
   if (control.pmeKernel != PMEKernel::Gaussian) {
     if (llvm::Error error = collectProlate())
       return error;
   }
 
-  // β: given, or such that erfc(β rc) is the tolerance, by bisection.
-  double beta = control.pmeAlpha / units::length;
-  if (program.pmeProlate) {
-    beta = 0.0;
-  } else if (beta == 0.0) {
-    double low = 0.0, high = 1.0;
-    while (std::erfc(high * rc) > control.pmeAlphaTolerance)
-      high *= 2.0;
-    for (int i = 0; i != 100; ++i) {
-      double middle = 0.5 * (low + high);
-      if (std::erfc(middle * rc) > control.pmeAlphaTolerance)
-        low = middle;
-      else
-        high = middle;
-    }
-    beta = 0.5 * (low + high);
-  }
+  // β: given, or such that erfc(β rc) is the tolerance, by bisection, at
+  // the cutoff of the Coulomb direct sum (D[coulomb-cutoff]).
+  double beta = program.pmeProlate ? 0.0 : getEwaldBeta(control);
 
   int64_t grid[3];
   if (program.pmeProlate) {
@@ -2207,7 +2205,10 @@ public:
         spec.reactionField = program.reactionField;
         spec.reaction = program.reactionField ? getReactionField(control)
                                               : std::pair<double, double>{};
-        spec.cutoff = cutoff;
+        // The Coulomb direct sum may stop before the Lennard-Jones
+        // (D[coulomb-cutoff]); its shift is then at its own cutoff.
+        spec.cutoff = control.getCoulombCutoff() * units::length;
+        spec.cutsBefore = control.splitsCoulombCutoff();
         spec.shiftsAtCutoff = shiftsAtCutoff;
         auto shape = getProlateTableShape(control.precision);
         spec.prolateCells = shape.first;
