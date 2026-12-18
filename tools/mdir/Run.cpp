@@ -315,7 +315,8 @@ static void addKernelChoices(
       std::string reason =
           requested == llvm::json::Value("AUTO")
               ? llvm::formatv("tiles for a grid in f32 of at least {0} "
-                              "points, the policy of {1}{2} (D282, D420)",
+                              "points, else the global atomics; "
+                              "the policy of {1}{2} (D282, D420)",
                               threshold("tile_min_points"),
                               arch.empty() ? "the default" : arch, fallback)
                     .str()
