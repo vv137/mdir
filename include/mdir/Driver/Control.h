@@ -488,6 +488,22 @@ struct Control {
   // [energy]
   double switchDistance = 10.0;
   double cutoffDistance = 12.0;
+  /// `coulomb_cutoff`: the real-space cutoff of the Coulomb direct sum of
+  /// particle mesh Ewald with the Gaussian kernel, in Å, or 0 for
+  /// `cutoff` (D[coulomb-cutoff]). Below `cutoff` the Lennard-Jones keeps
+  /// `cutoff`, and β is found at this distance.
+  double coulombCutoffDistance = 0.0;
+  /// The cutoff of the Coulomb direct sum, in Å.
+  double getCoulombCutoff() const {
+    return coulombCutoffDistance > 0.0 ? coulombCutoffDistance
+                                       : cutoffDistance;
+  }
+  /// Whether the Coulomb direct sum stops before `cutoff`. A
+  /// `coulomb_cutoff` equal to `cutoff` is the run without it, to the bit.
+  bool splitsCoulombCutoff() const {
+    return coulombCutoffDistance > 0.0 &&
+           coulombCutoffDistance < cutoffDistance;
+  }
   double pairlistDistance = 13.5;
   /// The reach of the inner list of a dual list (D114), between the cutoff
   /// and `pairlistDistance`; 0 keeps one list.
@@ -1018,6 +1034,12 @@ llvm::Expected<Control> readControl(llvm::StringRef path,
 
 /// Validate and resolve cross-field options without parsing a file.
 llvm::Error validateControl(Control &control, llvm::StringRef context);
+
+/// β of the Gaussian kernel of particle mesh Ewald, in nm⁻¹: `beta` of
+/// [pme], or the β with erfc(β r_c) = `tolerance` at the Coulomb cutoff
+/// r_c, by bisection in nm (docs/pme.md, Section 4). `cutoff` (Å), if not
+/// 0, stands for the Coulomb cutoff.
+double getEwaldBeta(const Control &control, double cutoff = 0.0);
 /// `[energy] coulomb_constant` (D472): sets the constant of
 /// `control` to the preset `name` ("MDIR", "CHARMM", or "AMBER", without
 /// regard to case), and returns false for another name.

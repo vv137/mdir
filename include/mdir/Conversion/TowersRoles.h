@@ -26,6 +26,14 @@ struct TowersRoleClass {
 struct TowersPairRoles {
   llvm::SmallVector<TowersRoleClass, 4> classes;
   std::string reason;
+  /// A squared distance `r2` of the region's units below which a part of
+  /// the region stops, a select on `r2 < nearRadius2` that yields zero
+  /// beyond (D[coulomb-cutoff]), or 0 without one.
+  double nearRadius2 = 0;
+  /// Bit k for class k: the roles that a pair at `r2 >= nearRadius2` must
+  /// share for the region to be other than zero there. Every class without
+  /// a near radius.
+  unsigned farRoles = 0;
   explicit operator bool() const { return !classes.empty(); }
 };
 

@@ -337,6 +337,15 @@ llvm::Expected<PreparedModel> mdir::model::prepare(
                  "System.dispersion to DispersionCorrection.None_");
   c.pme = s.electrostatics == Electrostatics::PME;
   c.pmeShift = s.coulombModifier == CoulombModifier::PotentialShift;
+  // As `[energy] coulomb_cutoff` (D[coulomb-cutoff]).
+  if (s.coulombCutoff) {
+    if (!positive(*s.coulombCutoff) || *s.coulombCutoff > s.cutoff)
+      return input("System.coulomb_cutoff must be positive and at most the cutoff");
+    if (!c.pme)
+      return input("System.coulomb_cutoff is the cutoff of the direct sum of "
+                   "Electrostatics.PME");
+    c.coulombCutoffDistance = *s.coulombCutoff / driver::units::length;
+  }
   // The Coulomb constant (D472); "MDIR" leaves the
   // default, the header's values.
   if (s.coulombPreset.empty())

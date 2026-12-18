@@ -533,6 +533,9 @@ PYBIND11_MODULE(_core, m) {
   });
   followsCutoff("switch_distance", &model::System::switchDistance,
                 &model::System::getSwitchDistance);
+  // The cutoff of the Coulomb direct sum of PME (D[coulomb-cutoff]).
+  followsCutoff("coulomb_cutoff", &model::System::coulombCutoff,
+                &model::System::getCoulombCutoff);
   system.def_property("pruned_distance", [](const Input<model::System> &o) -> py::object {
     if (o.value.prunedDistanceAuto) return py::cast(AutoValue{});
     return py::float_(o.value.prunedDistance);

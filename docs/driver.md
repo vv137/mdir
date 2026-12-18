@@ -316,7 +316,7 @@ Its schema begins at version 1:
 | `run.skins` | `pairlist_distance_source` and `pruned_distance_source` (`given`, `default`, or `cached`: the check measures nothing), `reason`, and `cache_key`, the key of the cache of the skins where a run reads that cache, else null with the reason in `cache_key_reason` (D401); the text output has the line `skins:` (D281, [neighbors.md](neighbors.md), Section 6.4) |
 | `run.pme` | `null` when disabled; otherwise `grid_points` (three nulls when automatic), `beta_inverse_angstrom` (`null` when automatic), `order`, `max_spacing_angstrom`, and `tolerance` |
 | `outputs` | Entries with `kind` (`log`, `energy`, `pull`, `free_energy`, `observables`, `trajectory`, `checkpoint`, `manifest`, `profile_map`), `path`, `format`, `interval_steps`, `enabled`, `at_end`, `count` and `count_of` (`rows`, `frames`, `checkpoints`, `files`; `count` is null where the run decides, as in a minimization), `exists`, and `backup`, the name under which a run keeps the file that exists (D149), or null; `path` is null for an unconfigured file, and for the log when it goes to standard output only |
-| `warnings` | Objects with `code` and `message`: `backup_limit`, `constant_expression`, `empty_selection`, `flexible_water`, `long_time_step`, `short_thermostat_period` (D163a), `brownian_step` (D163b), `charged_soft_core` (D161), `pair_tail_left_out` (D209), `unused_parameter`, `fixed_rebuild_interval`, `rebuild_interval_unused` (TOWERS, D460), `no_checkpoint`, `no_energies`, `missing_input_checkpoint`, `hdf5_unavailable`, `gpu_unavailable`, `towers_cuda_runtime` (the CUDA runtime that the setup of TOWERS needs cannot be loaded, #1157), or `pme_cutoff_jump` (D395, below). Each is reported once (`short_thermostat_period` was added twice for a run from a topology before #124), and a run whose particles come from a PDB file reports the warnings of its control file (`unused_parameter`, `constant_expression`, D158) as a run from a topology does (#129) |
+| `warnings` | Objects with `code` and `message`: `backup_limit`, `constant_expression`, `empty_selection`, `flexible_water`, `long_time_step`, `short_thermostat_period` (D163a), `brownian_step` (D163b), `charged_soft_core` (D161), `pair_tail_left_out` (D209), `unused_parameter`, `fixed_rebuild_interval`, `rebuild_interval_unused` (TOWERS, D460), `no_checkpoint`, `no_energies`, `missing_input_checkpoint`, `hdf5_unavailable`, `gpu_unavailable`, `towers_cuda_runtime` (the CUDA runtime that the setup of TOWERS needs cannot be loaded, #1157), `pme_cutoff_jump` (D395, below), or `coulomb_cutoff_error` (D[coulomb-cutoff], below). Each is reported once (`short_thermostat_period` was added twice for a run from a topology before #124), and a run whose particles come from a PDB file reports the warnings of its control file (`unused_parameter`, `constant_expression`, D158) as a run from a topology does (#129) |
 | `notes` | Objects with `code` and `message` for what a run will do that needs no change: `output_backup`, an output that exists and the name it will be kept under; `skin_cache_refused`, an entry of the cache of the skins for the run's key that is refused, and why (D401, [neighbors.md](neighbors.md), Section 6.4) |
 | `errors` | Error messages; empty on success. On failure, `system`, `run`, and `outputs` are absent |
 
@@ -348,6 +348,24 @@ box of #793 (12,600 particles, 4.5 Å with the $\beta$ of 9 Å) $\Delta F$ is
 86.4 kJ/mol/nm for O–O and the estimate is 0.94 pairs a frame; the frame
 of the issue had two, which set the forces of mixed precision apart from
 those of double by 43 and 22 kJ/mol/nm.
+
+`coulomb_cutoff_error` (D[coulomb-cutoff]) is a warning of `mdir check`
+alone, for `coulomb_cutoff` below `cutoff`. The check prints, in
+`coulomb error:` and in the JSON `run.pme.predicted_error`, the rms
+Coulomb force error that two published estimates give for $N$ charges at
+uncorrelated places: the real space
+$2 f S e^{-\beta^2 R_Q^2}/\sqrt{N R_Q V}$, $S = \sum_i q_i^2$
+[[KolafaPerram1992]](references.md#kolafaperram1992), and the mesh
+$f S\sqrt{Q/(NV)}$ with the error functional $Q$ of analytic
+differentiation ([pme.md](pme.md), Section 1.1)
+[[DesernoHolm1998]](references.md#desernoholm1998), added in
+quadrature. It prints the same for the run without the key (`predicted_error_without_coulomb_cutoff`; $\beta$ at
+`cutoff`, the grid of `max_spacing`, even where `grid` is given) and warns
+when the first is larger. The estimate is not a bound for molecular
+systems: on TYK2 and JAC in water the measured error is 0.21 to 0.39
+times it, and the factor grows with $\beta$, so it favors a split by up to
+about 30% (TYK2 at 7 Å on 96³: predicted 0.896 of the error without the
+key, measured 1.037).
 
 In a minimization, `time_step_ps`, `duration_ns`, and temperature are null;
 pressure is null without a barostat. Temperature denotes the bath, or the

@@ -1,0 +1,34 @@
+# REQUIRES: python-api, cuda
+# The Coulomb cutoff of PME below the Lennard-Jones cutoff
+# (D[coulomb-cutoff]) through `System.coulomb_cutoff`, against the CPU in
+# double precision (Inputs/coulomb_cutoff_forces.py): forces, energy and
+# virial of alanine dipeptide in OPC water on the CPU in mixed precision,
+# the GPU matrix and groups, and TOWERS with both screens and the roles ON,
+# OFF and AUTO; the shift at R_Q on the matrix and TOWERS; and TIP3P water,
+# where only the rule of the near radius turns the roles on. The key of the
+# model and its refusals are in coulomb-cutoff-python.test.
+# RUN: %mdir_python %S/Inputs/coulomb_cutoff_forces.py %S/Inputs | FileCheck %s
+# CHECK: split: {{.*}} of the rms force
+# CHECK: CPU mixed: force
+# CHECK: GPU matrix double: force
+# CHECK: GPU matrix mixed: force
+# CHECK: GPU groups mixed: force
+# CHECK: TOWERS MMA roles ON -> ON
+# CHECK: TOWERS MMA roles OFF -> OFF
+# CHECK: TOWERS MMA roles AUTO -> ON
+# CHECK: TOWERS MMA roles ON vs OFF: largest difference
+# CHECK: TOWERS SCALAR roles ON -> ON
+# CHECK: TOWERS SCALAR roles OFF -> OFF
+# CHECK: TOWERS SCALAR roles ON vs OFF: largest difference
+# CHECK: shift: {{.*}} kJ/mol
+# CHECK: GPU matrix mixed, shifted: force
+# CHECK: TOWERS MMA roles ON, shifted: force
+# CHECK: TIP3P AUTO -> ON: two particles of the setup frame share no role beyond the near radius
+# CHECK: TIP3P TOWERS roles AUTO: force
+# CHECK: TIP3P TOWERS roles ON: force
+# CHECK: TIP3P TOWERS roles OFF: force
+# CHECK: TIP3P roles ON vs OFF: largest difference
+# CHECK: TIP3P without the key: AUTO -> OFF: every two particles share a role
+# CHECK: equal to the cutoff: same forces True
+# CHECK: equal to the cutoff on the GPU:
+# CHECK: coulomb cutoff passed

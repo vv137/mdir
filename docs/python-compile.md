@@ -87,7 +87,7 @@ snake case; defaults and the supported physics subset are those of
 
 | Object | Properties |
 |---|---|
-| System | `periodic`, `cutoff`, `pairlist_distance`, `pruned_distance` (D245), `switch_distance`, `truncation`, `electrostatics`, `coulomb_modifier`, `dispersion`, `pme_alpha`, `pme_tolerance`, `pme_spacing`, `pme_grid`, `pme_order`, `pme_influence`, `analytic_bonds` (D246), `rigid_hydrogen_bonds`, `rigid_water`, `flexible_water`, `water_residues`, `pair_terms`, `tuple_terms`, `restraints`, `restraint_reference`, `tunables` (D213); read-only `dispersion_given` (D222), `particle_count`, `topology` (D221, [python-topology.md](python-topology.md)) |
+| System | `periodic`, `cutoff`, `pairlist_distance`, `pruned_distance` (D245), `switch_distance`, `truncation`, `electrostatics`, `coulomb_modifier`, `coulomb_cutoff` (D[coulomb-cutoff]), `dispersion`, `pme_alpha`, `pme_tolerance`, `pme_spacing`, `pme_grid`, `pme_order`, `pme_influence`, `analytic_bonds` (D246), `rigid_hydrogen_bonds`, `rigid_water`, `flexible_water`, `water_residues`, `pair_terms`, `tuple_terms`, `restraints`, `restraint_reference`, `tunables` (D213); read-only `dispersion_given` (D222), `particle_count`, `topology` (D221, [python-topology.md](python-topology.md)) |
 | InitialState | `positions`, `velocities`, `cell` |
 | Integrator | `method`, `friction` (D249), `timestep`, `minimize`, `minimize_step` |
 | Ensemble | `kind`, `temperature`, `thermostat`, `friction`, `chain_length` (D249), `tau_t`, `pressure`, `tau_p`, `compressibility`, `barostat_coupling`, `barostat_work`, `compressibility_z`, `surface_tension`, `surfaces` (D247), `coupling_period`, `com_period`, `seed` |

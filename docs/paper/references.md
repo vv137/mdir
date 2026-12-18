@@ -172,6 +172,13 @@ portable file format for molecular data," *Comput. Phys. Commun.* **185**,
 1546–1553 (2014).
 [doi:10.1016/j.cpc.2014.01.018](https://doi.org/10.1016/j.cpc.2014.01.018)
 
+### DesernoHolm1998
+
+M. Deserno, C. Holm, "How to mesh up Ewald sums. II. An accurate error
+estimate for the particle–particle–particle-mesh algorithm," *J. Chem.
+Phys.* **109**, 7694–7701 (1998).
+[doi:10.1063/1.477415](https://doi.org/10.1063/1.477415)
+
 ### Dickson2022
 
 C. J. Dickson, R. C. Walker, I. R. Gould, "Lipid21: Complex lipid membrane
@@ -371,6 +378,12 @@ D. E. Knuth, *The Art of Computer Programming*, Vol. 3, *Sorting and
 Searching*, 2nd ed. (Addison-Wesley, Reading, Massachusetts, 1998),
 ISBN 0-201-89685-0. No DOI; checked on 2026-10-18 against the author's
 page of the volume (www-cs-faculty.stanford.edu/~knuth/taocp.html).
+
+### KolafaPerram1992
+
+J. Kolafa, J. W. Perram, "Cutoff errors in the Ewald summation formulae
+for point charge systems," *Mol. Simul.* **9**, 351–368 (1992).
+[doi:10.1080/08927029208049126](https://doi.org/10.1080/08927029208049126)
 
 ### Krautler2001
 

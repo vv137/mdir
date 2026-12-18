@@ -177,6 +177,13 @@ private:
   void stageTypeRoles();
   Value slotRole(Value p, ArrayRef<Value> values);
   Value roleMask(Value group, Value targetRole);
+  // The screen of a region with a near radius (D[coulomb-cutoff]): the
+  // sources within the near limit that share a role, and those within the
+  // cutoff that share a role of roleInfo.farRoles.
+  bool nearScreen() const { return roleInfo && roleInfo.nearRadius2 > 0; }
+  Value limitNear;
+  void nearLimit();
+  Values roleMasks(Value group, Value targetRole);
   int64_t fixedBytes = 0;
   void stageParameters(gpu::GPUFuncOp fn);
   Value pos, id, features, bias, records, totals, keptSlots, accum, coarse;
@@ -246,7 +253,7 @@ private:
   Value screenOperand(Value x, Value z);
   Values unpackFeatures(Value pair);
   Values targetOperands(Value target);
-  Value mask(ValueRange operands, Value group, Value sourceCount);
+  Values mask(ValueRange operands, Value group, Value sourceCount);
   Value indexed(Value v, Value from) {
     return shuffle(gpu::ShuffleMode::IDX, v, from, ci(32)).first;
   }
@@ -1547,20 +1554,33 @@ Values Force::targetOperands(Value target) {
   return operands;
 }
 
-Value Force::mask(ValueRange operands, Value group, Value sc) {
+// The mask of the sources of the group within the limit, and with a near
+// radius that of those within the near limit after it: the residual
+// d^2 - limit shifted by limit - limitNear, an integer of binary32 below
+// 2^23 whose sum with the residual is exact to less than one lattice unit
+// squared, which the near limit holds in reserve (nearLimit).
+Values Force::mask(ValueRange operands, Value group, Value sc) {
+  bool near = nearScreen();
+  Value shift = near ? subf(limit, limitNear) : Value();
   if (scalarScreen) {
     Value n = minui(cx(32), subi(sc, group));
-    return forLoop(cx(0), n, cx(1), {ci(0)}, [&](Value j, ValueRange mask) {
+    Values init = near ? Values{ci(0), ci(0)} : Values{ci(0)};
+    return forLoop(cx(0), n, cx(1), init, [&](Value j, ValueRange mask) {
       Values source = unpackFeatures(load(features, {addi(group, j)}));
       Value residual = operands[4];
       for (int a = 0; a < 4; ++a)
         residual = math::FmaOp::create(b, loc, operands[a], source[a], residual);
       Value bit = shli(ci(1), indexCast(i32, j));
       Value inside = cmpf(CmpFPredicate::OLT, residual, cf(0));
-      return Values{ori(mask[0], select(inside, bit, ci(0)))};
-    })[0];
+      Values next{ori(mask[0], select(inside, bit, ci(0)))};
+      if (near) {
+        Value close = cmpf(CmpFPredicate::OLT, addf(residual, shift), cf(0));
+        next.push_back(ori(mask[1], select(close, bit, ci(0))));
+      }
+      return next;
+    });
   }
-  Value row = shrui(lane, ci(2)), bits = ci(0);
+  Value row = shrui(lane, ci(2)), bits = ci(0), nearBits = ci(0);
   auto resultTy =
       LLVM::LLVMStructType::getLiteral(context, {f32, f32, f32, f32});
   for (int q = 0; q < 4; ++q) {
@@ -1586,26 +1606,39 @@ Value Force::mask(ValueRange operands, Value group, Value sc) {
             LLVM::ExtractValueOp::create(b, loc, mma, ArrayRef<int64_t>{j}));
       // Select and sign-extend the high byte of each residual, then sum
       // four disjoint bit weights to form this fragment's nibble.
-      Value nibble = LLVM::InlineAsmOp::create(
-                         b, loc, TypeRange{i32}, result,
-                         "{ .reg .b32 a,b,c; prmt.b32 a,$1,$2,0xfb; prmt.b32 "
-                         "b,$3,$4,0xfb; "
-                         "prmt.b32 c,a,b,0x5410; and.b32 c,c,0x08040201; "
-                         "dp4a.u32.u32 $0,c,0x01010101,0; }",
-                         "=r,f,f,f,f", false, false, LLVM::TailCallKind::None,
-                         LLVM::AsmDialectAttr(), ArrayAttr())
-                         .getResult(0);
-      bits = ori(bits, shli(nibble, ci(8 * q + 4 * h)));
+      auto nibble = [&](ValueRange residuals) {
+        return LLVM::InlineAsmOp::create(
+                   b, loc, TypeRange{i32}, residuals,
+                   "{ .reg .b32 a,b,c; prmt.b32 a,$1,$2,0xfb; prmt.b32 "
+                   "b,$3,$4,0xfb; "
+                   "prmt.b32 c,a,b,0x5410; and.b32 c,c,0x08040201; "
+                   "dp4a.u32.u32 $0,c,0x01010101,0; }",
+                   "=r,f,f,f,f", false, false, LLVM::TailCallKind::None,
+                   LLVM::AsmDialectAttr(), ArrayAttr())
+            .getResult(0);
+      };
+      bits = ori(bits, shli(nibble(result), ci(8 * q + 4 * h)));
+      if (near) {
+        Values shifted;
+        for (Value x : result)
+          shifted.push_back(addf(x, shift));
+        nearBits = ori(nearBits, shli(nibble(shifted), ci(8 * q + 4 * h)));
+      }
     }
   }
-  for (int d : {1, 2}) {
-    Value lo = ci(d == 1 ? 0x33333333 : 0x0f0f0f0f), hi = xori(lo, ci(-1));
-    Value other = shuffle(gpu::ShuffleMode::XOR, bits, ci(d), ci(32)).first;
-    bits = select(cmpi(CmpIPredicate::ne, andi(lane, ci(d)), ci(0)),
-                  ori(andi(bits, hi), shrui(andi(other, hi), ci(2 * d))),
-                  ori(andi(bits, lo), shli(andi(other, lo), ci(2 * d))));
-  }
-  return bits;
+  auto transpose = [&](Value bits) {
+    for (int d : {1, 2}) {
+      Value lo = ci(d == 1 ? 0x33333333 : 0x0f0f0f0f), hi = xori(lo, ci(-1));
+      Value other = shuffle(gpu::ShuffleMode::XOR, bits, ci(d), ci(32)).first;
+      bits = select(cmpi(CmpIPredicate::ne, andi(lane, ci(d)), ci(0)),
+                    ori(andi(bits, hi), shrui(andi(other, hi), ci(2 * d))),
+                    ori(andi(bits, lo), shli(andi(other, lo), ci(2 * d))));
+    }
+    return bits;
+  };
+  if (near)
+    return {transpose(bits), transpose(nearBits)};
+  return {transpose(bits)};
 }
 
 // One observer per tower. Each row contains the eight phase cycle sums,
@@ -1665,6 +1698,42 @@ Value Force::roleMask(Value group, Value targetRole) {
     allowed = ori(allowed, select(has(target), votes, ci(0)));
   }
   return allowed;
+}
+
+// roleMask, and the sources that share a role of roleInfo.farRoles with
+// the lane's target, from the same ballots (D[coulomb-cutoff]).
+Values Force::roleMasks(Value group, Value targetRole) {
+  Value slot = minui(addi(group, indexCast(index, lane)), cx(panel - 1));
+  Value source = arith::ExtUIOp::create(b, loc, i32, load(roles, {slot}));
+  Value target = arith::ExtUIOp::create(b, loc, i32, targetRole);
+  Value allowed = ci(0), far = ci(0);
+  for (int k = 0; k < int(roleInfo.classes.size()); ++k) {
+    auto has = [&](Value r) {
+      return cmpi(CmpIPredicate::ne, andi(r, ci(1 << k)), ci(0));
+    };
+    Value votes = select(has(target), emitWarpBallot(b, loc, has(source)),
+                         ci(0));
+    allowed = ori(allowed, votes);
+    if (roleInfo.farRoles >> k & 1)
+      far = ori(far, votes);
+  }
+  return {allowed, far};
+}
+
+// The near limit: as `limit` at the near radius, with the margin of
+// `limit` bounded from above by sqrt(limit - 1) - r_c scale, and one unit of
+// the squared lattice more for the shifted residual of `mask`.
+void Force::nearLimit() {
+  if (!nearScreen())
+    return;
+  double rc = term.getCutoff().convertToDouble();
+  double near = std::sqrt(roleInfo.nearRadius2);
+  Value outer = mulf(math::SqrtOp::create(b, loc, subf(limit, cf(1))),
+                     cf(1 + 0x1p-20));
+  Value margin = maxnumf(cf(0), subf(outer, mulf(cf(rc), scale)));
+  Value r = addf(mulf(cf(near), scale), margin);
+  limitNear = minnumf(limit, addf(math::CeilOp::create(b, loc, mulf(r, r)),
+                                   cf(2)));
 }
 
 // The types whose row or column of a table role has an entry that is not
@@ -1827,13 +1896,16 @@ Value Force::visitTile(Value sc, Value tc, Value sb, Value tb, Value home,
       Value left = maxsi(ci(0), subi(indexCast(i32, low), first));
       Value right =
           maxsi(ci(0), subi(addi(first, ci(32)), indexCast(i32, high)));
-      Value m = ifElse(
-          {i32},
+      Values masked = ifElse(
+          nearScreen() ? SmallVector<Type>{i32, i32} : SmallVector<Type>{i32},
           observer()
               ? cmpi(CmpIPredicate::ult, cx(32 * j), sc)
               : andi(warpActive, cmpi(CmpIPredicate::ult, cx(32 * j), sc)),
-          [&] { return Values{mask(operands, cx(32 * j), sc)}; },
-          [&] { return Values{ci(0)}; })[0];
+          [&] { return mask(operands, cx(32 * j), sc); },
+          [&] {
+            return nearScreen() ? Values{ci(0), ci(0)} : Values{ci(0)};
+          });
+      Value m = masked[0];
       // PTX shifts by the word width or more return zero for an empty interval.
       Value range =
           LLVM::InlineAsmOp::create(
@@ -1844,8 +1916,15 @@ Value Force::visitTile(Value sc, Value tc, Value sb, Value tb, Value home,
               LLVM::AsmDialectAttr(), ArrayAttr())
               .getResult(0);
       m = select(keep, andi(m, range), ci(0));
-      if (roles)
+      if (nearScreen()) {
+        // Within the near limit a pair shares a role; beyond it, within
+        // the cutoff, a role of the far roles (D[coulomb-cutoff]).
+        Values allowed = roleMasks(cx(32 * j), targetRole);
+        Value near = andi(masked[1], m);
+        m = ori(andi(near, allowed[0]), andi(m, allowed[1]));
+      } else if (roles) {
         m = andi(m, roleMask(cx(32 * j), targetRole));
+      }
       masks.push_back(m);
       counts = addi(counts, addi(select(cmpi(CmpIPredicate::ne, m, ci(0)),
                                         ci(1 << 18), ci(0)),
@@ -2617,6 +2696,7 @@ void Force::device(LLVM::GlobalOp recordsGlobal, TypeRange entryTypes,
     limit = load(geometry, {cx(5)});
   } else
     screenConstants(geometry);
+  nearLimit();
   if (stagesGeometry())
     blockGeometry = shared(fn, {blockGeometryWords()}, f32);
   owner = gpu::BlockIdOp::create(b, loc, gpu::Dimension::x);

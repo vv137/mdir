@@ -9,6 +9,7 @@
 #include "mdir/Driver/Cell.h"
 #include "mdir/Driver/Checkpoint.h"
 #include "mdir/Driver/Control.h"
+#include "mdir/Driver/Influence.h"
 #include "mdir/Driver/Output.h"
 #include "mdir/Driver/RigidGroups.h"
 #include "mdir/Driver/RigidUnits.h"
@@ -522,24 +523,12 @@ static void checkCutoffJump(const Control &control, const System &system,
       !system.topology)
     return;
   // In nm, nm⁻¹, and kJ/mol, as the forces of MDIR.
-  double rc = control.cutoffDistance * units::length;
+  // The cutoff of the Coulomb direct sum (D[coulomb-cutoff]).
+  double rc = control.getCoulombCutoff() * units::length;
   if (!(rc > 0.0))
     return;
-  double beta = control.pmeAlpha / units::length;
-  if (beta == 0.0) {
-    // As the driver finds it from the tolerance (docs/pme.md).
-    double low = 0.0, high = 1.0;
-    while (std::erfc(high * rc) > control.pmeAlphaTolerance)
-      high *= 2.0;
-    for (int i = 0; i != 100; ++i) {
-      double middle = 0.5 * (low + high);
-      if (std::erfc(middle * rc) > control.pmeAlphaTolerance)
-        low = middle;
-      else
-        high = middle;
-    }
-    beta = 0.5 * (low + high);
-  }
+  // As the driver finds it from the tolerance (docs/pme.md).
+  double beta = getEwaldBeta(control);
   double product = getLargestChargeProduct(*system.topology);
   double tail = std::erfc(beta * rc);
   double slope = tail / (rc * rc) + 2.0 * beta *
@@ -598,8 +587,97 @@ static void checkCutoffJump(const Control &control, const System &system,
            "by up to the jump; the jump also degrades the conservation of "
            "energy in either precision. To derive beta from the cutoff, "
            "{7}",
-           beta * units::length, control.cutoffDistance, tail, product,
+           beta * units::length, control.getCoulombCutoff(), tail, product,
            jump, expected, shell, advice)
+           .str()});
+}
+
+namespace {
+/// The predicted rms force error of the Coulomb sum of particle mesh Ewald
+/// (D[coulomb-cutoff]), in kJ/mol/nm: the real-space part of Kolafa and
+/// Perram [KolafaPerram1992], 2 S exp(−β² r_c²)/√(N r_c V),
+/// and the mesh part of Deserno and Holm [DesernoHolm1998], S √(Q/(N V)),
+/// with S = Σ q² and Q of mdir::influence::getGaussianMeshError, for N charges at
+/// uncorrelated places, times the Coulomb constant.
+struct ErrorEstimate {
+  double real = 0.0, mesh = 0.0;
+  int64_t grid[3] = {0, 0, 0};
+  double beta = 0.0; // Å⁻¹
+  double total() const { return std::hypot(real, mesh); }
+};
+} // namespace
+
+/// The estimate at the Coulomb cutoff `cutoff` (Å) on the grid of the run,
+/// or, with `spaced`, on the grid of `max_spacing` alone; none for a
+/// triclinic cell or the prolate kernel.
+static std::optional<ErrorEstimate>
+estimateCoulombError(const Control &control, const System &system,
+                     double cutoff, bool spaced) {
+  if (!control.pme || control.pmeKernel != PMEKernel::Gaussian ||
+      !system.topology || system.tilt[0] != 0.0 || system.tilt[1] != 0.0 ||
+      system.tilt[2] != 0.0)
+    return std::nullopt;
+  ErrorEstimate estimate;
+  double edges[3];
+  for (int k = 0; k != 3; ++k) {
+    edges[k] = system.box[k];
+    // As NonbondedWork::collectMesh sizes the grid.
+    double edge = system.inputBox[k] > 0.0 ? system.inputBox[k] : system.box[k];
+    estimate.grid[k] =
+        !spaced && control.pmeGrid[k] > 0
+            ? control.pmeGrid[k]
+            : mdir::influence::getSmoothSize(static_cast<int64_t>(std::ceil(
+                  edge / (control.pmeMaxSpacing * units::length) - 1e-9)));
+  }
+  if (!(edges[0] > 0.0 && edges[1] > 0.0 && edges[2] > 0.0))
+    return std::nullopt;
+  double beta = getEwaldBeta(control, cutoff), rc = cutoff * units::length;
+  estimate.beta = beta * units::length;
+  double squares = 0.0;
+  for (double q : system.topology->charges)
+    squares += q * q;
+  double count = static_cast<double>(system.topology->charges.size());
+  double volume = edges[0] * edges[1] * edges[2];
+  mdir::influence::GaussianInfluence kind =
+      control.pmeInfluence == PMEInfluence::P3M ? mdir::influence::GaussianInfluence::P3M
+      : control.pmeInfluence == PMEInfluence::Optimal
+          ? mdir::influence::GaussianInfluence::Optimal
+          : mdir::influence::GaussianInfluence::SPME;
+  double q = mdir::influence::getGaussianMeshError(control.pmeOrder, edges,
+                                             estimate.grid, beta, kind);
+  double f = control.coulombInternal;
+  estimate.real = f * 2.0 * squares * std::exp(-beta * beta * rc * rc) /
+                  std::sqrt(count * rc * volume);
+  estimate.mesh = f * squares * std::sqrt(q / (count * volume));
+  return estimate;
+}
+
+/// With `coulomb_cutoff` below `cutoff`, warns when the predicted error
+/// exceeds that of the run without it: β at `cutoff` and the grid of
+/// `max_spacing` (D[coulomb-cutoff]).
+static void checkCoulombCutoffError(const Control &control,
+                                    const System &system,
+                                    std::vector<Warning> &warnings) {
+  if (!control.splitsCoulombCutoff())
+    return;
+  auto split = estimateCoulombError(control, system, control.getCoulombCutoff(),
+                                    /*spaced=*/false);
+  auto whole = estimateCoulombError(control, system, control.cutoffDistance,
+                                    /*spaced=*/true);
+  if (!split || !whole || !(split->total() > whole->total()))
+    return;
+  warnings.push_back(
+      {"coulomb_cutoff_error",
+       llvm::formatv(
+           "the predicted rms Coulomb force error at coulomb_cutoff = {0} Ang "
+           "on the grid {1}x{2}x{3} is {4:E2} kJ/mol/nm, {5:F2} times the "
+           "{6:E2} kJ/mol/nm of the run without coulomb_cutoff (cutoff {7} "
+           "Ang, grid {8}x{9}x{10}); a finer 'grid' or a smaller "
+           "'max_spacing' of [pme] lowers it",
+           control.getCoulombCutoff(), split->grid[0], split->grid[1],
+           split->grid[2], split->total(), split->total() / whole->total(),
+           whole->total(), control.cutoffDistance, whole->grid[0],
+           whole->grid[1], whole->grid[2])
            .str()});
 }
 
@@ -630,6 +708,30 @@ static void describeRun(const Control &control, const System &system,
                   control.pressure);
   }
   std::printf("cutoff:             %g Ang\n", control.cutoffDistance);
+  // A Coulomb cutoff of its own (D[coulomb-cutoff]); without it the
+  // output is that of before.
+  if (control.splitsCoulombCutoff()) {
+    std::printf("coulomb cutoff:     %g Ang\n", control.getCoulombCutoff());
+    // The predicted rms Coulomb force error, and that of the run without
+    // the key (D[coulomb-cutoff]).
+    auto split = estimateCoulombError(control, system,
+                                      control.getCoulombCutoff(), false);
+    auto whole = estimateCoulombError(control, system, control.cutoffDistance,
+                                      true);
+    if (split && whole)
+      std::printf("coulomb error:      predicted rms %.3e kJ/mol/nm (real "
+                  "space %.3e, mesh %.3e, beta %.6f Ang^-1, grid %lldx%lldx%lld); "
+                  "without coulomb_cutoff %.3e (beta %.6f, grid %lldx%lldx%lld)\n",
+                  split->total(), split->real, split->mesh, split->beta,
+                  static_cast<long long>(split->grid[0]),
+                  static_cast<long long>(split->grid[1]),
+                  static_cast<long long>(split->grid[2]), whole->total(),
+                  whole->beta, static_cast<long long>(whole->grid[0]),
+                  static_cast<long long>(whole->grid[1]),
+                  static_cast<long long>(whole->grid[2]));
+    else
+      std::printf("coulomb error:      not predicted (a triclinic cell)\n");
+  }
   std::printf("electrostatics:     %s\n", getElectrostatics(control));
   // A given Coulomb constant (D472); without the key the
   // output is that of before.
@@ -858,6 +960,23 @@ static llvm::json::Object makeJSON(const Control &control, const System &system,
         {"beta_inverse_angstrom", control.pmeAlpha > 0 ? Value(control.pmeAlpha)
                                                        : Value(nullptr)},
         {"tolerance", control.pmeAlphaTolerance}};
+    // D[coulomb-cutoff]: only with the key below the cutoff.
+    if (control.splitsCoulombCutoff()) {
+      auto record = [](const std::optional<ErrorEstimate> &e) -> Value {
+        if (!e)
+          return nullptr;
+        return Object{{"rms_kj_mol_nm", e->total()},
+                      {"real_space_kj_mol_nm", e->real},
+                      {"mesh_kj_mol_nm", e->mesh},
+                      {"beta_inverse_angstrom", e->beta},
+                      {"grid_points", Array{e->grid[0], e->grid[1], e->grid[2]}}};
+      };
+      (*run.getObject("pme"))["coulomb_cutoff_angstrom"] = control.getCoulombCutoff();
+      (*run.getObject("pme"))["predicted_error"] = record(
+          estimateCoulombError(control, system, control.getCoulombCutoff(), false));
+      (*run.getObject("pme"))["predicted_error_without_coulomb_cutoff"] = record(
+          estimateCoulombError(control, system, control.cutoffDistance, true));
+    }
   }
   Array outputs, warnings, notes;
   for (const OutputFile &output : report.outputs)
@@ -957,6 +1076,7 @@ int mdir::tool::checkControl(llvm::StringRef controlFile, bool json) {
          "mdir run refuses the setup of TOWERS here: launch resources need "
          "a CUDA device: " + *towersRuntimeRefusal});
   checkCutoffJump(*control, *system, report.warnings);
+  checkCoulombCutoffError(*control, *system, report.warnings);
   for (const auto &[code, message] : control->rigidUnitsRoute.warnings)
     report.warnings.push_back({code, message});
   for (const auto &[code, message] : control->barostatWorkChoice.warnings)
