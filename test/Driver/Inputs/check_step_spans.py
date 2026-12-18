@@ -168,10 +168,14 @@ bitwise(default, refused, "refused update")
 print("refused update: bitwise")
 
 # A layout of arguments that the driver did not give in full (injected):
-# no launch is recorded, and the results stay bitwise.
+# no launch of a kernel is recorded, and the results stay bitwise. The
+# transforms of cuFFT are recorded without a layout, so two of them that no
+# kernel separates still make a graph: since the tables of PME are computed
+# only on a change of their inputs (D[pme-tables-on-cell-change]), one such
+# span is left, and the graphs made are counted from the transforms alone.
 partial = run("layout-fault", "SPANS", env={"MDRT_SPANS_LAYOUT_FAULT": "1"})
 assert partial["unrecorded"] and partial["unrecorded"] > 0, partial["unrecorded"]
-assert partial["spans"] is None or partial["spans"][2] == 0, partial["spans"]
+assert partial["spans"] is None or partial["spans"][2] <= 1, partial["spans"]
 bitwise(default, partial, "layout")
 print("layout: bitwise")
 

@@ -276,13 +276,17 @@ barostat the diagonal (Section 6.4).
 
 **Separable factors** (D104). For an orthorhombic cell the Gaussian
 factorizes, $e^{-\pi^2m^2/\beta^2} = \prod_a e^{-\pi^2m_a^2/\beta^2}$, and
-so does $B$. A kernel therefore computes, at each evaluation, for each
+so does $B$. A kernel therefore computes, for each
 point of each edge, $m_a$, $m_a^2$, and $t_a = e^{-\pi^2m_a^2/\beta^2}
 \lvert b_a\rvert^2$ (the first edge also times $f/(\pi V)$), in f64,
 each rounded once to the type of the grid; the product with the
 transform then needs $BC = t_1t_2t_3/m^2$ and no exponential per point.
-The tables follow the cell under a barostat at the cost of one small
-kernel, 3 µs a step on Cellulose.
+The tables depend on the cell, $\beta$, $f$, the grid, and the moduli
+alone, so a device computes them only when one of these changed since
+their last computation (D[pme-tables-on-cell-change]): once a run at a
+fixed cell, and after each change of the cell under a barostat, at the
+cost of one small kernel (3 µs on Cellulose when D104 was measured,
+1.5 µs on TYK2 on an RTX 4090).
 
 ## 5.3 On a device
 

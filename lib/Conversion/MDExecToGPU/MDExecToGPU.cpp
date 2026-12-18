@@ -59,6 +59,7 @@
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/MapVector.h"
+#include "llvm/Support/xxhash.h"
 
 using namespace mlir;
 using namespace mdir;
@@ -962,6 +963,18 @@ private:
                                     int64_t order, bool listed,
                                     int64_t tiles = 0);
   LogicalResult lowerReciprocal(md_exec::ReciprocalOp op);
+  /// Whether the PME tables in `tables` must be computed again for
+  /// `inputs` (D[pme-tables-on-cell-change]): an i1 of the host, true
+  /// unless the inputs of their last computation were these, bit for bit.
+  /// `record` stores the inputs after the tables are computed.
+  Value tablesStale(OpBuilder &builder, Location loc, Value tables,
+                    ArrayRef<Value> inputs);
+  void recordTables(OpBuilder &builder, Location loc, Value tables,
+                    ArrayRef<Value> inputs);
+  /// The inputs of the last computation of each buffer of PME tables:
+  /// a word that says whether there was one, then the words of the inputs,
+  /// in the memory of the host where the function begins.
+  llvm::DenseMap<Value, Value> tablesInputs;
   LogicalResult inlineFrameReadbacks(func::FuncOp function);
   LogicalResult lowerLinearTransform(md_exec::LinearTransformOp op);
 
@@ -6118,6 +6131,61 @@ static void recordFFTPlan(ModuleOp module, md_exec::ReciprocalOp op,
   }
 }
 
+Value Lowering::tablesStale(OpBuilder &builder, Location loc, Value tables,
+                           ArrayRef<Value> inputs) {
+  Type wide = builder.getI64Type();
+  Value &memory = tablesInputs[tables];
+  if (!memory) {
+    // Where the function begins, with no computation yet: each call of the
+    // function computes the tables at its first evaluation.
+    Block &entry = current.getBody().front();
+    OpBuilder start(&entry, entry.begin());
+    memory = memref::AllocaOp::create(
+        start, loc,
+        MemRefType::get({static_cast<int64_t>(inputs.size()) + 1}, wide));
+    memref::StoreOp::create(
+        start, loc,
+        arith::ConstantOp::create(start, loc, wide, start.getI64IntegerAttr(0)),
+        memory, ValueRange{createIndex(start, loc, 0)});
+  }
+  if (cast<MemRefType>(memory.getType()).getNumElements() !=
+      static_cast<int64_t>(inputs.size()) + 1)
+    return arith::ConstantOp::create(builder, loc, builder.getBoolAttr(true));
+  Value same = arith::CmpIOp::create(
+      builder, loc, arith::CmpIPredicate::ne,
+      memref::LoadOp::create(builder, loc, memory,
+                             ValueRange{createIndex(builder, loc, 0)}),
+      arith::ConstantOp::create(builder, loc, wide,
+                                builder.getI64IntegerAttr(0)));
+  for (auto [i, input] : llvm::enumerate(inputs)) {
+    Value last = memref::LoadOp::create(
+        builder, loc, memory, ValueRange{createIndex(builder, loc, i + 1)});
+    same = arith::AndIOp::create(
+        builder, loc, same,
+        arith::CmpIOp::create(builder, loc, arith::CmpIPredicate::eq, last,
+                              input));
+  }
+  return arith::XOrIOp::create(
+      builder, loc, same,
+      arith::ConstantOp::create(builder, loc, builder.getBoolAttr(true)));
+}
+
+void Lowering::recordTables(OpBuilder &builder, Location loc, Value tables,
+                            ArrayRef<Value> inputs) {
+  Value memory = tablesInputs.lookup(tables);
+  if (!memory || cast<MemRefType>(memory.getType()).getNumElements() !=
+                     static_cast<int64_t>(inputs.size()) + 1)
+    return;
+  for (auto [i, input] : llvm::enumerate(inputs))
+    memref::StoreOp::create(builder, loc, input, memory,
+                            ValueRange{createIndex(builder, loc, i + 1)});
+  memref::StoreOp::create(
+      builder, loc,
+      arith::ConstantOp::create(builder, loc, builder.getI64Type(),
+                                builder.getI64IntegerAttr(1)),
+      memory, ValueRange{createIndex(builder, loc, 0)});
+}
+
 LogicalResult Lowering::lowerReciprocal(md_exec::ReciprocalOp op) {
   if (!op.isStorageForm() || !isDeviceType(op.getPositions().getType()))
     return op->emitOpError()
@@ -6226,12 +6294,72 @@ LogicalResult Lowering::lowerReciprocal(md_exec::ReciprocalOp op) {
                                    static_cast<bool>(listed), tiles)))
       return failure();
   }
-  bool radial = op.getProlate();
-  bool prolateWindow = radial && !op.getSplineAssignment();
   if (op.getScratch().size() <= 5)
     return op->emitOpError()
            << "expected a buffer for the factors of the influence function";
   Value tables = op.getScratch()[5];
+  // The tables depend on the cell, the splitting parameter, the Coulomb
+  // constant, the grid, and the moduli of the window alone; an evaluation
+  // computes them only when these differ from those of the last computation
+  // into the same buffer (D[pme-tables-on-cell-change]): at a fixed cell,
+  // once per call of the program. Graph replay of TOWERS steps (D439,
+  // D450) captures the host's decisions once, so a module made for it
+  // computes them at every evaluation, as before.
+  bool radial = op.getProlate();
+  bool prolateWindow = radial && !op.getSplineAssignment();
+  // The sum of the dispersion multiplies by an influence function of its
+  // own (D162); it spreads and gathers as the Coulomb sum does.
+  std::string kind = op.getDispersion() ? "_dispersion" : "";
+  // Influence "P3M" (D304) takes tables and a product with the
+  // virial of its own; its tables give `scale` eq. 2.28 as they are.
+  std::string tabled = op.getP3m() ? "_p3m" : kind;
+  std::string tableKernel = prolateWindow ? "mdrt_gpu_pme_prolate_tables"
+                            : radial      ? "mdrt_gpu_pme_radial_spline_tables"
+                                          : "mdrt_gpu_pme_tables" + tabled;
+  Value staleTables;
+  SmallVector<Value> tableInputs;
+  if (!module->hasAttr("mdir.towers_dt")) {
+    Type wide = builder.getI64Type();
+    auto word = [&](int64_t value) -> Value {
+      return arith::ConstantOp::create(builder, loc, wide,
+                                       builder.getI64IntegerAttr(value));
+    };
+    // The kernels that write the buffer, by name, and the constants.
+    std::string writers = getPMEInstanceName(
+        (tableKernel + (tilted ? "_triclinic" : "") +
+         (prolateWindow ? "+coefficients" : "")),
+        position, charge, force, op.getOrder());
+    tableInputs.push_back(
+        word(static_cast<int64_t>(llvm::xxh3_64bits(writers))));
+    tableInputs.push_back(word(static_cast<int64_t>(
+        op.getBeta().bitcastToAPInt().getZExtValue())));
+    tableInputs.push_back(word(static_cast<int64_t>(
+        op.getCoulomb().bitcastToAPInt().getZExtValue())));
+    for (int64_t points : grid)
+      tableInputs.push_back(word(points));
+    Value moduli = memref::ExtractAlignedPointerAsIndexOp::create(
+        builder, loc, op.getModuli());
+    tableInputs.push_back(arith::IndexCastOp::create(builder, loc, wide, moduli));
+    auto cell = cast<VectorType>(box.getType());
+    for (int64_t i = 0; i != cell.getNumElements(); ++i)
+      tableInputs.push_back(arith::BitcastOp::create(
+          builder, loc, wide, vector::ExtractOp::create(builder, loc, box, i)));
+    staleTables = tablesStale(builder, loc, tables, tableInputs);
+  }
+  // Emits `emit` where the tables are computed: under the test above.
+  auto computeTables = [&](llvm::function_ref<void()> emit, bool last) {
+    if (!staleTables) {
+      emit();
+      return;
+    }
+    auto gate = scf::IfOp::create(builder, loc, staleTables,
+                                  /*withElseRegion=*/false);
+    OpBuilder::InsertionGuard guard(builder);
+    builder.setInsertionPoint(gate.thenYield());
+    emit();
+    if (last)
+      recordTables(builder, loc, tables, tableInputs);
+  };
   // The charges in fixed point where the spreading is `fixed_order` (the
   // deterministic mode), then converted;
   // by default with floating-point atomics, straight to the grid (D84).
@@ -6242,9 +6370,13 @@ LogicalResult Lowering::lowerReciprocal(md_exec::ReciprocalOp op) {
   // entries of the list, and the tiles.
   std::string edge = std::to_string(tiles);
   if (prolateWindow) {
-    func::CallOp::create(builder, loc,
-                         instance("mdrt_gpu_pme_prolate_coefficients"),
-                         ValueRange{op.getModuli(), tables, k1, k2, k3});
+    computeTables(
+        [&] {
+          func::CallOp::create(builder, loc,
+                               instance("mdrt_gpu_pme_prolate_coefficients"),
+                               ValueRange{op.getModuli(), tables, k1, k2, k3});
+        },
+        /*last=*/false);
     func::CallOp::create(builder, loc, instance("mdrt_gpu_pme_prolate_places"),
                          ValueRange{positions, box, weights, k1, k2, k3});
     // The list follows the charges in the kernels that take it.
@@ -6334,15 +6466,6 @@ LogicalResult Lowering::lowerReciprocal(md_exec::ReciprocalOp op) {
   // Without its energy and virial, a step only scales the transform, and
   // the host need not wait for the sums of the rows.
   // The factors of the influence function along the edges first (D104).
-  // The sum of the dispersion multiplies by an influence function of its
-  // own (D162); it spreads and gathers as the Coulomb sum does.
-  std::string kind = op.getDispersion() ? "_dispersion" : "";
-  // Influence "P3M" (D304) takes tables and a product with the
-  // virial of its own; its tables give `scale` eq. 2.28 as they are.
-  std::string tabled = op.getP3m() ? "_p3m" : kind;
-  std::string tableKernel = prolateWindow ? "mdrt_gpu_pme_prolate_tables"
-                            : radial      ? "mdrt_gpu_pme_radial_spline_tables"
-                                          : "mdrt_gpu_pme_tables" + tabled;
   func::CallOp convolve;
   auto pitch = op->getAttrOfType<IntegerAttr>("md_exec.fft_pitch");
   bool forceOnly = op.getEnergy().use_empty() && op.getVirial().use_empty();
@@ -6380,9 +6503,13 @@ LogicalResult Lowering::lowerReciprocal(md_exec::ReciprocalOp op) {
   else if (!forceOnly && (grid[2] / 2 + 8) / 8 > grid[0])
     fallback = "insufficient block partial storage";
   if (fallback.empty()) {
-    func::CallOp::create(
-        builder, loc, instance(tableKernel),
-        ValueRange{op.getModuli(), tables, box, beta, coulomb, k1, k2, k3});
+    computeTables(
+        [&] {
+          func::CallOp::create(builder, loc, instance(tableKernel),
+                               ValueRange{op.getModuli(), tables, box, beta,
+                                          coulomb, k1, k2, k3});
+        },
+        /*last=*/true);
     std::string name = "mdrt_gpu_pme_axis_fft_" + std::to_string(grid[0]) +
                        "x" + std::to_string(grid[1]) + "x" +
                        std::to_string(grid[2]);
@@ -6442,9 +6569,13 @@ LogicalResult Lowering::lowerReciprocal(md_exec::ReciprocalOp op) {
       function->setAttr("llvm.emit_c_interface", builder.getUnitAttr());
     func::CallOp::create(builder, loc, forward,
                          ValueRange{real, complex, sizes[0], sizes[1], sizes[2]});
-    func::CallOp::create(
-        builder, loc, instance(tableKernel),
-        ValueRange{op.getModuli(), tables, box, beta, coulomb, k1, k2, k3});
+    computeTables(
+        [&] {
+          func::CallOp::create(builder, loc, instance(tableKernel),
+                               ValueRange{op.getModuli(), tables, box, beta,
+                                          coulomb, k1, k2, k3});
+        },
+        /*last=*/true);
     bool fuse = false;
 #ifdef MDIR_PME_CALLBACK
     // The callback indexes three table rows per axis with unsigned offsets.
