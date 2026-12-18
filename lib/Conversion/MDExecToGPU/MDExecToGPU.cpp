@@ -6485,8 +6485,8 @@ LogicalResult Lowering::lowerReciprocal(md_exec::ReciprocalOp op) {
     fallback = "requires f64 positions";
   else if (!radial && op.getOrder() != 4)
     fallback = "unqualified spline order";
-  else if (op.getDispersion() || op.getP3m())
-    fallback = "requires Gaussian influence";
+  else if (op.getDispersion())
+    fallback = "requires Gaussian or P3M influence";
   else if (radial && request != "on" && tilted && !isFoldingFFTMesh(grid))
     fallback = "unqualified triclinic mesh";
   else if (radial && request == "auto" && !tilted && isFoldingFFTMesh(grid))
@@ -6515,6 +6515,8 @@ LogicalResult Lowering::lowerReciprocal(md_exec::ReciprocalOp op) {
                        std::to_string(grid[2]);
     if (radial)
       name += "_prolate";
+    if (op.getP3m())
+      name += "_p3m";
     if (!narrowGrid)
       name += "_f64";
     if (tilted)
@@ -6527,7 +6529,7 @@ LogicalResult Lowering::lowerReciprocal(md_exec::ReciprocalOp op) {
       DevicePME emitter(stages, module, position, charge, force, op.getOrder(),
                         32);
       fn = emitter.emitAxisFFT(name, grid, pitch.getInt(), !forceOnly, tilted,
-                               radial);
+                               radial, op.getP3m());
     }
     StringRef reason = "supported mixed-radix mesh";
     if (request == "auto") {

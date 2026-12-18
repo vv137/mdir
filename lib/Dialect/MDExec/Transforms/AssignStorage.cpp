@@ -1473,7 +1473,7 @@ LogicalResult Assignment::convertReciprocal(ReciprocalOp op, Scope &scope) {
       requestAxis && onDevice &&
       cast<MemRefType>(positions.getType()).getElementType().isF64() &&
       (op.getOrder() == 4 || op.getProlate()) && !fixedOrder &&
-      !op.getPotential() && !op.getP3m() && !op.getDispersion() &&
+      !op.getPotential() && !op.getDispersion() &&
       kernels::supportsAxisFFT(grid);
   if (pitched)
     half = grid[0] * grid[1] * kernels::axisFFTPitch(grid[2]);

@@ -1,0 +1,15 @@
+# Influence "P3M" (D304) in the generated five-pass transform (D435, D451,
+# D[p3m-fused-fft]): energy, forces, and the nine components of the virial
+# against the separate product after cuFFT and against an independent direct
+# DFT with the sums over the aliases, whose virial is the difference of the
+# energy under each strain. In double precision the two products agree to
+# 2e-12 of the largest value: a wrong row of the tables of the edges would
+# fail.
+# REQUIRES: cuda, python-api
+# RUN: rm -rf %t
+# RUN: env OPENBLAS_NUM_THREADS=1 %mdir_python %S/pme-p3m-axis-fft.py %t %mlir_c_runner_utils,%mdrt,%mdrt_cuda mdir-opt | FileCheck %s
+# CHECK: mesh (8, 9, 12)
+# CHECK: double axis / double cuFFT virial
+# CHECK: force-only axis forces / direct DFT ok
+# CHECK: mesh (15, 7, 10)
+# CHECK: force-only axis forces / direct DFT ok
