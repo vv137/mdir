@@ -1,6 +1,7 @@
 """The build part of the key of the cache of the skins (D401):
-the lines between the format (`mdir skins 2`) and the version, as a hash,
-and whether they name the image.
+the lines between the formats (`mdir choices 1`, `dimension skins 3`,
+D[choice-planner-record]) and the device, as a hash, and whether they name
+the image.
 
 Usage: skin_salt.py python ROOT   (the key of `Program.plan`, the dipeptide
                                    on a GPU with the groups, where a run
@@ -18,10 +19,11 @@ import sys
 
 def build_part(key):
     lines = key.splitlines()
-    assert lines[0] == "mdir skins 2", lines[0]
-    end = next(i for i, line in enumerate(lines) if line.startswith("version "))
-    part = "\n".join(lines[1:end])
-    image = any(line.startswith("image ") for line in lines[1:end])
+    assert lines[0] == "mdir choices 1", lines[0]
+    assert lines[1].startswith("dimension skins "), lines[1]
+    end = next(i for i, line in enumerate(lines) if line.startswith("device "))
+    part = "\n".join(lines[2:end])
+    image = any(line.startswith("image ") for line in lines[2:end])
     return hashlib.sha256(part.encode()).hexdigest()[:16], image
 
 
@@ -34,7 +36,7 @@ if mode == "compare":
 if mode == "lines":
     key = json.load(open(path))["run"]["skins"]["cache_key"]
     lines = key.splitlines()
-    end = next(i for i, line in enumerate(lines) if line.startswith("version "))
+    end = next(i for i, line in enumerate(lines) if line.startswith("device "))
     print("\n".join(lines[:end]))
     sys.exit(0)
 if mode == "check":

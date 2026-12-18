@@ -257,12 +257,31 @@ int main(int argc, char **argv) {
   write(other, intact);
   write(stale, "partial");
   age(stale, std::chrono::hours(2));
+  // The choice cache (D[choice-planner-record]): an entry of `choices/`
+  // goes; a JSON file of another kind there stays.
+  CacheDirectory opened{std::string(directory)};
+  uint64_t choiceSize = 0;
+  cantFail(writePlainCacheEntry(opened, "choices", "c0ffee.json",
+                                "{\"dimension\":\"skins\",\"format\":1}\n",
+                                &choiceSize));
+  SmallString<256> choice(directory), foreignChoice(directory);
+  sys::path::append(choice, "choices", "c0ffee.json");
+  sys::path::append(foreignChoice, "choices", "notes.json");
+  write(foreignChoice, "{\"other\":1}");
+  check(choiceSize > 0 && readPlainCacheEntry(opened, "choices", "c0ffee.json"),
+        "a choice entry is written and read back");
+  check(!readPlainCacheEntry(opened, "choices", "absent.json"),
+        "a missing choice entry reads as none");
   ClearedCache cleared = clearCache(directory);
   check(cleared.hostEntries == 1 && cleared.gpuEntries == 1 &&
-            cleared.bytes == hostSize + cubinSize,
-        "a clear removes the host and GPU entries and counts their bytes");
-  check(!sys::fs::exists(hostEntry) && !sys::fs::exists(cubin),
-        "a cleared entry is gone");
+            cleared.choiceEntries == 1 &&
+            cleared.bytes == hostSize + cubinSize + choiceSize,
+        "a clear removes the host, GPU, and choice entries and counts their "
+        "bytes");
+  check(!sys::fs::exists(hostEntry) && !sys::fs::exists(cubin) &&
+            !sys::fs::exists(choice) && sys::fs::exists(foreignChoice),
+        "a cleared entry is gone, a file of another format stays");
+  sys::fs::remove(foreignChoice);
   check(sys::fs::exists(foreign) && sys::fs::exists(other) &&
             sys::fs::exists(fresh) && !sys::fs::exists(stale) &&
             sys::fs::is_directory(objects) && sys::fs::is_directory(gpu),

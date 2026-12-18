@@ -1,18 +1,20 @@
-"""Writes an entry of the cache of the skins (format 2, D401)
-for the key that `mdir check --json` reports, whole or with one defect, for
-the tests of the reader.
+"""Writes an entry of the cache of the skins (D401) in the choice
+cache (D[choice-planner-record]) for the key that `mdir check --json`
+reports, whole or with one defect, for the tests of the reader.
 
-Usage: skin_entry.py CHECK_JSON CACHE_DIR CASE
-CASE is `whole` or the name of a defect (see DEFECTS).
+Usage: skin_entry.py CHECK_JSON COMPILE_CACHE_DIR CASE
+The entry goes to COMPILE_CACHE_DIR/choices/, under the name that
+`mdir check --json` gives. CASE is `whole` or the name of a defect (see
+DEFECTS).
 """
-import hashlib
 import json
 import os
 import sys
 
 check, directory, case = sys.argv[1:4]
-key = json.load(open(check))["run"]["skins"]["cache_key"]
-assert key and key.startswith("mdir skins 2\n"), key
+skins = json.load(open(check))["run"]["skins"]
+key, name = skins["cache_key"], skins["cache_entry_name"]
+assert key and key.startswith("mdir choices 1\ndimension skins 3\n"), key
 
 
 def candidate(outer, inner):
@@ -22,9 +24,8 @@ def candidate(outer, inner):
             "steps_per_build": 30.0, "steps_per_pruning": 5.0}
 
 
-entry = {
-    "format": 2, "key": key,
-    "pairlist_distance_angstrom": 12.0, "pruned_distance_angstrom": 9.6,
+value = {"pairlist_distance_angstrom": 12.0, "pruned_distance_angstrom": 9.6}
+record = {
     "search": {
         "source": "measured", "reason": "the reference was the fastest",
         "searched": True, "cache": None, "cache_refused": None,
@@ -34,20 +35,25 @@ entry = {
                          "compile_seconds": 10.0},
         "candidates": [candidate(12.0, 9.6), candidate(14.0, 9.5),
                        candidate(13.0, 9.6)]}}
-search = entry["search"]
+entry = {"dimension": "skins", "format": 1, "key": key, "key_fields": {},
+         "value": value, "record": record}
+search = record["search"]
 text = None
 DEFECTS = {
     "whole": lambda: None,
     "cut": lambda: None,
     "not-object": lambda: None,
     "no-format": lambda: entry.pop("format"),
-    "format-1": lambda: entry.update(format=1),
+    "format-2": lambda: entry.update(format=2),
+    "other-dimension": lambda: entry.update(dimension="towers_shape"),
+    "no-value": lambda: entry.pop("value"),
+    "no-record": lambda: entry.pop("record"),
     "other-key": lambda: entry.update(key=key + "another line\n"),
-    "no-outer": lambda: entry.pop("pairlist_distance_angstrom"),
-    "no-reaches": lambda: entry.pop("pruned_distance_angstrom"),
-    "reach-zero": lambda: entry.update(pairlist_distance_angstrom=0.0),
-    "inner-negative": lambda: entry.update(pruned_distance_angstrom=-1.0),
-    "no-search": lambda: entry.pop("search"),
+    "no-outer": lambda: value.pop("pairlist_distance_angstrom"),
+    "no-reaches": lambda: value.pop("pruned_distance_angstrom"),
+    "reach-zero": lambda: value.update(pairlist_distance_angstrom=0.0),
+    "inner-negative": lambda: value.update(pruned_distance_angstrom=-1.0),
+    "no-search": lambda: record.pop("search"),
     "no-budget": lambda: search.pop("budget"),
     "budget-2": lambda: search.update(budget=2),
     "no-candidates": lambda: search.pop("candidates"),
@@ -57,7 +63,7 @@ DEFECTS = {
     "no-seconds": lambda: search.pop("seconds"),
     "candidate-not-object": lambda: search["candidates"].__setitem__(1, 13.5),
     "candidate-no-reach": lambda: search["candidates"][1].pop("pairlist_distance_angstrom"),
-    "not-chosen": lambda: entry.update(pruned_distance_angstrom=9.7),
+    "not-chosen": lambda: value.update(pruned_distance_angstrom=9.7),
     "no-basis": lambda: search.pop("budget_basis"),
     "basis-no-policy": lambda: search["budget_basis"].pop("policy"),
     "basis-no-share": lambda: search["budget_basis"].pop("share"),
@@ -68,7 +74,7 @@ DEFECTS = {
     "candidate-no-run": lambda: search["candidates"][1].pop("run_seconds"),
     # One list: a candidate's pruned reach of null is 0, which the chosen
     # pruned reach of 0 matches.
-    "one-list": lambda: (entry.update(pruned_distance_angstrom=0.0),
+    "one-list": lambda: (value.update(pruned_distance_angstrom=0.0),
                          search["candidates"][0].update(pruned_distance_angstrom=None)),
 }
 DEFECTS[case]()
@@ -77,7 +83,7 @@ if case == "cut":
     text = text[:len(text) // 2]
 elif case == "not-object":
     text = json.dumps([entry])
+directory = os.path.join(directory, "choices")
 os.makedirs(directory, exist_ok=True)
-name = hashlib.sha256(key.encode()).hexdigest()[:32] + ".json"
 with open(os.path.join(directory, name), "w") as f:
     f.write(text)

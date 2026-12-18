@@ -289,8 +289,7 @@ def run_one(arm, name, ensemble, steps, rows, tag, args):
         f.write(control(name, system, ensemble, config, steps, rows, args))
     caches = os.path.join(args.work, "cache", f"{label}-{config}")
     env = dict(os.environ, MDIR_CHECKPOINT_TIMES="1",
-               MDIR_COMPILE_CACHE_DIR=os.path.join(caches, "compile"),
-               MDIR_SKIN_CACHE_DIR=os.path.join(caches, "skin"))
+               MDIR_COMPILE_CACHE_DIR=os.path.join(caches, "compile"))
     for variable in ("MDRT_PROFILE", "MDRT_TRACE", "MDRT_WAIT", "MDRT_SPANS",
                      "MDIR_PIPELINE"):
         env.pop(variable, None)

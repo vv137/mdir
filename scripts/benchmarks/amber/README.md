@@ -97,8 +97,9 @@ control file without the two keys means (D281,
 except that the log then states the reaches and their source. A run
 searches for its skins only when it is long (at least $5 \times 10^{12}$
 particles times steps), far beyond the suite's runs, and otherwise takes
-the choice of an earlier run of the same key from the cache of the skins
-(`MDIR_SKIN_CACHE_DIR`), else the defaults of D261. To time the reaches a
+the choice of an earlier run of the same key from the choice cache
+(`choices/` in the compile cache, `MDIR_COMPILE_CACHE_DIR`), else the
+defaults of D261. To time the reaches a
 long run would choose, run each system once with `MDIR_SKIN_SEARCH=always`,
 which measures the candidates and caches its choice, and time the runs
 after it, which take the cache; `scripts/paper/run-suite-repeats.sh` does

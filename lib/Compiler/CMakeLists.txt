@@ -1,6 +1,7 @@
 # The compile cache (D212): the host objects of the JIT engines and the
 # binaries of the GPU modules (D214).
 add_mlir_library(MDIRCompileCache CompileCache.cpp CompileCacheSalt.cpp
+  ChoiceCache.cpp
   PARTIAL_SOURCES_INTENDED
   LINK_COMPONENTS BitWriter CodeGen Core Object SelectionDAG Support
 )
