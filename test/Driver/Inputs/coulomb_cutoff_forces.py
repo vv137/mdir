@@ -25,9 +25,8 @@ difference of a force component is held to 1e-2 kJ/mol/nm (measured: 5e-4,
 the noise of the atomic sums). A screen that dropped the Lennard-Jones of
 two oxygens between 5 and 9 A would change a force by 0.07 to 0.8 kJ/mol/nm.
 
-`System.coulomb_cutoff` reads the cutoff until it is set, takes nm, goes back
-to the cutoff with None, and is refused above the cutoff, at or below 0, and
-without PME. Equal to the cutoff, the forces on the CPU in double precision
+(The key of the model and its refusals are tested on the CPU, in
+coulomb_cutoff_python.py.) Equal to the cutoff, the forces on the CPU in double precision
 are those of the run without it, to the bit; on the GPU in mixed precision
 they differ from it by no more than two runs without it differ from each
 other (1.2e-7 of the rms force, the order of the atomic sums), held to
@@ -48,11 +47,17 @@ PINS = dict(threads=128, blocks_per_sm=1, panel=64, stripe=64, records=64,
             split=1, pack="COMPACT")
 
 
-def system(coulomb_cutoff=R_Q):
-    loaded = mdir.load_amber(str(topology), str(coordinates))
+def system(coulomb_cutoff=R_Q, shift=False, water="OPC"):
+    if water == "OPC":
+        loaded = mdir.load_amber(str(topology), str(coordinates))
+    else:
+        loaded = mdir.load_gromacs(str(inputs / "triclinic/water.top"),
+                                   str(inputs / "triclinic/dodecahedron.gro"))
     s, state = loaded.make_system(), loaded.make_state()
     s.periodic = True
-    s.cutoff = 0.9
+    s.cutoff = 0.9 if water == "OPC" else 0.7
+    if shift:
+        s.coulomb_modifier = mdir.CoulombModifier.PotentialShift
     s.electrostatics = mdir.Electrostatics.PME
     s.pme_alpha = BETA
     s.dispersion = mdir.DispersionCorrection.None_
@@ -64,8 +69,8 @@ def system(coulomb_cutoff=R_Q):
 
 
 def evaluate(target, precision, coulomb_cutoff=R_Q, towers=None,
-             structure=None, screen="MMA"):
-    s, state = system(coulomb_cutoff)
+             structure=None, screen="MMA", shift=False, water="OPC"):
+    s, state = system(coulomb_cutoff, shift, water)
     integrator = mdir.Integrator()
     integrator.method = mdir.IntegratorMethod.VelocityVerlet
     integrator.timestep = 0.002
@@ -79,6 +84,9 @@ def evaluate(target, precision, coulomb_cutoff=R_Q, towers=None,
     if towers is not None:
         execution.neighbor_structure = mdir.NeighborStructure.Towers
         execution.towers_shape = dict(PINS, screen=screen, pair_roles=towers)
+        if water != "OPC":
+            # The dodecahedron of 2.6 nm takes the half cells at 7 A.
+            execution.towers_shape["cell_height"] = "HALF"
     compiled = mdir.compile(s, state, integrator, bath, execution,
                             mdir.Schedule())
     simulation = mdir.Simulation(compiled)
@@ -106,11 +114,13 @@ assert abs(e_ref["potential"] - e_full["potential"]) > 1.0, (e_ref, e_full)
 print(f"potential {e_ref['potential']:.4f}, without the split {e_full['potential']:.4f} kJ/mol")
 
 
-def compare(name, forces, energies, bound):
-    error = rms(forces - reference) / scale
-    worst = abs(energies["potential"] - e_ref["potential"]) / abs(e_ref["potential"])
-    print(f"{name}: force {error:.2e}, energy {worst:.2e} within {bound:.0e}",
-          flush=True)
+def compare(name, forces, energies, bound, against=None):
+    f_ref, e_against = against or (reference, e_ref)
+    error = rms(forces - f_ref) / rms(f_ref)
+    worst = max(abs(energies[k] - e_against[k]) / abs(e_against[k])
+                for k in ("potential", "virial"))
+    print(f"{name}: force {error:.2e}, energy and virial {worst:.2e} within "
+          f"{bound:.0e}", flush=True)
     assert error <= bound and worst <= bound, (name, error, worst, bound)
 
 
@@ -138,38 +148,55 @@ for screen, choices in (("MMA", ("ON", "OFF", "AUTO")), ("SCALAR", ("ON", "OFF")
           f"kJ/mol/nm within 1e-2", flush=True)
     assert largest <= 1e-2, (screen, largest)
 
-# The key of the Python model.
-s, _ = system(coulomb_cutoff=None)
-assert s.coulomb_cutoff == s.cutoff == 0.9, (s.coulomb_cutoff, s.cutoff)
-s.cutoff = 1.0
-assert s.coulomb_cutoff == 1.0, s.coulomb_cutoff
-s.coulomb_cutoff = 0.7
-assert s.coulomb_cutoff == 0.7, s.coulomb_cutoff
-s.coulomb_cutoff = None
-assert s.coulomb_cutoff == 1.0, s.coulomb_cutoff
-print("System.coulomb_cutoff follows the cutoff until it is set")
+# The shift at R_Q changes the energy, not the forces or the virial, on the
+# CPU in double precision; on the GPU, with the matrix and with TOWERS
+# (whose virial goes through the masks of both limits), the shifted energy,
+# the virial and the forces agree with that reference.
+_, shifted, e_shifted = evaluate(CPU, DOUBLE, shift=True)
+change = e_shifted["potential"] - e_ref["potential"]
+print(f"shift: {change:.4f} kJ/mol", flush=True)
+assert abs(change) > 1.0, change
+assert rms(shifted - reference) / scale <= 1e-12
+assert abs(e_shifted["virial"] - e_ref["virial"]) <= 1e-9 * abs(e_ref["virial"])
+compare("GPU matrix mixed, shifted",
+        *evaluate(GPU, MIXED, structure="Matrix", shift=True)[1:], 5e-5,
+        against=(shifted, e_shifted))
+compare("TOWERS MMA roles ON, shifted",
+        *evaluate(GPU, MIXED, towers="ON", shift=True)[1:], 5e-5,
+        against=(shifted, e_shifted))
 
-
-def refused(expected, **changes):
-    s, state = system(coulomb_cutoff=None)
-    for key, value in changes.items():
-        setattr(s, key, value)
-    execution = mdir.Execution()
-    execution.target = CPU
-    try:
-        mdir.compile(s, state, mdir.Integrator(), mdir.Ensemble(), execution,
-                     mdir.Schedule())
-    except Exception as error:  # noqa: BLE001
-        assert expected in str(error), str(error)
-        print(f"refused: {expected}")
-        return
-    raise AssertionError(f"not refused: {changes}")
-
-
-refused("must be positive and at most the cutoff", coulomb_cutoff=1.0)
-refused("must be positive and at most the cutoff", coulomb_cutoff=0.0)
-refused("is the cutoff of the direct sum of Electrostatics.PME",
-        electrostatics=mdir.Electrostatics.Cutoff, coulomb_cutoff=0.5)
+# Three-site water (TIP3P, 403 molecules in a rhombic dodecahedron), cutoff
+# 7 A, R_Q = 5 A. Every site carries a charge, so every two particles share
+# a role and the screen of D480 alone would leave the roles off; beyond R_Q
+# a hydrogen, which has no Lennard-Jones, shares none with any particle, and
+# AUTO takes the roles by the rule of the near radius. Without the key it
+# does not.
+_, t_reference, t_e = evaluate(CPU, DOUBLE, water="TIP3P")
+t_forces = {}
+for roles in ("AUTO", "ON", "OFF"):
+    compiled, forces, energies = evaluate(GPU, MIXED, towers=roles, water="TIP3P")
+    choice = compiled.plan["towers_shape"]["pair_roles_choice"]
+    if roles == "AUTO":
+        lennard_jones = [k for k, role in enumerate(choice["roles"])
+                         if role["kind"] == "type with a nonzero row of a table"]
+        assert choice["value"] == "ON", choice
+        assert choice["pairs_sharing_none"] is False, choice
+        assert choice["pairs_sharing_none_beyond_near_radius"] is True, choice
+        assert abs(choice["near_radius"] - 5.0) < 1e-9, choice
+        assert choice["roles_beyond_near_radius"] == lennard_jones, choice
+        print(f"TIP3P AUTO -> ON: {choice['reason']}", flush=True)
+    compare(f"TIP3P TOWERS roles {roles}", forces, energies, 5e-5,
+            against=(t_reference, t_e))
+    t_forces[roles] = forces
+largest = np.abs(t_forces["ON"] - t_forces["OFF"]).max()
+print(f"TIP3P roles ON vs OFF: largest difference {largest:.1e} kJ/mol/nm "
+      f"within 1e-2", flush=True)
+assert largest <= 1e-2, largest
+compiled = evaluate(GPU, MIXED, coulomb_cutoff=None, towers="AUTO",
+                    water="TIP3P")[0]
+choice = compiled.plan["towers_shape"]["pair_roles_choice"]
+assert choice["value"] == "OFF" and "near_radius" not in choice, choice
+print(f"TIP3P without the key: AUTO -> OFF: {choice['reason']}")
 
 # Equal to the cutoff, the run is the run without the key: on the CPU in
 # double precision, whose sums have a fixed order, to the bit; on the GPU

@@ -1,0 +1,17 @@
+# REQUIRES: python-api, hdf5
+# `System.coulomb_cutoff` (D[coulomb-cutoff]) on the CPU: the key of the
+# model and its refusals, the key of the cache of the skins, and the
+# checkpoint fingerprint of the key in
+# Python, in `mdir run`, and across the two
+# (Inputs/coulomb_cutoff_python.py).
+# RUN: rm -rf %t && mkdir -p %t
+# RUN: %mdir_python %S/Inputs/coulomb_cutoff_python.py mdir %S/Inputs %t | FileCheck %s
+# CHECK: System.coulomb_cutoff follows the cutoff until it is set
+# CHECK: refused: is the cutoff of the direct sum of Electrostatics.PME
+# CHECK: refused: the prolate kernel's splitting is a function of its own cutoff
+# CHECK: refused: 'rigid_units = "ON"' cannot apply
+# CHECK: the key of the skins holds the Coulomb cutoff when it splits
+# CHECK: Python: the same Coulomb cutoff continues
+# CHECK: mdir run: the same Coulomb cutoff continues
+# CHECK: across the front ends: the entry agrees
+# CHECK: coulomb cutoff python passed

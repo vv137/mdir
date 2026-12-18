@@ -49,6 +49,34 @@
 # and 3; the split keeps it.
 # SHORT:      MDIR:   Lennard-Jones                  2.663656
 #
+# The pairs that the topology excludes take −f q_i q_j erf(β r)/r at any
+# distance, and the scaled 1-4 pairs their own term: neither depends on R_Q.
+# At R_Q = 1.2 A the pairs within each water lie beyond it (the hydrogens
+# 1.37 A apart) and no pair of two waters lies within it; the direct sum is 0
+# and the excluded pairs keep the value of the Ewald sum above. In the
+# dipeptide in OPC, at R_Q = 2.0 A, 68 of the 98 excluded pairs of the
+# solute and all its 41 1-4 pairs (from 2.46 A) lie beyond R_Q; their terms
+# are those of the run without the key.
+#
+# RUN: sed 's/^coulomb_cutoff = 3.7/coulomb_cutoff = 1.2/' %t/split.toml > %t/excluded.toml
+# RUN: cd %t && mdir run excluded.toml | FileCheck %s --check-prefix=EXCLUDED
+# EXCLUDED:      MDIR:   Coulomb                        0.000000
+# EXCLUDED:      MDIR:   Coulomb excluded             535.126068
+# RUN: cp %S/Inputs/opc/opc.prmtop %S/Inputs/opc/opc.inpcrd %t
+# RUN: sed -e 's/three\./opc./g' -e 's/^grid = .*/grid = [32, 32, 32]/' -e 's/^order = 8/order = 4/' %t/run.toml > %t/dipeptide.toml
+# RUN: sed 's/^cutoff = 9.0/&\ncoulomb_cutoff = 2.0/' %t/dipeptide.toml > %t/dipeptide-split.toml
+# RUN: cd %t && mdir run dipeptide.toml | FileCheck %s --check-prefix=DIPEPTIDE
+# RUN: cd %t && mdir run dipeptide-split.toml | FileCheck %s --check-prefix=DIPEPTIDE-SPLIT
+# DIPEPTIDE:            MDIR:   Coulomb                    -3741.809549
+# DIPEPTIDE:            MDIR:   Lennard-Jones 1-4              5.015692
+# DIPEPTIDE-NEXT:       MDIR:   Coulomb 1-4                   48.937158
+# DIPEPTIDE-NEXT:       MDIR:   Coulomb excluded           69096.758404
+# DIPEPTIDE-SPLIT:      MDIR:   Lennard-Jones                569.908469
+# DIPEPTIDE-SPLIT-NEXT: MDIR:   Coulomb                    -4848.090366
+# DIPEPTIDE-SPLIT:      MDIR:   Lennard-Jones 1-4              5.015692
+# DIPEPTIDE-SPLIT-NEXT: MDIR:   Coulomb 1-4                   48.937158
+# DIPEPTIDE-SPLIT-NEXT: MDIR:   Coulomb excluded           69096.758404
+#
 # The two runs above share one compile cache (SPLIT and SHIFT): their
 # programs differ, so each prints its own direct sum.
 #
