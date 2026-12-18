@@ -538,11 +538,16 @@ std::string compiler::getSkinCacheKey(const Control &control,
 llvm::json::Value compiler::SkinChoice::cacheRecord() const {
   if (recorded)
     return llvm::json::Object{{"status", "hit"}, {"entry", cachePath}};
+  // A search after a refused entry that stored a new one: both facts.
+  if (searched && !cachePath.empty()) {
+    llvm::json::Object stored{{"status", "stored"}, {"entry", cachePath}};
+    if (!refused.empty())
+      stored["refused"] = refused;
+    return stored;
+  }
   if (!refused.empty())
     return llvm::json::Object{
         {"status", "refused"}, {"refused", refused}, {"entry", refusedPath}};
-  if (searched && !cachePath.empty())
-    return llvm::json::Object{{"status", "stored"}, {"entry", cachePath}};
   if (!cacheOff.empty())
     return llvm::json::Object{{"status", "off"}, {"reason", cacheOff}};
   if (searched || !notCached.empty())

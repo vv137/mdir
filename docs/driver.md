@@ -621,10 +621,13 @@ winning split's fourth sample reaches the runner-up split's second. A cache hit 
 `selection = "grid cache"`, sets `trial_cost_ms` to zero, keeps the
 original cost in `recorded_trial_cost_ms`, and reports `cache_source`
 (`device_name`, `device_uuid_hex`, `driver_version`, `box_nm`, `tilt_nm`,
-`same_device`, `same_box`) and `cache_entry`, the file of the entry in
-`choices/` of the compile cache (D[choice-planner-record]); an entry that
-is refused is named in `cache_refused` with its reason, and the trial runs
-as without one. Its key matches the device model,
+`same_device`, `same_box`). The report gives the status of the choice
+cache in `cache` (`hit`, `stored`, `refused`, `miss`, `off`;
+D[choice-planner-record]); the file of the entry in `choices/` of the
+compile cache, a path of the machine, and the reasons are in
+`resolved_choices.towers_shape.cache` alone, not in the report that the log
+prints. A refused entry is passed over, and the trial runs as without
+one. Its key matches the device model,
 SM count, CUDA driver version, lowered pair specialization fingerprint (grid
 dimensions, cell height, and cell capacity), cutoff, and feasible candidates,
 so other cards of the same model and NPT continuations on the same grid reuse
@@ -1967,13 +1970,16 @@ The entries:
 | `pairlist_distance`, `pruned_distance` | the reaches of the lists in Å, null where TOWERS takes none; `cache` gives the status of the choice cache (`hit`, `stored`, `refused` with its reason, `miss`, `off`) and the entry (D281, D401) |
 | `rigid_units` | the route of the rigid units |
 | `pme_parameters` | the kernel, grid, order, and $\beta$ (or the bandwidth of the prolate kernel), each part with its own request, value, source, and reason |
-| `pme_spread`, `tuple_sums`, `pair_sums`, `host_pairs` | the strategy of each site of the kernels, as counts of the sites that took it (D282, D283, D291) |
+| `pme_spread`, `tuple_sums`, `pair_sums`, `host_pairs` | the strategy of each site of the kernels, as counts of the sites that took it (D282, D283, D291); read from the ops after the passes that choose them, so present where those passes ran: on the GPU target (`host_pairs` on the host), and not under an `MDIR_PIPELINE` without them |
 | `pme_fft`, `fused_pruning` | the path of the FFT of PME and the pruning in the loop over pairs (D284) |
 | `md_alg_policy` | the policies of the device algorithms |
 | `step_graph`, `term_streams`, `unit_order`, `coupling_step`, `barostat_work`, `towers_shape` | as Section 1.4 describes them |
 
 The record only reports: a run resolves to the same choices with or
 without a manifest, and its generated code and results are the same bits.
+The setup trials of `step_graph = "AUTO"` write no manifest; the run that
+writes it lowers its program with the whole pipeline, so its record of the
+kernels is read from that lowering as in a run without the trials.
 
 **The choice cache.** The choices that a run measures, the skins
 (D281) and the launch of TOWERS (D474), are kept in one cache, the
@@ -1995,7 +2001,14 @@ has none either, and each run measures its choices again; before, the
 skins kept their own directory under the home directory. The record gives
 the status of the cache of each measured choice (`cache` in
 `pairlist_distance`, `pruned_distance`, and `towers_shape`): `hit`,
-`stored`, `refused` with the reason, `miss`, or `off` with the reason. The entries of the
+`stored`, `refused` with the reason, `miss`, or `off` with the reason, and
+the entry. A run that refuses an entry, measures, and stores a new one
+records `stored` with the reason of the refusal in `refused`. A link, a
+FIFO, or a directory in the place of an entry is no entry: the reader does
+not follow or open it, and the run measures as without one. Of
+the cache of the TOWERS launch, the log line `MDIR: TOWERS launch shape`
+and `effective.towers_shape` give the status alone (`cache`); the skins'
+line gives the entry as before. The entries of the
 cache of the skins under `MDIR_SKIN_CACHE_DIR` and the `.shape` entries in
 `gpu/` that earlier builds wrote are not read; removing them is safe.
 

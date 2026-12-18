@@ -394,7 +394,8 @@ timeCandidates(const Control &control, const System &system,
                const mdir::compiler::TowersSpecialization &spec,
                bool timedVirial,
                std::vector<TowersShape> &candidates, Object &report,
-               bool useCache, std::string *winnerImage) {
+               bool useCache, std::string *winnerImage,
+               Object *cacheRecord) {
   using namespace mdir;
   using namespace mdir::compiler;
   auto start = std::chrono::steady_clock::now();
@@ -474,6 +475,15 @@ timeCandidates(const Control &control, const System &system,
   // The one cache of the measured choices (D[choice-planner-record]).
   ChoiceCache cache =
       ChoiceCache::open("towers_shape", useCache, "cache=False");
+  // The status of the cache goes into the report, which the log prints;
+  // the entry, a path of this machine, and the reasons go into the record
+  // of the choice alone (`cacheRecord`, resolved_choices.towers_shape).
+  auto setCache = [&](Object record) {
+    report["cache"] = *record.getString("status");
+    if (cacheRecord)
+      *cacheRecord = std::move(record);
+  };
+  std::string refused;
   {
     ChoiceLookup hit = cache.lookup(
         key, [&](const Object &value, const Object &) -> std::string {
@@ -485,9 +495,14 @@ timeCandidates(const Control &control, const System &system,
           return "";
         });
     if (!cache.isOn())
-      report["cache_off"] = cache.getOffReason();
-    if (!hit.found && !hit.refused.empty())
-      report["cache_refused"] = hit.refused;
+      setCache(Object{{"status", "off"}, {"reason", cache.getOffReason()}});
+    if (!hit.found && !hit.refused.empty()) {
+      refused = hit.refused;
+      Object record{{"status", "refused"}, {"refused", refused}};
+      if (!hit.entry.empty())
+        record["entry"] = hit.entry;
+      setCache(std::move(record));
+    }
     if (hit.found) {
       Object saved = std::move(hit.value);
       int64_t index = *saved.getInteger("winner_index");
@@ -512,7 +527,7 @@ timeCandidates(const Control &control, const System &system,
       report["selection"] = "grid cache";
       report["recorded_trial_cost_ms"] = cost;
       report["trial_cost_ms"] = 0.0;
-      report["cache_entry"] = hit.entry;
+      setCache(Object{{"status", "hit"}, {"entry", hit.entry}});
       if (source)
         report["cache_source"] = std::move(*source);
       return candidates[index];
@@ -659,10 +674,19 @@ timeCandidates(const Control &control, const System &system,
         {"cache_source_tilt_bits", std::move(currentTiltBits)}};
     std::string entry;
     if (auto err =
-            cache.store(key, Object(summary), std::move(record), &entry))
-      report["cache_error"] = llvm::toString(std::move(err));
-    else
-      report["cache_entry"] = entry;
+            cache.store(key, Object(summary), std::move(record), &entry)) {
+      std::string error = llvm::toString(std::move(err));
+      report["cache_error"] = error;
+      // A refused entry that could not be replaced stays refused.
+      if (refused.empty())
+        setCache(Object{{"status", "miss"}, {"reason", error}});
+    } else {
+      // Stored, and if an entry was refused first, the reason as well.
+      Object stored{{"status", "stored"}, {"entry", entry}};
+      if (!refused.empty())
+        stored["refused"] = refused;
+      setCache(std::move(stored));
+    }
   }
   for (auto &kv : summary)
     report[kv.first] = std::move(kv.second);
@@ -709,7 +733,8 @@ llvm::Expected<Object>
 mdir::compiler::checkTowersShape(const Control &control, const System &system,
                              bool setup, llvm::StringRef checkpointHeight,
                              TowersSetup *resolved, bool cache,
-                             std::optional<int64_t> device) {
+                             std::optional<int64_t> device,
+                             Object *cacheRecord) {
   if (!control.periodic)
     return refusal("cell height requires a periodic box");
   TowersCell geometry(system);
@@ -886,7 +911,7 @@ mdir::compiler::checkTowersShape(const Control &control, const System &system,
     if (setup) {
       shape = timeCandidates(control, system, **limits, layout, *spec,
                              timedVirial, candidates, result, cache,
-                             &winnerImage);
+                             &winnerImage, cacheRecord);
       if (!shape)
         return shape.takeError();
     } else {

@@ -1083,10 +1083,12 @@ static int runControlImpl(StringRef controlFile, Emit emit,
     control->towersSetup = trial->setup;
     towersCellHeight = trial->setup.launch.cellHeight;
   } else if (control->towersShapeGiven || usesTowers) {
+    llvm::json::Object towersCache;
     auto shape =
         compiler::checkTowersShape(*control, *system, /*setup=*/true,
                          usesTowers ? previousTowersHeight : StringRef(),
-                         usesTowers ? &control->towersSetup : nullptr);
+                         usesTowers ? &control->towersSetup : nullptr,
+                         /*cache=*/true, /*device=*/{}, &towersCache);
     if (!shape)
       return fail(shape.takeError());
     if (usesTowers)
@@ -1094,7 +1096,7 @@ static int runControlImpl(StringRef controlFile, Emit emit,
           shape->getObject("effective")->getString("cell_height")->str();
     if (usesTowers) {
       llvm::json::Object record(*shape->getObject("effective"));
-      addTowersShapeSource(record, *shape);
+      addTowersShapeSource(record, *shape, std::move(towersCache));
       resolvedChoices["towers_shape"] = std::move(record);
     }
     towersShapeReport = std::move(*shape);

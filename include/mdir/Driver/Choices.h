@@ -43,9 +43,12 @@ void addRuleSource(llvm::json::Object &record, bool given);
 void addStepGraphSource(llvm::json::Object &record);
 
 /// The source of the TOWERS launch shape from the report of
-/// checkTowersShape (its `selection` and the provenance of its fields).
+/// checkTowersShape (its `selection` and the provenance of its fields),
+/// and `cache`, the record of the choice cache that checkTowersShape gave
+/// apart from the report (none where it is empty).
 void addTowersShapeSource(llvm::json::Object &record,
-                          const llvm::json::Object &report);
+                          const llvm::json::Object &report,
+                          llvm::json::Object cache = {});
 
 /// `neighbor_structure`: the request, the structure, and the rule of
 /// resolveNeighborStructure (D261).

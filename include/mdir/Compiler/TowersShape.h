@@ -52,10 +52,15 @@ void resolveAutoWithoutGraph(llvm::json::Object &choice,
 
 /// Report the TOWERS launch shape. With `setup`, resolve the shape for a run
 /// and write its launch and grid settings to `resolved` when supplied.
-/// Without `device`, use the CLI's MDRT_DEVICE selection.
+/// Without `device`, use the CLI's MDRT_DEVICE selection. The report
+/// gives the status of the choice cache in `cache`; the record of it
+/// (`status`, `entry`, `refused`, `reason`; D[choice-planner-record]) goes
+/// to `cacheRecord` when supplied, and not into the report, which the log
+/// prints.
 llvm::Expected<llvm::json::Object>
 checkTowersShape(const driver::Control &control, const driver::System &system,
                  bool setup, llvm::StringRef checkpointHeight = {},
                  driver::TowersSetup *resolved = nullptr,
-                 bool cache = true, std::optional<int64_t> device = {});
+                 bool cache = true, std::optional<int64_t> device = {},
+                 llvm::json::Object *cacheRecord = nullptr);
 } // namespace mdir::compiler

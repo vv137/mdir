@@ -20,6 +20,18 @@
 # RUN: %python %S/Inputs/manifest_schema.py %S/../../docs/run-manifest.schema.json %t/auto.jsonl
 # OK: choices: ok,
 
+# With step_graph AUTO the trials of LAUNCH and GRAPH compile and run the
+# program first and write no manifest; the run that writes it lowers the
+# program with the passes, so the strategies are read from the ops as
+# without the trials.
+# RUN: sed -e 's|^precision = "MIXED"|precision = "MIXED"\nstep_graph = "AUTO"|' %t/run.toml > %t/graph-auto.toml
+# RUN: cd %t && mdir run graph-auto.toml > graph-auto.log 2>&1 && mv choices.jsonl graph-auto.jsonl
+# RUN: %python %S/Inputs/check_choices_record.py %t/graph-auto.jsonl \
+# RUN:   'pme_spread={"global":3}:rule' tuple_sums=-:rule pair_sums=-:rule \
+# RUN:   | FileCheck %s --check-prefix=OK
+# RUN: %python -c "import json; r = json.loads(open('%t/graph-auto.jsonl').readline())['resolved_choices']; assert r['step_graph']['requested'] == 'AUTO' and 'launch_setup' in r['step_graph'], r['step_graph']; print('trial ok')" | FileCheck %s --check-prefix=GRAPH-AUTO
+# GRAPH-AUTO: trial ok
+
 # MDIR_PME_SPREAD=tiles8 tiles the grid: the record holds the tiles the
 # pass set, as given.
 # RUN: cd %t && env MDIR_PME_SPREAD=tiles8 mdir run run.toml > tiles.log 2>&1 && mv choices.jsonl tiles.jsonl

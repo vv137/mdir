@@ -35,11 +35,21 @@ def run(height=None, text=template, pack=None, threads=None, cache_name="cache")
         stderr=subprocess.STDOUT, text=True,
     )
     prefix = "MDIR: TOWERS launch shape "
-    record = json.loads(next(line.split(prefix, 1)[1] for line in output.splitlines()
-                             if prefix in line))
+    line = next(line for line in output.splitlines() if prefix in line)
+    record = json.loads(line.split(prefix, 1)[1])
     manifest = next(json.loads(line) for line in (work / "run.jsonl").read_text().splitlines()
                     if json.loads(line)["event"] == "start")
     assert manifest["effective"]["towers_shape"] == record
+    # The log line gives the status of the choice cache alone
+    # (D[choice-planner-record]); the entry, a path of this machine, and the
+    # reasons are in resolved_choices.towers_shape.cache.
+    cache = manifest["resolved_choices"]["towers_shape"]["cache"]
+    assert record["cache"] == cache["status"], (record, cache)
+    assert str(work) not in line and "choices/" not in line, line
+    assert not {"cache_entry", "cache_refused", "cache_off"} & set(record), record
+    if cache["status"] in ("hit", "stored"):
+        assert os.path.samefile(os.path.dirname(cache["entry"]),
+                                work / cache_name / "choices"), cache
     assert record["population_source"] == "device spans"
     assert 0 < record["mean_population"] <= record["maximum_population"]
     expected = pack or ("WIDE" if record["maximum_population"] > 128 else "COMPACT")
@@ -58,6 +68,7 @@ def run(height=None, text=template, pack=None, threads=None, cache_name="cache")
 for height in ["HALF", "FULL"]:
     first = run(height)
     assert first["selection"] == "setup trial" and first["timed_candidates"] == 2, first
+    assert first["cache"] == "stored", first
     finalists = first["finalists"]
     assert len(finalists) == 2 and all(x["median_us"] > 0 for x in finalists), first
     assert first["effective"] == min(finalists, key=lambda x: x["median_us"])["shape"]
@@ -74,6 +85,7 @@ for height in ["HALF", "FULL"]:
     second = run(height)
     assert second["cells"] == first["cells"]
     assert second["selection"] == "grid cache" and second["effective"] == first["effective"]
+    assert second["cache"] == "hit", second
     src = second["cache_source"]
     assert isinstance(src["device_name"], str) and src["device_name"], src
     assert len(src["device_uuid_hex"]) == 32, src
@@ -118,7 +130,8 @@ different_steps = run(
 assert different_steps["selection"] == "grid cache", different_steps
 assert different_steps["cache_source"]["same_box"] is True, different_steps
 # A refused entry (D[choice-planner-record]): the trial runs as without
-# one, the record says why, and the trial stores a whole entry again.
+# one, stores a whole entry again, and the record says both: `stored`, with
+# the reason of the refusal.
 for defect, reason in [("winner", "its winner is not among the candidates"),
                        ("cells", "it lacks the timed cells")]:
     entry = json.loads(shape_files[0].read_text())
@@ -129,13 +142,14 @@ for defect, reason in [("winner", "its winner is not among the candidates"),
     shape_files[0].write_text(json.dumps(entry))
     refused = run("FULL", cache_name="cache-box")
     assert refused["selection"] == "setup trial", refused
-    assert refused["cache_refused"] == reason, refused
+    assert refused["cache"] == "stored", refused
     stored = json.loads(shape_files[0].read_text())
     assert 0 <= stored["value"]["winner_index"] < 999 and "cells" in stored["value"], stored
     manifest = next(json.loads(line) for line in (work / "run.jsonl").read_text().splitlines()
                     if json.loads(line)["event"] == "start")
     cache = manifest["resolved_choices"]["towers_shape"]["cache"]
-    assert cache["status"] == "refused" and cache["refused"] == reason, cache
+    assert cache["status"] == "stored" and cache["refused"] == reason, cache
+    assert os.path.samefile(cache["entry"], shape_files[0]), (cache, shape_files[0])
 changed_grid_box = run(
     "FULL",
     template.replace("34.7786, 34.7786, 34.7786", "48.0, 34.7786, 34.7786"),

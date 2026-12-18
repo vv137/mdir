@@ -1529,7 +1529,8 @@
                   },
                   "additionalProperties": false
                 },
-                "cache_error": {"type": "string"}
+                "cache_error": {"type": "string"},
+                "cache": {"enum": ["hit", "refused", "stored", "miss", "off"]}
               }
             },
             "towers_cell_height": {"enum": ["FULL", "HALF"]},
