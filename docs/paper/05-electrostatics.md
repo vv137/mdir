@@ -90,7 +90,10 @@ default at $R_L$, and $\beta$ grows as $R_L/R_Q$. The reciprocal sum then
 has to resolve a Gaussian narrower by the same factor. Its error at
 order $n$ grows about as $(\beta h)^n$ for a spacing $h$
 [[DesernoHolm1998]](references.md#desernoholm1998), so the same error
-needs $h$ smaller by $R_Q/R_L$, and $(R_L/R_Q)^3$ times the grid points.
+needs $h$ smaller by about $R_Q/R_L$, and about $(R_L/R_Q)^3$ times the
+grid points: 2.1 for 9 to 7 Å. Measured on TYK2, the grid that matches the
+error of the default 70³ at $R_Q$ = 7 Å is 96³ to 98³, 2.6 to 2.7 times
+the points.
 The pairs of the direct sum fall as $(R_Q/R_L)^3$; the pairs of particles
 that both carry Lennard-Jones stay to $R_L$. Whether the split pays
 therefore depends on how much of the step the pairs between $R_Q$ and
@@ -100,7 +103,9 @@ Measured on an RTX 4090 in mixed precision at 2 fs, with TOWERS, at a
 force error no larger than the default's (a converged Ewald sum as the
 reference): TYK2 (48,940 atoms) takes 208.9 µs a step at $R_L$ = 9 Å on
 70³, and 209.9 µs at $R_Q$ = 7 Å on 98³; JAC (23,558 atoms) takes 107.7 µs
-at 8 Å on 54³, and 112.2 µs at $R_Q$ = 7 Å on 70³. On TYK2 the pair kernel
+at 8 Å on 54³, and 112.2 µs at $R_Q$ = 7 Å on 70³. The best setting,
+TYK2 at $R_Q$ = 7.5 Å on 90³, is 0.99 of the step of the default in each of
+two jobs. On TYK2 the pair kernel
 drops from 87.7 to 74.1 µs (7 Å on 96³), since its cells keep the size of
 $R_L$, and the finer mesh takes the rest. In another job, with both cutoffs
 at 7 Å on 98³, the least a split could cost, the TYK2 step is 184.4 µs

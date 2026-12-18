@@ -681,7 +681,7 @@ below which the Lennard-Jones keeps `System.cutoff`. As
 makes it follow the cutoff again. `compile` raises `InputError` for a value
 above the cutoff or not positive, without `Electrostatics.PME`, and for
 the combinations the control file refuses ([pme.md](pme.md), Section 4). It
-does not make a step faster at matched force error; it is for comparisons
+is not a speed option (at matched force error at most about 1% faster); it is for comparisons
 and studies of accuracy.
 
 `System.coulomb_constant` (D472, #1047) is the control

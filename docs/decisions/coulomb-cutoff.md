@@ -4,7 +4,7 @@ Recorded at its merge.
 
 **`[energy] coulomb_cutoff` cuts the real-space Coulomb sum of particle mesh Ewald (Gaussian kernel) below the Lennard-Jones cutoff, with $\beta$ from the tolerance at it, and the TOWERS screen drops a pair beyond it unless its particles share the Lennard-Jones role.** By default it equals `cutoff`, and every input runs as before, bit for bit. Issue #1170, part (b) of #1124.
 
-**Outcome.** At matched force error the split does not make a step faster on TYK2 or JAC on an RTX 4090 (Section 5). The key stays as an option that is off by default: no automatic choice takes it. It is for a user who wants a shorter real-space Coulomb cutoff than the Lennard-Jones cutoff, for a comparison with a setup that uses one or for a study of the accuracy. An automatic choice of the split, if one is ever made, belongs to the planner (#1146).
+**Outcome.** At matched force error the split makes a step at most about 1% faster on TYK2 and slower on JAC, on an RTX 4090 (Section 5); a gain worth its cost, about 7%, is out of reach (Section 6). The key stays as an option that is off by default: no automatic choice takes it. It is for a user who wants a shorter real-space Coulomb cutoff than the Lennard-Jones cutoff, for a comparison with a setup that uses one or for a study of the accuracy. An automatic choice of the split, if one is ever made, belongs to the planner (#1146).
 
 ## 1. The key
 
@@ -13,12 +13,12 @@ Recorded at its merge.
 | `coulomb_cutoff` in `[energy]` | The cutoff $R_Q$ of the direct (real-space) Coulomb sum of `electrostatics = "PME"`, in Å, with $0 < R_Q \le$ `cutoff` | `cutoff` |
 
 - The Lennard-Jones term, `switch_distance`, `lennard_jones_modifier`, the dispersion correction and the neighbor structures keep `cutoff` ($R_L$).
-- $\beta$ comes from `[pme] tolerance` at $R_Q$, $\mathrm{erfc}(\beta R_Q) = \texttt{tolerance}$, unless `beta` is given. The tail of the direct sum at its cutoff and the force jump there are therefore those of the default at $R_L$, scaled by $R_L/R_Q$ (Section 3).
+- $\beta$ comes from `[pme] tolerance` at $R_Q$, $\mathrm{erfc}(\beta R_Q) = \texttt{tolerance}$, unless `beta` is given. With $x = \beta R_Q$ equal to the default's $\beta R_L$, the energy a pair carries across the cutoff, $f q_iq_j\,\mathrm{erfc}(x)/R_Q$, is the default's times $R_L/R_Q$, and the jump of its force, $f\lvert q_iq_j\rvert\,[\mathrm{erfc}(x) + 2x e^{-x^2}/\sqrt\pi]/R_Q^2$, the default's times $(R_L/R_Q)^2$ (Section 3).
 - `coulomb_modifier = "POTENTIAL_SHIFT"` shifts the direct sum at $R_Q$; `mdir check` evaluates `pme_cutoff_jump` at $R_Q$.
 - The mesh is unchanged: `grid` or `max_spacing` of `[pme]` (default 1.2 Å).
 - A `coulomb_cutoff` equal to `cutoff` is the run without it, to the bit: the driver emits no test.
 
-Refused, each with a negative test: `coulomb_cutoff` above `cutoff`; without `electrostatics = "PME"`; with `kernel = "PROLATE"` (its splitting is a function of its own cutoff); with `lennard_jones = "PME"`; with `[free_energy]`; and `rigid_units = "ON"` (the route of the units has no Coulomb cutoff of its own). Python's `System` takes `coulomb_cutoff`.
+`[distribute]` refuses PME itself (`test/Driver/distribute-refusals.test`), so it never meets the key. Refused, each with a negative test: `coulomb_cutoff` above `cutoff`; without `electrostatics = "PME"`; with `kernel = "PROLATE"` (its splitting is a function of its own cutoff); with `lennard_jones = "PME"`; with `[free_energy]`; and `rigid_units = "ON"` (the route of the units has no Coulomb cutoff of its own). Python's `System` takes `coulomb_cutoff`.
 
 ## 2. The pair term
 
@@ -71,19 +71,23 @@ The role analysis of D480 gains one atom, "the pair lies at $r^2 \ge R^2$", whic
 
 **Tests.**
 
-- `test/Driver/coulomb-cutoff.test`, on the CPU in double precision: three OPC waters with $\beta$ of 9 Å given, so that $\mathrm{erfc}(\beta R_Q) = 7.1\times10^{-2}$ at $R_Q$ = 3.7 Å. The direct sum agrees with the Ewald sum of `test/Driver/Inputs/ewald_reference.py` at $R_Q$ to the eight digits printed, without the shift (−14.462197 kcal/mol) and with it (−11.590334); the Lennard-Jones (including an O–O pair at 4.367 Å, in the shell), the excluded pairs, the reciprocal sum and the self term keep the values of the run without the key. The trace of the virial agrees with $-dU/d\lambda$ to $2.0\times10^{-5}$. It also holds each refusal of Section 1 and the warning of Section 3.
+- `test/Driver/coulomb-cutoff.test`, on the CPU in double precision: three OPC waters with $\beta$ of 9 Å given, so that $\mathrm{erfc}(\beta R_Q) = 6.94\times10^{-2}$ at $R_Q$ = 3.7 Å. The direct sum agrees with the Ewald sum of `test/Driver/Inputs/ewald_reference.py` at $R_Q$ to the eight digits printed, without the shift (−14.462197 kcal/mol) and with it (−11.590334); the Lennard-Jones (including an O–O pair at 4.367 Å, in the shell), the excluded pairs, the reciprocal sum and the self term keep the values of the run without the key. The trace of the virial agrees with $-dU/d\lambda$ to $2.0\times10^{-5}$. It also holds each refusal of Section 1 and the warning of Section 3.
 - `test/Driver/coulomb-cutoff-gpu.test`, through `System.coulomb_cutoff`: alanine dipeptide in OPC water, $R_L$ = 9 Å, $R_Q$ = 5 Å, $\beta$ of 9 Å given. The split changes the forces by $6.0\times10^{-2}$ of their rms. Against the CPU in double precision, the rms force difference over the rms force is:
 
 | Path | Measured | Bound |
 |---|---:|---:|
 | CPU, mixed | 3.1e-6 | 5e-5 |
-| GPU lists, double | 8.6e-12 | 1e-9 |
-| GPU lists, mixed | 3.1e-6 | 5e-5 |
-| TOWERS, mixed, roles ON, OFF, AUTO (AUTO takes them) | 2.6e-6 | 5e-5 |
+| GPU matrix, double | 8.6e-12 | 1e-9 |
+| GPU matrix, mixed | 3.1e-6 | 5e-5 |
+| GPU groups, mixed | 3.1e-6 | 5e-5 |
+| TOWERS, mixed, MMA screen, roles ON, OFF, AUTO (AUTO takes them) | 2.5e-6 | 5e-5 |
+| TOWERS, mixed, scalar screen, roles ON, OFF | 2.5e-6 | 5e-5 |
+
+With either screen, the roles ON and OFF differ by at most 4.9e-4 kJ/mol/nm in a force component (bound 1e-2; the Lennard-Jones of two oxygens between 5 and 9 Å is 0.07 to 0.8 kJ/mol/nm). With the key equal to `cutoff`, the forces are those without it to the bit on the CPU in double precision, and within 9.6e-8 of the rms force on the GPU in mixed precision, where two runs without the key differ by 1.2e-7 (the order of the atomic sums).
 
 **Forces on TYK2.** $R_Q$ = 7 Å, 96³, one step with constraints off, TOWERS in mixed precision with the roles of Section 4 differs from the CPU in double precision by 1.0e-4 of the rms force. The same holds without the roles. The two GPU runs differ by 1.8e-7, the run-to-run noise of the atomic sums.
 
-**Speed.** RTX 4090, TOWERS with the AUTO shape, NVT Langevin, 2 fs, mixed precision. The step is the mean of four runs in two exclusive jobs, interleaved with `main`, each the rate over the last third of a run. Only settings whose measured error is at most the default's (Section 3) are listed. Within one job, two runs of one setting differ by up to about 1 µs (0.5% on TYK2), so 0.992 and 0.997 are no gain.
+**Speed.** RTX 4090, TOWERS with the AUTO shape, NVT Langevin, 2 fs, mixed precision. The step is the mean of four runs in two exclusive jobs, interleaved with `main`, each the rate over the last third of a run. Only settings whose measured error is at most the default's (Section 3) are listed. Within one job, two runs of one setting differ by up to 1.3 µs; the second job ran 3 to 4 µs slower than the first for every setting, so the ratios are taken within each job. TYK2 at 7.5 Å on 90³ is 0.993 and 0.990 of `main` in the two jobs (1.4 and 2.2 µs a step), the one setting faster in both; at 8 Å on 84³ it is 0.999 and 0.996. At 7 Å on 96³, whose error is 1.037 times the default's, the step was 0.982 of `main`'s in one job.
 
 | System | Setting | µs/step | vs `main` |
 |---|---|---:|---:|
@@ -130,6 +134,6 @@ So the default leaves the key off, and no automatic choice takes it. The key is 
 
 ## 7. Open
 
-- The drift of the energy in NVE with a split was not measured. $\beta$ from the tolerance at $R_Q$ keeps the tail at $R_Q$ equal to that of the default at $R_L$, so the drift is expected to be that of the default; `POTENTIAL_SHIFT` is the setting for a run at constant energy (docs/pme.md, Section 4).
-- Combinations that are neither refused nor tested: `[distribute]` with a split.
+- The drift of the energy in NVE with a split was not measured. $\beta$ from the tolerance at $R_Q$ keeps $\mathrm{erfc}(\beta R_Q)$ equal to the default's $\mathrm{erfc}(\beta R_L)$; the energy a pair carries across the cutoff is larger by $R_L/R_Q$, and the jump of its force by $(R_L/R_Q)^2$ (Section 1). `POTENTIAL_SHIFT` is the setting for a run at constant energy (docs/pme.md, Section 4).
+- The estimate of the run without the key takes the grid of `max_spacing` even where `grid` is given, so it is not the run that removing the key gives. It compares the split with the default mesh, which is the comparison that matters when the split needs a finer grid; whether it should take the given grid instead is open.
 - The uniform capacity of the cells of TOWERS (D461) may also slow ordinary runs of dense solutes; to be filed as its own issue.
