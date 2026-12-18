@@ -266,7 +266,9 @@ an absent key, and the methods that `Ensemble.kind` implies are written.
 The truncation is written as the control file writes it: a switch by its
 `switch_distance` (no entry when it equals the cutoff, which is no
 switch), the other modifiers by `lennard_jones_modifier`, and none by no
-entry. A restraint writes `selection` and `force_constant` (kcal/mol/Å²),
+entry. `coulomb_cutoff` is written in Å only when it is below the cutoff
+(D[coulomb-cutoff]); equal to the cutoff it is the run without it, and the
+control file's fingerprint drops the key then as well. A restraint writes `selection` and `force_constant` (kcal/mol/Å²),
 and `reference_scaling` only when it is `"ALL"`. The code is
 `lib/Driver/ModelFingerprint.cpp`.
 

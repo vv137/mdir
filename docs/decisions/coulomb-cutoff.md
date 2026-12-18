@@ -17,6 +17,9 @@ Recorded at its merge.
 - `coulomb_modifier = "POTENTIAL_SHIFT"` shifts the direct sum at $R_Q$; `mdir check` evaluates `pme_cutoff_jump` at $R_Q$.
 - The mesh is unchanged: `grid` or `max_spacing` of `[pme]` (default 1.2 Å).
 - A `coulomb_cutoff` equal to `cutoff` is the run without it, to the bit: the driver emits no test.
+- The checkpoint fingerprint records `[energy] coulomb_cutoff`, in Å, only when it is below `cutoff`, from the control file and from the Python model alike. A run with a split continues only with the same $R_Q$, in either front end and across them; a file with `coulomb_cutoff = cutoff` and one without the key continue each other.
+- The cache of the skins (D401) keys a run with a split by $R_Q$ as well, so that a skin measured with one is not taken without it.
+- `validateControl` checks $0 \le R_Q \le$ `cutoff` (0 for the key not given) for every route that fills the control, besides the reader of the file and the Python model.
 
 `[distribute]` refuses PME itself (`test/Driver/distribute-refusals.test`), so it never meets the key. Refused, each with a negative test: `coulomb_cutoff` above `cutoff`; without `electrostatics = "PME"`; with `kernel = "PROLATE"` (its splitting is a function of its own cutoff); with `lennard_jones = "PME"`; with `[free_energy]`; and `rigid_units = "ON"` (the route of the units has no Coulomb cutoff of its own). Python's `System` takes `coulomb_cutoff`.
 
@@ -72,6 +75,8 @@ The role analysis of D480 gains one atom, "the pair lies at $r^2 \ge R^2$", whic
 **Tests.**
 
 - `test/Driver/coulomb-cutoff.test`, on the CPU in double precision: three OPC waters with $\beta$ of 9 Å given, so that $\mathrm{erfc}(\beta R_Q) = 6.94\times10^{-2}$ at $R_Q$ = 3.7 Å. The direct sum agrees with the Ewald sum of `test/Driver/Inputs/ewald_reference.py` at $R_Q$ to the eight digits printed, without the shift (−14.462197 kcal/mol) and with it (−11.590334); the Lennard-Jones (including an O–O pair at 4.367 Å, in the shell), the excluded pairs, the reciprocal sum and the self term keep the values of the run without the key. The trace of the virial agrees with $-dU/d\lambda$ to $2.0\times10^{-5}$. It also holds each refusal of Section 1 and the warning of Section 3.
+- The same test: at $R_Q$ = 1.2 Å every excluded pair of the waters lies beyond $R_Q$, and the excluded term keeps the value of the Ewald sum; in alanine dipeptide in OPC at $R_Q$ = 2.0 Å, 68 of the 98 excluded pairs of the solute and all its 41 1-4 pairs lie beyond $R_Q$, and the excluded and 1-4 terms keep the values of the run without the key.
+- `test/Driver/coulomb-cutoff-python.test`, on the CPU: `System.coulomb_cutoff` and its refusals (above the cutoff, 0, negative, without PME, PROLATE, `RigidUnits.On`), the key of the cache of the skins (with $R_Q$ only when it splits), and the fingerprint: a split run continues only with the same $R_Q$, in Python, in `mdir run`, and across the two; equal to the cutoff it continues the run without the key.
 - `test/Driver/coulomb-cutoff-gpu.test`, through `System.coulomb_cutoff`: alanine dipeptide in OPC water, $R_L$ = 9 Å, $R_Q$ = 5 Å, $\beta$ of 9 Å given. The split changes the forces by $6.0\times10^{-2}$ of their rms. Against the CPU in double precision, the rms force difference over the rms force is:
 
 | Path | Measured | Bound |
@@ -82,6 +87,8 @@ The role analysis of D480 gains one atom, "the pair lies at $r^2 \ge R^2$", whic
 | GPU groups, mixed | 3.1e-6 | 5e-5 |
 | TOWERS, mixed, MMA screen, roles ON, OFF, AUTO (AUTO takes them) | 2.5e-6 | 5e-5 |
 | TOWERS, mixed, scalar screen, roles ON, OFF | 2.5e-6 | 5e-5 |
+
+The potential energy and the virial are held to the same bounds (measured at most 3.5e-6 in mixed precision, 2.3e-12 in double). With `POTENTIAL_SHIFT`, which changes the potential by −408 kJ/mol here and not the forces or the virial, the GPU matrix and TOWERS with the roles agree with the shifted reference to 3.4e-6. In TIP3P water (403 molecules, cutoff 7 Å, $R_Q$ = 5 Å), where every site carries a charge, AUTO takes the roles by the rule of the near radius alone (`near_radius` 5 Å, the Lennard-Jones the only role beyond it); AUTO, ON and OFF agree with the CPU in double precision to 2.1e-6, and ON with OFF to 9.8e-4 kJ/mol/nm. Without the key AUTO leaves the roles off.
 
 With either screen, the roles ON and OFF differ by at most 4.9e-4 kJ/mol/nm in a force component (bound 1e-2; the Lennard-Jones of two oxygens between 5 and 9 Å is 0.07 to 0.8 kJ/mol/nm). With the key equal to `cutoff`, the forces are those without it to the bit on the CPU in double precision, and within 9.6e-8 of the rms force on the GPU in mixed precision, where two runs without the key differ by 1.2e-7 (the order of the atomic sums).
 
