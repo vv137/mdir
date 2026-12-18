@@ -202,7 +202,8 @@ holds $m_a$, $m_a^2$, and its factor, and $\langle\mu_a\rangle_g$ and
 $\langle\mu_a^2\rangle_g$ after them. Measured: against central
 differences of the energy of the direct sum under each of the nine strains,
 to $1.1\times10^{-10}$ of the energy of the point; in runs (`pme-p3m.test`,
-`pme-p3m-gpu.test`), the trace against $-dU/d\lambda$ and each diagonal
+`pme-p3m-gpu.test`, and with the generated transform
+`pme-p3m-axis-fft-gpu.test`), the trace against $-dU/d\lambda$ and each diagonal
 element against $-dU/d\varepsilon_{aa}$ at the noise of the coordinates of
 the files, as for `"SPME"` ($2.2\times10^{-5}$ and $1.3\times10^{-5}$).
 
@@ -264,7 +265,11 @@ step): JAC at constant energy (20,000 steps of 2 fs), `"SPME"` and
 Cellulose at constant pressure (1000 steps), 1.201 to 1.205 for all five.
 With a thread a point and a loop over the aliases, `"P3M"` took 4 µs a
 step more than `"OPTIMAL"` on JAC (two jobs), with the count of the loop
-read from the table or constant.
+read from the table or constant. Those timings are of cuFFT, which `"P3M"`
+took on a device until D[p3m-fused-fft]; it now takes the generated
+transform where the Gaussian does ([below](#five-pass-gaussian-convolution-on-a-device)). On one RTX 4090 in mixed precision a step of JAC then takes
+107.5 µs against 112.8 with cuFFT, and one of TYK2 on 70³ 208.3 µs against
+213.0 (208.8 with `"SPME"`).
 
 Neither `"SPME"` nor `"OPTIMAL"` is more accurate for every system. On the dipeptide in OPC with
 ff19SB and a grid of 30 × 36 × 25 points of order 4 the reciprocal sum of
