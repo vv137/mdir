@@ -306,7 +306,7 @@ private:
   llvm::DenseMap<ScratchKey, SmallVector<Value, 1>> sharedScratch;
   /// The factors of the influence function along the edges on a device
   /// (D104), which an evaluation reuses from the last one when their
-  /// inputs have not changed (D[pme-tables-on-cell-change]): a buffer of
+  /// inputs have not changed (D485): a buffer of
   /// their own, shared only by the sums that compute the same tables (the
   /// same sum at several sites), by the type, the moduli, and the
   /// attributes the tables depend on.
@@ -1505,7 +1505,7 @@ LogicalResult Assignment::convertReciprocal(ReciprocalOp op, Scope &scope) {
     // each point of each edge (D104), five with `p3m` (D304).
     // The prolate kernel stores its transform and window coefficients after them.
     // They persist between evaluations, which compute them again only when
-    // their inputs changed (D[pme-tables-on-cell-change]): unlike the
+    // their inputs changed (D485): unlike the
     // rest of the scratch, the buffer is shared only with sums that compute
     // the same tables, never with another buffer of the same shape.
     {

@@ -964,7 +964,7 @@ private:
                                     int64_t tiles = 0);
   LogicalResult lowerReciprocal(md_exec::ReciprocalOp op);
   /// Whether the PME tables in `tables` must be computed again for
-  /// `inputs` (D[pme-tables-on-cell-change]): an i1 of the host, true
+  /// `inputs` (D485): an i1 of the host, true
   /// unless the inputs of their last computation were these, bit for bit.
   /// `record` stores the inputs after the tables are computed.
   Value tablesStale(OpBuilder &builder, Location loc, Value tables,
@@ -6301,7 +6301,7 @@ LogicalResult Lowering::lowerReciprocal(md_exec::ReciprocalOp op) {
   // The tables depend on the cell, the splitting parameter, the Coulomb
   // constant, the grid, and the moduli of the window alone; an evaluation
   // computes them only when these differ from those of the last computation
-  // into the same buffer (D[pme-tables-on-cell-change]): at a fixed cell,
+  // into the same buffer (D485): at a fixed cell,
   // once per call of the program. Graph replay of TOWERS steps (D439,
   // D450) captures the host's decisions once, so a module made for it
   // computes them at every evaluation, as before.

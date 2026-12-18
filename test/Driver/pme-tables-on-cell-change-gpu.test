@@ -1,5 +1,5 @@
 # The PME tables of a device (D104) are computed only when their inputs
-# change (D[pme-tables-on-cell-change]). The OPC box, 40 steps of 2 fs, the
+# change (D485). The OPC box, 40 steps of 2 fs, the
 # kernels counted by MDRT_PROFILE with MDRT_WAIT: at a fixed cell (NVT) the
 # kernel of the tables runs once while the gathering runs at each of the 41
 # evaluations; with LJ-PME the dispersion sum on the same grid keeps tables

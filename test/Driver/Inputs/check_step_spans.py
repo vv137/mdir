@@ -171,7 +171,7 @@ print("refused update: bitwise")
 # no launch of a kernel is recorded, and the results stay bitwise. The
 # transforms of cuFFT are recorded without a layout, so two of them that no
 # kernel separates still make a graph: since the tables of PME are computed
-# only on a change of their inputs (D[pme-tables-on-cell-change]), one such
+# only on a change of their inputs (D485), one such
 # span is left, and the graphs made are counted from the transforms alone.
 partial = run("layout-fault", "SPANS", env={"MDRT_SPANS_LAYOUT_FAULT": "1"})
 assert partial["unrecorded"] and partial["unrecorded"] > 0, partial["unrecorded"]

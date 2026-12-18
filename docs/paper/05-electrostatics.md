@@ -283,7 +283,7 @@ each rounded once to the type of the grid; the product with the
 transform then needs $BC = t_1t_2t_3/m^2$ and no exponential per point.
 The tables depend on the cell, $\beta$, $f$, the grid, and the moduli
 alone, so a device computes them only when one of these changed since
-their last computation (D[pme-tables-on-cell-change]): once a run at a
+their last computation (D485): once a run at a
 fixed cell, and after each change of the cell under a barostat, at the
 cost of one small kernel (3 µs on Cellulose when D104 was measured,
 1.5 µs on TYK2 on an RTX 4090).

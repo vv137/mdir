@@ -421,7 +421,7 @@ STMV. A sum writes each of these buffers before it reads it within one
 evaluation, except the bricks, which it finds zero and leaves zero, so
 sums that never run at once can take one buffer. The tables of the
 influence function (D104) are kept between evaluations and computed again
-only when their inputs change (D[pme-tables-on-cell-change]); they are
+only when their inputs change (D485); they are
 shared only by the sums that compute the same tables. On one stream they never
 do: its work runs in the order in which it was issued. A sum on the second
 stream (D87) declares that it reads and writes these buffers, so the

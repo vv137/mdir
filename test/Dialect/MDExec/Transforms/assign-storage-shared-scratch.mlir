@@ -10,7 +10,7 @@
 // bricks (D108), which a sum finds zero and leaves zero, are set to zero
 // once, and only shared with bricks. No sum takes one buffer twice. The
 // tables of the separable factors keep their values from one evaluation to
-// the next (D[pme-tables-on-cell-change]), so only sums with the same
+// the next (D485), so only sums with the same
 // moduli, grid, order, beta, and constant share them: the second sum, with
 // another beta, takes tables of its own, and the fourth, the first again,
 // takes the first's.
