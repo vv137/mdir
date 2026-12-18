@@ -906,15 +906,18 @@ compiler::SkinChoice compiler::chooseSkins(Control &control,
   control.skinSource = "measured";
   choice.searched = true;
   if (cache.isOn()) {
-    choice.cachePath = path;
     llvm::json::Object value{
         {"pairlist_distance_angstrom", control.pairlistDistance},
         {"pruned_distance_angstrom", control.prunedDistance}};
+    // The record of the search names the entry it is stored in.
+    choice.cachePath = path;
     llvm::json::Object record{{"search", choice.toJSON(control)}};
-    if (llvm::Error error = cache.store(key, std::move(value),
-                                        std::move(record), &choice.cachePath))
+    if (llvm::Error error =
+            cache.store(key, std::move(value), std::move(record))) {
+      choice.cachePath.clear();
       choice.notCached = "the entry could not be written: " +
                          llvm::toString(std::move(error));
+    }
   }
   return choice;
 }

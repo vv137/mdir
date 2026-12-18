@@ -520,13 +520,17 @@
                         "hit",
                         "refused",
                         "stored",
-                        "miss"
+                        "miss",
+                        "off"
                       ]
                     },
                     "entry": {
                       "type": "string"
                     },
                     "refused": {
+                      "type": "string"
+                    },
+                    "reason": {
                       "type": "string"
                     }
                   }
@@ -593,13 +597,17 @@
                         "hit",
                         "refused",
                         "stored",
-                        "miss"
+                        "miss",
+                        "off"
                       ]
                     },
                     "entry": {
                       "type": "string"
                     },
                     "refused": {
+                      "type": "string"
+                    },
+                    "reason": {
                       "type": "string"
                     }
                   }
@@ -1289,6 +1297,32 @@
                     "cached",
                     "measured"
                   ]
+                },
+                "cache": {
+                  "type": "object",
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "hit",
+                        "refused",
+                        "stored",
+                        "miss",
+                        "off"
+                      ]
+                    },
+                    "entry": {
+                      "type": "string"
+                    },
+                    "refused": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  }
                 },
                 "threads": {
                   "type": "integer",

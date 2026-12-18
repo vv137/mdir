@@ -484,6 +484,8 @@ timeCandidates(const Control &control, const System &system,
             return "it lacks the timed cells";
           return "";
         });
+    if (!cache.isOn())
+      report["cache_off"] = cache.getOffReason();
     if (!hit.found && !hit.refused.empty())
       report["cache_refused"] = hit.refused;
     if (hit.found) {

@@ -81,6 +81,22 @@ void mdir::driver::addTowersShapeSource(Object &record, const Object &report) {
   record["source"] = getChoiceSourceName(source);
   record["reason"] = selection.empty() ? std::string("the rules of the shape")
                                        : selection.str();
+  // The status of the choice cache, as for the reaches.
+  auto entry = report.getString("cache_entry");
+  if (auto refused = report.getString("cache_refused")) {
+    Object cache{{"status", "refused"}, {"refused", *refused}};
+    if (entry)
+      cache["entry"] = *entry;
+    record["cache"] = std::move(cache);
+  } else if (selection == "grid cache" && entry) {
+    record["cache"] = Object{{"status", "hit"}, {"entry", *entry}};
+  } else if (auto off = report.getString("cache_off")) {
+    record["cache"] = Object{{"status", "off"}, {"reason", *off}};
+  } else if (entry) {
+    record["cache"] = Object{{"status", "stored"}, {"entry", *entry}};
+  } else if (auto error = report.getString("cache_error")) {
+    record["cache"] = Object{{"status", "miss"}, {"reason", *error}};
+  }
 }
 
 Object mdir::driver::getNeighborStructureRecord(const Control &control,

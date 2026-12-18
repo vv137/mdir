@@ -117,6 +117,25 @@ different_steps = run(
 )
 assert different_steps["selection"] == "grid cache", different_steps
 assert different_steps["cache_source"]["same_box"] is True, different_steps
+# A refused entry (D[choice-planner-record]): the trial runs as without
+# one, the record says why, and the trial stores a whole entry again.
+for defect, reason in [("winner", "its winner is not among the candidates"),
+                       ("cells", "it lacks the timed cells")]:
+    entry = json.loads(shape_files[0].read_text())
+    if defect == "winner":
+        entry["value"]["winner_index"] = 999
+    else:
+        del entry["value"]["cells"]
+    shape_files[0].write_text(json.dumps(entry))
+    refused = run("FULL", cache_name="cache-box")
+    assert refused["selection"] == "setup trial", refused
+    assert refused["cache_refused"] == reason, refused
+    stored = json.loads(shape_files[0].read_text())
+    assert 0 <= stored["value"]["winner_index"] < 999 and "cells" in stored["value"], stored
+    manifest = next(json.loads(line) for line in (work / "run.jsonl").read_text().splitlines()
+                    if json.loads(line)["event"] == "start")
+    cache = manifest["resolved_choices"]["towers_shape"]["cache"]
+    assert cache["status"] == "refused" and cache["refused"] == reason, cache
 changed_grid_box = run(
     "FULL",
     template.replace("34.7786, 34.7786, 34.7786", "48.0, 34.7786, 34.7786"),
