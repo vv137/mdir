@@ -595,7 +595,7 @@ static void checkCutoffJump(const Control &control, const System &system,
 namespace {
 /// The predicted rms force error of the Coulomb sum of particle mesh Ewald
 /// (D[coulomb-cutoff]), in kJ/mol/nm: the real-space part of Kolafa and
-/// Perram, eq. 18 of [KolafaPerram1992], 2 S exp(−β² r_c²)/√(N r_c V),
+/// Perram [KolafaPerram1992], 2 S exp(−β² r_c²)/√(N r_c V),
 /// and the mesh part of Deserno and Holm [DesernoHolm1998], S √(Q/(N V)),
 /// with S = Σ q² and Q of mdir::influence::getGaussianMeshError, for N charges at
 /// uncorrelated places, times the Coulomb constant.
