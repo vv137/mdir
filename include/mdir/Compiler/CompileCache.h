@@ -305,6 +305,9 @@ struct ClearedCache {
   /// `gpu/*.cubin`) removed, and their bytes.
   uint64_t hostEntries = 0;
   uint64_t gpuEntries = 0;
+  /// Entries of the choice cache (`choices/*.json`,
+  /// D[choice-planner-record]).
+  uint64_t choiceEntries = 0;
   uint64_t bytes = 0;
 };
 
@@ -377,6 +380,20 @@ void noteCacheStores(llvm::StringRef directory, uint64_t bytes,
 /// How many times this process listed a cache directory for eviction; for
 /// tests.
 uint64_t getCacheListingCount();
+/// The entries of the choice cache (D[choice-planner-record],
+/// ChoiceCache.h): a file of text `name` in the subdirectory `kind`
+/// (`choices`), read whole, without the header of the other kinds; its
+/// reader checks what it holds. Written as writeCacheEntry writes. Null
+/// where there is no such regular file.
+std::unique_ptr<llvm::MemoryBuffer>
+readPlainCacheEntry(CacheDirectory &directory, llvm::StringRef kind,
+                    llvm::StringRef name);
+llvm::Error writePlainCacheEntry(CacheDirectory &directory,
+                                 llvm::StringRef kind, llvm::StringRef name,
+                                 llvm::StringRef data,
+                                 uint64_t *written = nullptr);
+/// What every entry of the choice cache begins with.
+inline constexpr char kChoiceTag[] = "{\"dimension\":";
 /// Marks the entry `name` of the subdirectory `kind` as used, for the
 /// eviction.
 void touchCacheEntry(CacheDirectory &directory, llvm::StringRef kind,

@@ -837,10 +837,13 @@ reset before the run (`mdrtResetCounts`), so its log counts its own.
 
 ### 6.4 The cache and the record
 
-The choice is stored as one JSON file a key, under `MDIR_SKIN_CACHE_DIR`,
-by default `$XDG_CACHE_HOME/mdir/skins` (else `~/.cache/mdir/skins`);
-`MDIR_SKIN_CACHE=off` neither reads nor writes it. The key is the text of
-what the choice depends on: its format (`mdir skins 2`), the build
+The choice is stored as one JSON file a key in the choice cache,
+`choices/` of the compile cache (D[choice-planner-record],
+[driver.md](driver.md#213-the-record-of-the-automatic-choices)), under its
+bound and eviction; `MDIR_COMPILE_CACHE=off` and `MDIR_SKIN_CACHE=off`
+neither read nor write it. The key is the text of what the choice depends
+on: the format of the choice cache and of the skins' value
+(`mdir choices 1`, `dimension skins 3`), the build
 (D401): the commit and the dirty flag of MDIR, LLVM's
 version and revision, and the LLVM options of the command line, as in the
 salt of the compile cache (D397), and for a build that is not clean (dirty
@@ -849,7 +852,8 @@ build, whose kernels may differ, searches anew, while `mdir` and the Python
 extension of one clean build, two images, share a choice; then the
 version of MDIR, the particle count, a
 hash of the composition (the types, masses, and charges), the cutoff, the
-structure, each reach given as a number or `AUTO`, the name of the device,
+structure, each reach given as a number or `AUTO`, the model of the device,
+its multiprocessors, and its driver,
 the precision, the time step, the ensemble, its temperature, and whether
 the loop over pairs prunes (`MDIR_FUSED_PRUNE`, D284; a key
 of before misses once). A file
@@ -858,14 +862,15 @@ system searches anew; a continuation, which has the key of the run it
 continues, takes the choice of that run. Removing the directory, or an
 entry, is always safe.
 
-An entry (format 2) holds `format`, the `key`, the chosen
-`pairlist_distance_angstrom` and `pruned_distance_angstrom`, and `search`:
+An entry holds `format` (1), `dimension` (`skins`), the `key`, its
+`key_fields`, the `value`, the chosen `pairlist_distance_angstrom` and
+`pruned_distance_angstrom`, and the `record`, whose `search` holds
 the budget, what it was computed from (`budget_basis`: the policy, the
 share 0.02, the most 7, the estimated seconds of the run, and the seconds
 of a candidate and of its compilation), the reason, the seconds, and the
 candidates. It is taken whole or not at all: an entry that does not parse
-or is not an object, of another format (format 1 named none), of another
-key, without either reach, with a reach of the lists not positive or a
+or is not an object, of another format or dimension, of another key,
+without its value or its record, without either reach, with a reach of the lists not positive or a
 pruned reach negative (0 is one list), without the search, a budget of at
 least 3, the basis of the budget or one of its six fields, its candidates,
 any candidate, its reason, or its seconds, with more candidates than its
@@ -876,7 +881,8 @@ its candidates, is refused (a candidate's time, error, and intervals are
 copied as they are); the run then goes on as without an entry, its
 log says so (`MDIR: skins: the entry '...' of the cache is refused: ...`),
 a search replaces it, and `mdir check` notes it (`skin_cache_refused`).
-`mdir check --json` gives the key (`run.skins.cache_key`), and
+`mdir check --json` gives the key (`run.skins.cache_key`) and the name of
+its entry (`run.skins.cache_entry_name`), and
 `Program.plan["skin_cache_key"]` in Python, where a run reads the cache;
 elsewhere it is null, with the reason (`cache_key_reason`), and the driver
 is not asked for the device.

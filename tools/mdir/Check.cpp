@@ -2,6 +2,7 @@
 // without compiling anything.
 
 #include "Commands.h"
+#include "mdir/Compiler/CompileCache.h"
 #include "mdir/Compiler/Skins.h"
 #include "mdir/Compiler/TowersShape.h"
 #include "Manifest.h"
@@ -845,7 +846,13 @@ static llvm::json::Object makeJSON(const Control &control, const System &system,
               // only such a run asks the driver for (D401).
               {"cache_key", skinKey ? Value(*skinKey) : Value(nullptr)},
               {"cache_key_reason",
-               skinKey ? Value(nullptr) : Value(skinKeyReason)}}},
+               skinKey ? Value(nullptr) : Value(skinKeyReason)},
+              // The name of its entry in `choices/` of the compile cache
+              // (D[choice-planner-record]).
+              {"cache_entry_name",
+               skinKey ? Value(mdir::compiler::getCacheEntryName(*skinKey,
+                                                                 ".json"))
+                       : Value(nullptr)}}},
       {"input_checkpoint", control.restartInput.empty() ? Value(nullptr)
                                                        : Value(control.restartInput)}};
   if (control.pme) {

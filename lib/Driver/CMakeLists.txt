@@ -113,6 +113,7 @@ add_mlir_library(MDIRDriver
   Influence.cpp
   HDF5.cpp
   BarostatGain.cpp
+  Choices.cpp
   Model.cpp
   ModelTerm.cpp
   ModelFingerprint.cpp

@@ -313,7 +313,7 @@ Its schema begins at version 1:
 | `system.cell_angstrom` | The reduced cell's `diagonal` and `tilt` ($b_x$, $c_x$, $c_y$) in Å; `null` without periodicity |
 | `run` | Kind, ensemble, method, steps, `time_step_ps`, `duration_ns`, `temperature_kelvin`, `pressure_atm`, thermostat and barostat coupling, cutoff, `coulomb_constant` (kcal Å mol⁻¹ e⁻²) and `coulomb_constant_source` (`MDIR`, `CHARMM`, `AMBER`, `NUMBER`; D472), PME, constraints, execution, the neighbor structure, and input checkpoint path |
 | `run.neighbors` | `requested` (`auto`, `matrix`, `groups`), `structure` (`matrix` or `groups`, `AUTO` resolved for the system), `reason` (`given`, or why `AUTO` took it), `pairlist_distance_angstrom`, and `pruned_distance_angstrom` (`null` without a dual list); the text output has the line `neighbors:` (D261) |
-| `run.skins` | `pairlist_distance_source` and `pruned_distance_source` (`given`, `default`, or `cached`: the check measures nothing), `reason`, and `cache_key`, the key of the cache of the skins where a run reads that cache, else null with the reason in `cache_key_reason` (D401); the text output has the line `skins:` (D281, [neighbors.md](neighbors.md), Section 6.4) |
+| `run.skins` | `pairlist_distance_source` and `pruned_distance_source` (`given`, `default`, or `cached`: the check measures nothing), `reason`, and `cache_key`, the key of the cache of the skins where a run reads that cache, else null with the reason in `cache_key_reason` (D401), and `cache_entry_name`, the name of its entry in `choices/` of the compile cache, else null (D[choice-planner-record]); the text output has the line `skins:` (D281, [neighbors.md](neighbors.md), Section 6.4) |
 | `run.pme` | `null` when disabled; otherwise `grid_points` (three nulls when automatic), `beta_inverse_angstrom` (`null` when automatic), `order`, `max_spacing_angstrom`, and `tolerance` |
 | `outputs` | Entries with `kind` (`log`, `energy`, `pull`, `free_energy`, `observables`, `trajectory`, `checkpoint`, `manifest`, `profile_map`), `path`, `format`, `interval_steps`, `enabled`, `at_end`, `count` and `count_of` (`rows`, `frames`, `checkpoints`, `files`; `count` is null where the run decides, as in a minimization), `exists`, and `backup`, the name under which a run keeps the file that exists (D149), or null; `path` is null for an unconfigured file, and for the log when it goes to standard output only |
 | `warnings` | Objects with `code` and `message`: `backup_limit`, `constant_expression`, `empty_selection`, `flexible_water`, `long_time_step`, `short_thermostat_period` (D163a), `brownian_step` (D163b), `charged_soft_core` (D161), `pair_tail_left_out` (D209), `unused_parameter`, `fixed_rebuild_interval`, `rebuild_interval_unused` (TOWERS, D460), `no_checkpoint`, `no_energies`, `missing_input_checkpoint`, `hdf5_unavailable`, `gpu_unavailable`, `towers_cuda_runtime` (the CUDA runtime that the setup of TOWERS needs cannot be loaded, #1157), or `pme_cutoff_jump` (D395, below). Each is reported once (`short_thermostat_period` was added twice for a run from a topology before #124), and a run whose particles come from a PDB file reports the warnings of its control file (`unused_parameter`, `constant_expression`, D158) as a run from a topology does (#129) |
@@ -621,7 +621,13 @@ winning split's fourth sample reaches the runner-up split's second. A cache hit 
 `selection = "grid cache"`, sets `trial_cost_ms` to zero, keeps the
 original cost in `recorded_trial_cost_ms`, and reports `cache_source`
 (`device_name`, `device_uuid_hex`, `driver_version`, `box_nm`, `tilt_nm`,
-`same_device`, `same_box`). The `.shape` cache key matches the device model,
+`same_device`, `same_box`). The report gives the status of the choice
+cache in `cache` (`hit`, `stored`, `refused`, `miss`, `off`;
+D[choice-planner-record]); the file of the entry in `choices/` of the
+compile cache, a path of the machine, and the reasons are in
+`resolved_choices.towers_shape.cache` alone, not in the report that the log
+prints. A refused entry is passed over, and the trial runs as without
+one. Its key matches the device model,
 SM count, CUDA driver version, lowered pair specialization fingerprint (grid
 dimensions, cell height, and cell capacity), cutoff, and feasible candidates,
 so other cards of the same model and NPT continuations on the same grid reuse
@@ -1935,6 +1941,76 @@ records the counts. Named physical metadata conventions and serialized-display
 policy remain unchanged. Adopting higher-level coupling ops remains #541;
 bonded-term tunables (#730) and the Python term front end (#725) are separate
 follow-ups.
+
+### 2.13 The record of the automatic choices
+
+A run makes choices that the control file leaves open: the neighbor
+structure, the skins, the parameters of PME, the paths of the kernels, the
+launch of TOWERS, the closing steps of the barostat. The start event of
+the manifest records every one of them in `resolved_choices`, one object
+a choice, each with `requested` (what the control file or the environment
+asked for, `"AUTO"` where nothing did), `value` (what the run took),
+`source`, and `reason`, a sentence (D[choice-planner-record], #1146). A
+choice whose value depends on further numbers gives them in `inputs`.
+The source is one of five:
+
+| Source | The value came from |
+|---|---|
+| `given` | the control file or an environment variable, as the run took it |
+| `rule` | a fixed rule of the inputs: a default, a threshold of a policy of the device, the rule of short runs |
+| `model` | a cost model, without a measurement (no choice takes it yet) |
+| `cached` | an entry of the choice cache that an earlier run measured |
+| `measured` | a timed trial of this run |
+
+The entries:
+
+| Entry | The choice |
+|---|---|
+| `neighbor_structure` | MATRIX, GROUPS, or TOWERS, with the particle count and the threshold of the groups (D451) |
+| `pairlist_distance`, `pruned_distance` | the reaches of the lists in Å, null where TOWERS takes none; `cache` gives the status of the choice cache (`hit`, `stored`, `refused` with its reason, `miss`, `off`) and the entry (D281, D401) |
+| `rigid_units` | the route of the rigid units |
+| `pme_parameters` | the kernel, grid, order, and $\beta$ (or the bandwidth of the prolate kernel), each part with its own request, value, source, and reason |
+| `pme_spread`, `tuple_sums`, `pair_sums`, `host_pairs` | the strategy of each site of the kernels, as counts of the sites that took it (D282, D283, D291); read from the ops after the passes that choose them, so present where those passes ran: on the GPU target (`host_pairs` on the host), and not under an `MDIR_PIPELINE` without them |
+| `pme_fft`, `fused_pruning` | the path of the FFT of PME and the pruning in the loop over pairs (D284) |
+| `md_alg_policy` | the policies of the device algorithms |
+| `step_graph`, `term_streams`, `unit_order`, `coupling_step`, `barostat_work`, `towers_shape` | as Section 1.4 describes them |
+
+The record only reports: a run resolves to the same choices with or
+without a manifest, and its generated code and results are the same bits.
+The setup trials of `step_graph = "AUTO"` write no manifest; the run that
+writes it lowers its program with the whole pipeline, so its record of the
+kernels is read from that lowering as in a run without the trials.
+
+**The choice cache.** The choices that a run measures, the skins
+(D281) and the launch of TOWERS (D474), are kept in one cache, the
+directory `choices/` of the compile cache, one JSON file a key:
+`format` (1), `dimension` (`skins`, `towers_shape`), the full `key`, its
+`key_fields` (the device's model, multiprocessors, and driver, the
+fingerprint of the program, the particle count, and the grid), the
+`value`, and the `record` of the measurement. The key also holds the
+build and what else the dimension depends on, as before (D401, D474), so
+that no key takes another's choice. A reader takes an entry whole or
+refuses it with its reason, and the run then measures as without it. The
+entries count toward the bound of the compile cache and its eviction of
+the least recently used (`MDIR_COMPILE_CACHE_MAX_MB`), `mdir.clear_compile_cache()`
+removes them (`choice_entries`), and `MDIR_COMPILE_CACHE=off` turns them
+off; `MDIR_SKIN_CACHE=off` turns off the skins alone. Where the compile
+cache has no directory (the default needs a local file system,
+[compile-cache.md](compile-cache.md#where-the-cache-is)), the choice cache
+has none either, and each run measures its choices again; before, the
+skins kept their own directory under the home directory. The record gives
+the status of the cache of each measured choice (`cache` in
+`pairlist_distance`, `pruned_distance`, and `towers_shape`): `hit`,
+`stored`, `refused` with the reason, `miss`, or `off` with the reason, and
+the entry. A run that refuses an entry, measures, and stores a new one
+records `stored` with the reason of the refusal in `refused`. A link, a
+FIFO, or a directory in the place of an entry is no entry: the reader does
+not follow or open it, and the run measures as without one. Of
+the cache of the TOWERS launch, the log line `MDIR: TOWERS launch shape`
+and `effective.towers_shape` give the status alone (`cache`); the skins'
+line gives the entry as before. The entries of the
+cache of the skins under `MDIR_SKIN_CACHE_DIR` and the `.shape` entries in
+`gpu/` that earlier builds wrote are not read; removing them is safe.
 
 ## 3. Decided
 

@@ -693,6 +693,9 @@ readEntryAt(int at, StringRef name, StringRef key, double &seconds,
   return data;
 }
 
+Error writeFileAt(int at, StringRef name, StringRef data, uint64_t *written,
+                  int *errorNumber);
+
 /// Writes the entry `name` relative to the directory `at`, as
 /// writeCacheEntry does.
 Error writeEntryAt(int at, StringRef name, StringRef key, StringRef object,
@@ -712,8 +715,21 @@ Error writeEntryAt(int at, StringRef name, StringRef key, StringRef object,
   append<double>(data, seconds);
   data += hashObject(object);
   data += object;
-  // A unique temporary file in the same directory, then a rename: a
-  // reader sees the old entry, the new one, or none, never a part.
+  return writeFileAt(at, name, data, written, errorNumber);
+}
+
+/// Writes `data` as the file `name` relative to the directory `at`: a
+/// unique temporary file in the same directory, then a rename, so that a
+/// reader sees the old file, the new one, or none, never a part.
+Error writeFileAt(int at, StringRef name, StringRef data, uint64_t *written,
+                  int *errorNumber) {
+  auto fail = [&](int err) {
+    if (errorNumber)
+      *errorNumber = err;
+    return errnoToError(err);
+  };
+  if (at < 0)
+    return fail(ENOENT);
   std::string temporary;
   int fd = -1;
   for (int attempt = 0; attempt < 64 && fd < 0; ++attempt) {
@@ -846,6 +862,46 @@ std::string mdir::compiler::getCacheEntryName(StringRef key,
   return hashObject(key) + extension.str();
 }
 
+std::unique_ptr<MemoryBuffer>
+mdir::compiler::readPlainCacheEntry(CacheDirectory &directory, StringRef kind,
+                                    StringRef name) {
+  int at = directory.getSubdirectory(kind, /*create=*/false);
+  if (at < 0)
+    return nullptr;
+  SmallString<128> component(name);
+  // Only a regular file is an entry: a link is not followed (O_NOFOLLOW),
+  // and the open of a FIFO in its place does not wait for a writer
+  // (O_NONBLOCK, which does not change the reads of a regular file).
+  Descriptor fd(::openat(at, component.c_str(),
+                         O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC));
+  struct stat status;
+  if (fd.get() < 0 || ::fstat(fd.get(), &status) != 0 ||
+      !S_ISREG(status.st_mode))
+    return nullptr;
+  auto file = MemoryBuffer::getOpenFile(fd.get(), name, status.st_size,
+                                        /*RequiresNullTerminator=*/false,
+                                        /*IsVolatile=*/true);
+  if (!file)
+    return nullptr;
+  return MemoryBuffer::getMemBufferCopy((*file)->getBuffer(), name);
+}
+
+Error mdir::compiler::writePlainCacheEntry(CacheDirectory &directory,
+                                           StringRef kind, StringRef name,
+                                           StringRef data, uint64_t *written) {
+  int err = 0;
+  Error error = writeFileAt(directory.getSubdirectory(kind, /*create=*/true),
+                            name, data, written, &err);
+  if (!error || err != ENOENT)
+    return error;
+  std::string refused;
+  if (!directory.reopen(/*create=*/true, refused))
+    return error;
+  consumeError(std::move(error));
+  return writeFileAt(directory.getSubdirectory(kind, /*create=*/true), name,
+                     data, written, &err);
+}
+
 void mdir::compiler::touchCacheEntry(CacheDirectory &directory, StringRef kind,
                                      StringRef name) {
   int at = directory.getSubdirectory(kind, /*create=*/false);
@@ -900,7 +956,7 @@ uint64_t listAndEvict(CacheDirectory &directory, uint64_t maxBytes,
   uint64_t total = 0;
   auto current = std::chrono::system_clock::now();
   // One bound for the entries of every kind.
-  for (StringRef kind : {"host", "gpu"}) {
+  for (StringRef kind : {"host", "gpu", "choices"}) {
     int at = directory.getSubdirectory(kind, /*create=*/false);
     forEachFile(at, [&](StringRef name, const struct stat &status) {
       if (name.contains(".tmp-")) {
@@ -909,7 +965,8 @@ uint64_t listAndEvict(CacheDirectory &directory, uint64_t maxBytes,
         return;
       }
       if (!name.ends_with(".o") && !name.ends_with(".ptx") &&
-          !name.ends_with(".cubin") && !name.ends_with(".shape"))
+          !name.ends_with(".cubin") && !name.ends_with(".shape") &&
+          !(kind == "choices" && name.ends_with(".json")))
         return;
       entries.push_back({at, name.str(), uint64_t(status.st_size),
                          getModificationTime(status)});
@@ -1083,7 +1140,7 @@ uint64_t mdir::compiler::getCacheListingCount() { return listings; }
 ClearedCache mdir::compiler::clearCache(CacheDirectory &directory) {
   ClearedCache cleared;
   auto current = std::chrono::system_clock::now();
-  for (StringRef kind : {"host", "gpu"}) {
+  for (StringRef kind : {"host", "gpu", "choices"}) {
     int at = directory.getSubdirectory(kind, /*create=*/false);
     forEachFile(at, [&](StringRef name, const struct stat &status) {
       // The temporary file of a writer under way is left, so that its
@@ -1094,22 +1151,33 @@ ClearedCache mdir::compiler::clearCache(CacheDirectory &directory) {
           ::unlinkat(at, name.data(), 0);
         return;
       }
-      if (!name.ends_with(".o") && !name.ends_with(".ptx") &&
-          !name.ends_with(".cubin") && !name.ends_with(".shape"))
+      bool choice = kind == "choices";
+      if (choice ? !name.ends_with(".json")
+                 : !name.ends_with(".o") && !name.ends_with(".ptx") &&
+                       !name.ends_with(".cubin") && !name.ends_with(".shape"))
         return;
-      // Only entries of this format: the magic tag of the layout.
+      // Only entries of this format: the magic tag of the layout, or for
+      // the choices (D[choice-planner-record]) the opening of their JSON.
       Descriptor fd(::openat(at, name.data(), O_RDONLY | O_NOFOLLOW |
                                                   O_CLOEXEC));
-      char head[sizeof(kMagic)];
+      // The buffer holds the longer of the two tags: the opening of a
+      // choice entry is longer than the magic tag of the layout.
+      constexpr size_t choiceTagSize = sizeof(kChoiceTag) - 1;
+      char head[std::max(sizeof(kMagic), choiceTagSize)];
+      static_assert(sizeof(head) >= sizeof(kMagic) &&
+                        sizeof(head) >= choiceTagSize,
+                    "the buffer must hold either tag");
+      size_t want = choice ? choiceTagSize : sizeof(kMagic);
       if (fd.get() < 0 ||
-          ::pread(fd.get(), head, sizeof(head), 0) !=
-              static_cast<ssize_t>(sizeof(head)) ||
-          std::memcmp(head, kMagic, sizeof(kMagic)) != 0)
+          ::pread(fd.get(), head, want, 0) != static_cast<ssize_t>(want) ||
+          std::memcmp(head, choice ? kChoiceTag : kMagic, want) != 0)
         return;
       // A file another process removed first counts as left to it.
       if (::unlinkat(at, name.data(), 0) != 0)
         return;
-      ++(kind == "host" ? cleared.hostEntries : cleared.gpuEntries);
+      ++(kind == "host"  ? cleared.hostEntries
+         : choice        ? cleared.choiceEntries
+                         : cleared.gpuEntries);
       cleared.bytes += status.st_size;
     });
   }

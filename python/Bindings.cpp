@@ -1159,6 +1159,7 @@ PYBIND11_MODULE(_core, m) {
     d["directory"] = directory && !directory->empty() ? py::cast(*directory) : py::none();
     d["host_entries"] = cleared.hostEntries;
     d["gpu_entries"] = cleared.gpuEntries;
+    d["choice_entries"] = cleared.choiceEntries;
     d["bytes"] = cleared.bytes;
     return d;
   }, py::arg("directory") = py::none());

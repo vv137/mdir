@@ -1,14 +1,16 @@
 // Setup of the periodic TOWERS launch on the selected device.
 #pragma once
+#include "mdir/Compiler/ChoiceCache.h"
 #include "mdir/Driver/System.h"
+#include <array>
 #include "llvm/Support/JSON.h"
 
 #include <string>
 #include <vector>
 
 namespace mdir::compiler {
-/// Inputs hashed into the TOWERS setup-trial `.shape` cache key
-/// (D474).
+/// Inputs hashed into the key of the TOWERS setup trial in the choice
+/// cache (D474, D[choice-planner-record]).
 struct TowersShapeCacheKeyInputs {
   std::string cacheSalt;
   std::string deviceName;
@@ -17,11 +19,16 @@ struct TowersShapeCacheKeyInputs {
   std::string specFingerprint;
   double cutoff = 0.0;
   std::vector<std::string> candidates;
+  /// The particles and the cells of the grid (D[choice-planner-record]).
+  int64_t particles = 0;
+  std::array<int64_t, 3> grid = {0, 0, 0};
 };
 
-/// Construct the canonical `.shape` cache key from device-model, grid/pair
-/// specialization, cutoff, and candidate properties (omitting per-card UUID
-/// and exact box/tilt bits).
+/// The key of the choice cache (D[choice-planner-record], dimension
+/// `towers_shape`) from device-model, grid/pair specialization, cutoff, and
+/// candidate properties (omitting per-card UUID and exact box/tilt bits).
+ChoiceKey buildTowersShapeChoiceKey(const TowersShapeCacheKeyInputs &inputs);
+/// Its text.
 std::string buildTowersShapeCacheKey(const TowersShapeCacheKeyInputs &inputs);
 
 /// Records in `choice` whether spans are recorded, with the overrides of
@@ -45,10 +52,15 @@ void resolveAutoWithoutGraph(llvm::json::Object &choice,
 
 /// Report the TOWERS launch shape. With `setup`, resolve the shape for a run
 /// and write its launch and grid settings to `resolved` when supplied.
-/// Without `device`, use the CLI's MDRT_DEVICE selection.
+/// Without `device`, use the CLI's MDRT_DEVICE selection. The report
+/// gives the status of the choice cache in `cache`; the record of it
+/// (`status`, `entry`, `refused`, `reason`; D[choice-planner-record]) goes
+/// to `cacheRecord` when supplied, and not into the report, which the log
+/// prints.
 llvm::Expected<llvm::json::Object>
 checkTowersShape(const driver::Control &control, const driver::System &system,
                  bool setup, llvm::StringRef checkpointHeight = {},
                  driver::TowersSetup *resolved = nullptr,
-                 bool cache = true, std::optional<int64_t> device = {});
+                 bool cache = true, std::optional<int64_t> device = {},
+                 llvm::json::Object *cacheRecord = nullptr);
 } // namespace mdir::compiler

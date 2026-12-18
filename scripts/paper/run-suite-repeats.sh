@@ -34,9 +34,10 @@
 #   scripts/paper/run-suite-repeats.sh MDIR PMEMD LOGS [N]
 #
 # MDIR_BENCH_DIR names the prepared suite (scripts/benchmarks/amber); the
-# device is the one that CUDA_VISIBLE_DEVICES leaves visible. The cache of
-# the skins is MDIR_SKIN_CACHE_DIR, by default LOGS/skins; an entry already
-# there for a key is taken without a search.
+# device is the one that CUDA_VISIBLE_DEVICES leaves visible. The skins
+# are cached in `choices/` of the compile cache (D[choice-planner-record]),
+# MDIR_COMPILE_CACHE_DIR, by default LOGS/compile; an entry already there
+# for a key is taken without a search.
 set -e
 mdir=$1; pmemd=$2; repeats=${4:-3}
 # Absolute: bench.py runs MDIR in the directory of each system.
@@ -46,7 +47,7 @@ bench="$here/../benchmarks/amber/bench.py"
 work=${MDIR_BENCH_DIR:-$HOME/mdir-benchmarks}
 systems="jac_nve jac_nve_4fs jac_npt jac_npt_4fs factorix_nve factorix_npt
          cellulose_nve cellulose_npt stmv_npt_4fs"
-export MDIR_SKIN_CACHE_DIR=${MDIR_SKIN_CACHE_DIR:-$logs/skins}
+export MDIR_COMPILE_CACHE_DIR=${MDIR_COMPILE_CACHE_DIR:-$logs/compile}
 unset MDIR_SKIN_CACHE
 record="$logs/runs.jsonl"
 mkdir -p "$logs/out-search"

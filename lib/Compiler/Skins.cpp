@@ -9,6 +9,7 @@
 // See docs/neighbors.md, "The choice of the skins".
 
 #include "mdir/Compiler/Skins.h"
+#include "mdir/Compiler/ChoiceCache.h"
 #include "mdir/Compiler/Compile.h"
 #include "mdir/Compiler/Simulation.h"
 #include "mdir/Driver/Model.h"
@@ -101,49 +102,6 @@ struct CostModel {
 StringRef getSearchPolicy() {
   const char *value = std::getenv("MDIR_SKIN_SEARCH");
   return value && *value ? StringRef(value) : StringRef("auto");
-}
-
-/// The directory of the cache, or empty if it is off.
-std::string getCacheDirectory() {
-  if (const char *off = std::getenv("MDIR_SKIN_CACHE"); off && StringRef(off) == "off")
-    return "";
-  if (const char *dir = std::getenv("MDIR_SKIN_CACHE_DIR"); dir && *dir)
-    return dir;
-  llvm::SmallString<256> path;
-  if (const char *xdg = std::getenv("XDG_CACHE_HOME"); xdg && *xdg) {
-    path = xdg;
-  } else if (const char *home = std::getenv("HOME"); home && *home) {
-    path = home;
-    llvm::sys::path::append(path, ".cache");
-  } else {
-    return "";
-  }
-  llvm::sys::path::append(path, "mdir", "skins");
-  return std::string(path);
-}
-
-/// The name of the device that a GPU run takes: the visible one that
-/// MDRT_DEVICE names, else the first; empty if the driver cannot tell.
-std::string getDeviceName() {
-  auto library = llvm::sys::DynamicLibrary::getPermanentLibrary("libcuda.so.1");
-  if (!library.isValid())
-    return "";
-  auto init = reinterpret_cast<int (*)(unsigned)>(
-      library.getAddressOfSymbol("cuInit"));
-  auto get = reinterpret_cast<int (*)(int *, int)>(
-      library.getAddressOfSymbol("cuDeviceGet"));
-  auto name = reinterpret_cast<int (*)(char *, int, int)>(
-      library.getAddressOfSymbol("cuDeviceGetName"));
-  if (!init || !get || !name || init(0))
-    return "";
-  int ordinal = 0;
-  if (const char *chosen = std::getenv("MDRT_DEVICE"); chosen && *chosen)
-    ordinal = std::atoi(chosen);
-  int device = 0;
-  char text[256] = {};
-  if (get(&device, ordinal) || name(text, sizeof(text), device))
-    return "";
-  return text;
 }
 
 std::string format(double value) {
@@ -357,147 +315,93 @@ proposeCandidates(const Control &control, const CostModel &model,
   return chosen;
 }
 
-/// The format of an entry of the cache; the first line of its key names
-/// it as well. Format 1 held the two reaches and the search without its
-/// budget; format 2 records the budget and the candidates with the choice
-/// (D401).
-constexpr int64_t cacheFormat = 2;
+/// The format of the value of an entry of the cache of the skins, the
+/// second number of the line `dimension` of its key. Format 1 held the two
+/// reaches and the search without its budget; format 2 recorded the budget
+/// and the candidates with the choice (D401); format 3 is that entry in the
+/// choice cache (D[choice-planner-record]).
+constexpr int64_t cacheFormat = 3;
 
-/// What the cache holds for a key: nothing (no file), an entry refused and
-/// why, or the choice and the search that made it.
-struct CacheEntry {
-  bool found = false;
-  std::string refused;
-  double outer = 0.0, inner = 0.0;
-  llvm::json::Object search;
-};
-
-/// Reads the entry of the cache at `path` for `key`. An entry is taken
-/// whole or not at all, and every field that a run reads or copies into its
-/// manifest is checked: one that does not parse, is of another format,
-/// holds another key, or lacks or has invalid reaches, budget, basis of the
-/// budget (its six fields), candidates (each with its two reaches, the
-/// pruned one a number or null, its prediction, and its seconds of
-/// compilation and of steps), reason, or seconds, or the chosen pair among
-/// its candidates, is refused, and the key searches as if there were none.
-/// A candidate's time, error, intervals, or failure, which the manifest's
-/// schema does not require, are copied as they are.
-CacheEntry readCache(StringRef path, StringRef key) {
-  CacheEntry entry;
-  auto buffer = llvm::MemoryBuffer::getFile(path);
-  if (!buffer)
-    return entry;
-  auto refuse = [&](const llvm::Twine &why) {
-    entry.refused = why.str();
-    return entry;
-  };
-  auto parsed = llvm::json::parse((*buffer)->getBuffer());
-  if (!parsed) {
-    std::string why = llvm::toString(parsed.takeError());
-    return refuse("it is not JSON (" + why + ")");
-  }
-  const llvm::json::Object *object = parsed->getAsObject();
-  if (!object)
-    return refuse("it is not a JSON object");
-  std::optional<int64_t> format = object->getInteger("format");
-  if (!format)
-    return refuse("it names no format, as one of format 1 did");
-  if (*format != cacheFormat)
-    return refuse(llvm::formatv("its format is {0}, not {1}", *format,
-                                cacheFormat));
-  auto text = object->getString("key");
-  if (!text || *text != key)
-    return refuse("it holds another key");
-  auto outer = object->getNumber("pairlist_distance_angstrom");
-  auto inner = object->getNumber("pruned_distance_angstrom");
+/// Checks the value and the record of an entry of the cache of the skins
+/// (ChoiceCache::lookup takes the format, the dimension, and the key). Every
+/// field that a run reads or copies into its manifest is checked: one that
+/// lacks or has invalid reaches, budget, basis of the budget (its six
+/// fields), candidates (each with its two reaches, the pruned one a number
+/// or null, its prediction, and its seconds of compilation and of steps),
+/// reason, or seconds, or the chosen pair among its candidates, is refused,
+/// and the key searches as if there were none. A candidate's time, error,
+/// intervals, or failure, which the manifest's schema does not require, are
+/// copied as they are.
+std::string checkEntry(const llvm::json::Object &value,
+                       const llvm::json::Object &record) {
+  auto outer = value.getNumber("pairlist_distance_angstrom");
+  auto inner = value.getNumber("pruned_distance_angstrom");
   if (!outer)
-    return refuse("it lacks the chosen reach of the lists");
+    return "it lacks the chosen reach of the lists";
   if (!inner)
-    return refuse("it lacks the chosen pruned reach");
+    return "it lacks the chosen pruned reach";
   // The outer reach is positive; the pruned one is 0 for one list.
   if (!(*outer > 0.0))
-    return refuse("its chosen reach of the lists is not positive");
+    return "its chosen reach of the lists is not positive";
   if (*inner < 0.0)
-    return refuse("its chosen pruned reach is negative");
-  const llvm::json::Object *search = object->getObject("search");
+    return "its chosen pruned reach is negative";
+  const llvm::json::Object *search = record.getObject("search");
   if (!search)
-    return refuse("it lacks the search");
+    return "it lacks the search";
   std::optional<int64_t> budget = search->getInteger("budget");
   if (!budget || *budget < 3)
-    return refuse("its search lacks a budget of at least 3");
+    return "its search lacks a budget of at least 3";
   const llvm::json::Array *candidates = search->getArray("candidates");
   if (!candidates)
-    return refuse("its search lacks its candidates");
+    return "its search lacks its candidates";
   if (candidates->empty())
-    return refuse("its search has no candidates");
+    return "its search has no candidates";
   if (candidates->size() > static_cast<size_t>(*budget))
-    return refuse("its search has more candidates than its budget");
+    return "its search has more candidates than its budget";
   if (!search->getString("reason"))
-    return refuse("its search lacks its reason");
+    return "its search lacks its reason";
   if (!search->getNumber("seconds"))
-    return refuse("its search lacks its seconds");
+    return "its search lacks its seconds";
   // The basis of the budget, which a run that reuses the entry copies into
   // its manifest (docs/run-manifest.schema.json).
   const llvm::json::Object *basis = search->getObject("budget_basis");
   if (!basis)
-    return refuse("its search lacks the basis of its budget");
+    return "its search lacks the basis of its budget";
   if (!basis->getString("policy"))
-    return refuse("the basis of its budget lacks its policy");
+    return "the basis of its budget lacks its policy";
   for (const char *field :
        {"share", "most", "run_seconds", "candidate_seconds", "compile_seconds"})
     if (!basis->getNumber(field))
-      return refuse(llvm::Twine("the basis of its budget lacks its ") + field);
+      return std::string("the basis of its budget lacks its ") + field;
   bool chosen = false;
-  for (const llvm::json::Value &value : *candidates) {
-    const llvm::json::Object *candidate = value.getAsObject();
+  for (const llvm::json::Value &entry : *candidates) {
+    const llvm::json::Object *candidate = entry.getAsObject();
     if (!candidate)
-      return refuse("a candidate is not an object");
+      return "a candidate is not an object";
     auto o = candidate->getNumber("pairlist_distance_angstrom");
     if (!o)
-      return refuse("a candidate lacks its reach");
+      return "a candidate lacks its reach";
     // The pruned reach is a number, or null for one list, which is 0.
     const llvm::json::Value *pruned = candidate->get("pruned_distance_angstrom");
     if (!pruned || (!pruned->getAsNumber() && !pruned->getAsNull()))
-      return refuse("a candidate lacks its pruned reach");
+      return "a candidate lacks its pruned reach";
     double i = pruned->getAsNumber().value_or(0.0);
     for (const char *field :
          {"predicted_relative", "compile_seconds", "run_seconds"})
       if (!candidate->getNumber(field))
-        return refuse(llvm::Twine("a candidate lacks its ") + field);
+        return std::string("a candidate lacks its ") + field;
     chosen |= std::fabs(*o - *outer) < 1e-9 && std::fabs(i - *inner) < 1e-9;
   }
   if (!chosen)
-    return refuse("the chosen reaches are not among its candidates");
-  entry.found = true;
-  entry.outer = *outer;
-  entry.inner = *inner;
-  entry.search = *search;
-  return entry;
+    return "the chosen reaches are not among its candidates";
+  return "";
 }
 
-void writeCache(StringRef path, StringRef key, const Control &control,
-                const compiler::SkinChoice &choice) {
-  llvm::SmallString<256> directory(llvm::sys::path::parent_path(path));
-  if (llvm::sys::fs::create_directories(directory))
-    return;
-  // Written beside and renamed, so that a reader sees a whole entry.
-  llvm::SmallString<256> temporary;
-  int fd;
-  if (llvm::sys::fs::createUniqueFile(
-          llvm::Twine(path) + ".%%%%%%.tmp", fd, temporary))
-    return;
-  {
-    llvm::raw_fd_ostream os(fd, /*shouldClose=*/true);
-    llvm::json::Object entry{
-        {"format", cacheFormat},
-        {"key", key},
-        {"pairlist_distance_angstrom", control.pairlistDistance},
-        {"pruned_distance_angstrom", control.prunedDistance},
-        {"search", choice.toJSON(control)}};
-    os << llvm::formatv("{0:2}", llvm::json::Value(std::move(entry))) << "\n";
-  }
-  if (llvm::sys::fs::rename(temporary, path))
-    llvm::sys::fs::remove(temporary);
+/// The cache of the skins: the choice cache, unless MDIR_SKIN_CACHE=off.
+compiler::ChoiceCache openSkinCache() {
+  const char *off = std::getenv("MDIR_SKIN_CACHE");
+  bool on = !(off && StringRef(off) == "off");
+  return compiler::ChoiceCache::open("skins", on, "MDIR_SKIN_CACHE=off");
 }
 
 } // namespace
@@ -568,8 +472,8 @@ void applyShortRunRule(Control &control, const System &system) {
 }
 } // namespace
 
-std::string compiler::getSkinCacheKey(const Control &control,
-                                      const System &system) {
+compiler::ChoiceKey compiler::getSkinChoiceKey(const Control &control,
+                                               const System &system) {
   // The composition: the types, masses, and charges of the particles.
   llvm::SHA256 hash;
   auto add = [&](const void *data, size_t bytes) {
@@ -581,19 +485,21 @@ std::string compiler::getSkinCacheKey(const Control &control,
   if (system.topology)
     add(system.topology->charges.data(),
         system.topology->charges.size() * sizeof(double));
-  std::string composition = llvm::toHex(hash.final(), /*LowerCase=*/true);
+  ChoiceKey key;
+  key.dimension = "skins";
+  key.format = cacheFormat;
+  // The build (getSkinSalt): the commit, LLVM, and the LLVM options of the
+  // command line, and for a build that is not clean the image's build ID,
+  // so that another build, whose kernels may differ, does not take this
+  // one's choice, and `mdir` and the Python extension of one clean build
+  // share it (D401).
+  key.salt = getSkinSalt();
+  key.device = ChoiceDevice::getCurrent();
+  key.program = "composition " + llvm::toHex(hash.final(), /*LowerCase=*/true);
+  key.particles = static_cast<int64_t>(system.getNumParticles());
   std::string text;
   llvm::raw_string_ostream os(text);
-  // The format of the entry, then the build (getSkinSalt): the commit,
-  // LLVM, and the LLVM options of the command line, and for a build that is
-  // not clean the image's build ID, so that another build, whose kernels
-  // may differ, does not take this one's choice, and `mdir` and the Python
-  // extension of one clean build share it (D401).
-  os << "mdir skins " << cacheFormat << "\n"
-     << getSkinSalt()
-     << "version " << MDIR_VERSION << "\n"
-     << "particles " << system.getNumParticles() << "\n"
-     << "composition " << composition << "\n"
+  os << "version " << MDIR_VERSION << "\n"
      << "cutoff " << format(control.cutoffDistance) << "\n"
      << "structure "
      << (control.neighborStructure == NeighborStructure::Groups ? "groups"
@@ -607,7 +513,6 @@ std::string compiler::getSkinCacheKey(const Control &control,
      << (control.prunedDistanceAuto ? std::string("AUTO")
                                     : format(control.prunedDistance))
      << "\n"
-     << "device " << getDeviceName() << "\n"
      << "precision "
      << (control.precision == Precision::Double  ? "double"
          : control.precision == Precision::Mixed ? "mixed"
@@ -621,7 +526,33 @@ std::string compiler::getSkinCacheKey(const Control &control,
      // A pruning in the loop over pairs costs less than one of its own, so
      // the fastest skins differ with it (D284).
      << "pruning in the loop " << getFusedPruningSetting() << "\n";
-  return text;
+  key.detail = std::move(text);
+  return key;
+}
+
+std::string compiler::getSkinCacheKey(const Control &control,
+                                      const System &system) {
+  return getSkinChoiceKey(control, system).getText();
+}
+
+llvm::json::Value compiler::SkinChoice::cacheRecord() const {
+  if (recorded)
+    return llvm::json::Object{{"status", "hit"}, {"entry", cachePath}};
+  // A search after a refused entry that stored a new one: both facts.
+  if (searched && !cachePath.empty()) {
+    llvm::json::Object stored{{"status", "stored"}, {"entry", cachePath}};
+    if (!refused.empty())
+      stored["refused"] = refused;
+    return stored;
+  }
+  if (!refused.empty())
+    return llvm::json::Object{
+        {"status", "refused"}, {"refused", refused}, {"entry", refusedPath}};
+  if (!cacheOff.empty())
+    return llvm::json::Object{{"status", "off"}, {"reason", cacheOff}};
+  if (searched || !notCached.empty())
+    return llvm::json::Object{{"status", "miss"}};
+  return nullptr;
 }
 
 llvm::json::Value
@@ -696,27 +627,24 @@ compiler::SkinChoice compiler::chooseSkins(Control &control,
     return choice;
   }
 
-  std::string key = getSkinCacheKey(control, system);
-  std::string directory = getCacheDirectory();
-  std::string path;
-  if (!directory.empty()) {
-    llvm::SmallString<256> file(directory);
-    llvm::SHA256 hash;
-    hash.update(key);
-    llvm::sys::path::append(
-        file, llvm::toHex(hash.final(), true).substr(0, 32) + ".json");
-    path = std::string(file);
-    CacheEntry cached = readCache(path, key);
+  ChoiceKey key = getSkinChoiceKey(control, system);
+  ChoiceCache cache = openSkinCache();
+  choice.cacheOff = cache.getOffReason();
+  std::string path = cache.getEntryPath(key);
+  {
+    ChoiceLookup cached = cache.lookup(key, checkEntry);
     if (cached.found) {
       // Reused, not searched again: the budget of this run, which its
       // compile time sets, does not change an earlier choice
       // (D401).
-      control.pairlistDistance = cached.outer;
-      control.prunedDistance = cached.inner;
+      control.pairlistDistance =
+          *cached.value.getNumber("pairlist_distance_angstrom");
+      control.prunedDistance =
+          *cached.value.getNumber("pruned_distance_angstrom");
       control.skinSource = "cached";
       control.skinReason = "the choice of an earlier run of the same key";
       choice.cachePath = path;
-      choice.recorded = std::move(cached.search);
+      choice.recorded = *cached.record.getObject("search");
       return choice;
     }
     if (!cached.refused.empty()) {
@@ -982,9 +910,19 @@ compiler::SkinChoice compiler::chooseSkins(Control &control,
   }
   control.skinSource = "measured";
   choice.searched = true;
-  if (!path.empty()) {
+  if (cache.isOn()) {
+    llvm::json::Object value{
+        {"pairlist_distance_angstrom", control.pairlistDistance},
+        {"pruned_distance_angstrom", control.prunedDistance}};
+    // The record of the search names the entry it is stored in.
     choice.cachePath = path;
-    writeCache(path, key, control, choice);
+    llvm::json::Object record{{"search", choice.toJSON(control)}};
+    if (llvm::Error error =
+            cache.store(key, std::move(value), std::move(record))) {
+      choice.cachePath.clear();
+      choice.notCached = "the entry could not be written: " +
+                         llvm::toString(std::move(error));
+    }
   }
   return choice;
 }

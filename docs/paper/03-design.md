@@ -882,6 +882,22 @@ can bypass the cache, and the cache can be cleared while other processes
 use it (D217): entries are written whole by a rename
 and read by a copy, so a clear can cause a miss but never a partial entry.
 
+The run makes choices that the control file leaves open, such as the
+neighbor structure, the reaches of the lists, the parameters of PME, the
+strategy of each scatter, and the launch of TOWERS. Each is recorded in
+the manifest with what was asked, what was taken, its source, and a
+reason (D[choice-planner-record]). The source is the control file
+(`given`), a fixed rule of the inputs (`rule`), a cost model (`model`), an
+earlier measurement (`cached`), or a timed trial of this run
+(`measured`). The two choices that are measured, the skins (Section 4)
+and the launch of TOWERS, are kept in the compile cache as well, one entry
+a key, where the key names the device's model, multiprocessors, and
+driver, the program, the particle count, and the grid, besides the build.
+A run that finds its key takes the choice without timing it again; one
+that finds an entry it cannot read whole measures as without it. The
+record does not change a choice: a run's code and results are the same
+with and without it.
+
 The parts of a Python simulation run in one activation of its entry
 (D215, `docs/python-segments.md`). The program wraps its loops
 of steps in a loop over parts, and at the end of each part it calls the
