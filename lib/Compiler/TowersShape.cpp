@@ -472,7 +472,7 @@ timeCandidates(const Control &control, const System &system,
   ChoiceKey key = buildTowersShapeChoiceKey(keyInputs);
   llvm::json::Array currentBoxBits = doubleTripleBits(system.box);
   llvm::json::Array currentTiltBits = doubleTripleBits(system.tilt);
-  // The one cache of the measured choices (D[choice-planner-record]).
+  // The one cache of the measured choices (D486).
   ChoiceCache cache =
       ChoiceCache::open("towers_shape", useCache, "cache=False");
   // The status of the cache goes into the report, which the log prints;

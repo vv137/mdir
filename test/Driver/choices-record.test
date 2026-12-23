@@ -1,4 +1,4 @@
-# The record of the automatic choices (D[choice-planner-record], #1146,
+# The record of the automatic choices (D486, #1146,
 # #952): the manifest's resolved_choices holds every choice of the run with
 # its value, its source and its reason, on the CPU target.
 #

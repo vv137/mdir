@@ -204,7 +204,7 @@ It returns what it removed:
 | Key | Meaning |
 |---|---|
 | `directory` | The directory cleared, or `None` when there is none (no directory given or set, and no default on a local file system) |
-| `host_entries`, `gpu_entries`, `choice_entries` | Host objects, GPU entries, and entries of the choice cache (`choices/*.json`, D[choice-planner-record]) removed |
+| `host_entries`, `gpu_entries`, `choice_entries` | Host objects, GPU entries, and entries of the choice cache (`choices/*.json`, D486) removed |
 | `bytes` | Their bytes |
 
 MDIR keeps no entries in memory between compiles: each JIT engine and each
@@ -616,7 +616,7 @@ mismatch rejects the entry as a miss, and the object is generated again
 and replaces it. A hash collision between two keys is therefore a miss,
 not a wrong object.
 
-The choice cache (D[choice-planner-record], [driver.md](driver.md#213-the-record-of-the-automatic-choices))
+The choice cache (D486, [driver.md](driver.md#213-the-record-of-the-automatic-choices))
 keeps the choices that a run measures (the skins, D281; the launch of
 TOWERS, D474) in `<dir>/choices/`, one JSON file a key, named by the hash
 of its key as the other entries are, `<hash>.json`: `format` (1),

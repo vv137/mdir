@@ -1,7 +1,7 @@
 //===- Choices.cpp - The record of the automatic choices -------------------===//
 //
 // The records of `resolved_choices` that the driver makes (#952,
-// D[choice-planner-record]). They read what the resolution left in the
+// D486). They read what the resolution left in the
 // control and the program; they decide nothing.
 //
 //===----------------------------------------------------------------------===//

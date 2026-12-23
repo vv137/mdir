@@ -838,7 +838,7 @@ reset before the run (`mdrtResetCounts`), so its log counts its own.
 ### 6.4 The cache and the record
 
 The choice is stored as one JSON file a key in the choice cache,
-`choices/` of the compile cache (D[choice-planner-record],
+`choices/` of the compile cache (D486,
 [driver.md](driver.md#213-the-record-of-the-automatic-choices)), under its
 bound and eviction; `MDIR_COMPILE_CACHE=off` and `MDIR_SKIN_CACHE=off`
 neither read nor write it. The key is the text of what the choice depends

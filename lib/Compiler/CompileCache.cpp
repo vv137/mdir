@@ -1157,7 +1157,7 @@ ClearedCache mdir::compiler::clearCache(CacheDirectory &directory) {
                        !name.ends_with(".cubin") && !name.ends_with(".shape"))
         return;
       // Only entries of this format: the magic tag of the layout, or for
-      // the choices (D[choice-planner-record]) the opening of their JSON.
+      // the choices (D486) the opening of their JSON.
       Descriptor fd(::openat(at, name.data(), O_RDONLY | O_NOFOLLOW |
                                                   O_CLOEXEC));
       // The buffer holds the longer of the two tags: the opening of a

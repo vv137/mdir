@@ -961,7 +961,7 @@ with its budget and its candidates under a key of the build, the system,
 the device, the precision, the step, and the ensemble, which a
 continuation shares, and a later run of the key reuses it rather than
 searching again (D401); the entry is one of the choice cache in the
-compile cache (Section 3.6, D[choice-planner-record]). A run too short to search on the groups that
+compile cache (Section 3.6, D486). A run too short to search on the groups that
 `AUTO` chose takes an outer skin of 4 Å instead, the rule of short runs
 (D467): a search there cost 114 to 167 s, most of it
 compilation, for 2.6 to 5.6 µs a step, and in a sweep of 3 to 6 Å on

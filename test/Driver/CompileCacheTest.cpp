@@ -257,7 +257,7 @@ int main(int argc, char **argv) {
   write(other, intact);
   write(stale, "partial");
   age(stale, std::chrono::hours(2));
-  // The choice cache (D[choice-planner-record]): an entry of `choices/`
+  // The choice cache (D486): an entry of `choices/`
   // goes; a JSON file of another kind there stays.
   CacheDirectory opened{std::string(directory)};
   uint64_t choiceSize = 0;

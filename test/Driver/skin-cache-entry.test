@@ -1,5 +1,5 @@
 # The reader of the cache of the skins (D401), in the choice cache
-# (D[choice-planner-record]), takes an entry whole or not at all. An entry
+# (D486), takes an entry whole or not at all. An entry
 # for the key that
 # `mdir check --json` reports (Inputs/skin_entry.py) is taken, as is one of
 # one list (a pruned reach of 0, a candidate's null). Each defect of one

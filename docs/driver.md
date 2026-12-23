@@ -313,7 +313,7 @@ Its schema begins at version 1:
 | `system.cell_angstrom` | The reduced cell's `diagonal` and `tilt` ($b_x$, $c_x$, $c_y$) in Å; `null` without periodicity |
 | `run` | Kind, ensemble, method, steps, `time_step_ps`, `duration_ns`, `temperature_kelvin`, `pressure_atm`, thermostat and barostat coupling, cutoff, `coulomb_constant` (kcal Å mol⁻¹ e⁻²) and `coulomb_constant_source` (`MDIR`, `CHARMM`, `AMBER`, `NUMBER`; D472), PME, constraints, execution, the neighbor structure, and input checkpoint path |
 | `run.neighbors` | `requested` (`auto`, `matrix`, `groups`), `structure` (`matrix` or `groups`, `AUTO` resolved for the system), `reason` (`given`, or why `AUTO` took it), `pairlist_distance_angstrom`, and `pruned_distance_angstrom` (`null` without a dual list); the text output has the line `neighbors:` (D261) |
-| `run.skins` | `pairlist_distance_source` and `pruned_distance_source` (`given`, `default`, or `cached`: the check measures nothing), `reason`, and `cache_key`, the key of the cache of the skins where a run reads that cache, else null with the reason in `cache_key_reason` (D401), and `cache_entry_name`, the name of its entry in `choices/` of the compile cache, else null (D[choice-planner-record]); the text output has the line `skins:` (D281, [neighbors.md](neighbors.md), Section 6.4) |
+| `run.skins` | `pairlist_distance_source` and `pruned_distance_source` (`given`, `default`, or `cached`: the check measures nothing), `reason`, and `cache_key`, the key of the cache of the skins where a run reads that cache, else null with the reason in `cache_key_reason` (D401), and `cache_entry_name`, the name of its entry in `choices/` of the compile cache, else null (D486); the text output has the line `skins:` (D281, [neighbors.md](neighbors.md), Section 6.4) |
 | `run.pme` | `null` when disabled; otherwise `grid_points` (three nulls when automatic), `beta_inverse_angstrom` (`null` when automatic), `order`, `max_spacing_angstrom`, and `tolerance` |
 | `outputs` | Entries with `kind` (`log`, `energy`, `pull`, `free_energy`, `observables`, `trajectory`, `checkpoint`, `manifest`, `profile_map`), `path`, `format`, `interval_steps`, `enabled`, `at_end`, `count` and `count_of` (`rows`, `frames`, `checkpoints`, `files`; `count` is null where the run decides, as in a minimization), `exists`, and `backup`, the name under which a run keeps the file that exists (D149), or null; `path` is null for an unconfigured file, and for the log when it goes to standard output only |
 | `warnings` | Objects with `code` and `message`: `backup_limit`, `constant_expression`, `empty_selection`, `flexible_water`, `long_time_step`, `short_thermostat_period` (D163a), `brownian_step` (D163b), `charged_soft_core` (D161), `pair_tail_left_out` (D209), `unused_parameter`, `fixed_rebuild_interval`, `rebuild_interval_unused` (TOWERS, D460), `no_checkpoint`, `no_energies`, `missing_input_checkpoint`, `hdf5_unavailable`, `gpu_unavailable`, `towers_cuda_runtime` (the CUDA runtime that the setup of TOWERS needs cannot be loaded, #1157), `pme_cutoff_jump` (D395, below), or `coulomb_cutoff_error` (D[coulomb-cutoff], below). Each is reported once (`short_thermostat_period` was added twice for a run from a topology before #124), and a run whose particles come from a PDB file reports the warnings of its control file (`unused_parameter`, `constant_expression`, D158) as a run from a topology does (#129) |
@@ -641,7 +641,7 @@ original cost in `recorded_trial_cost_ms`, and reports `cache_source`
 (`device_name`, `device_uuid_hex`, `driver_version`, `box_nm`, `tilt_nm`,
 `same_device`, `same_box`). The report gives the status of the choice
 cache in `cache` (`hit`, `stored`, `refused`, `miss`, `off`;
-D[choice-planner-record]); the file of the entry in `choices/` of the
+D486); the file of the entry in `choices/` of the
 compile cache, a path of the machine, and the reasons are in
 `resolved_choices.towers_shape.cache` alone, not in the report that the log
 prints. A refused entry is passed over, and the trial runs as without
@@ -1968,7 +1968,7 @@ launch of TOWERS, the closing steps of the barostat. The start event of
 the manifest records every one of them in `resolved_choices`, one object
 a choice, each with `requested` (what the control file or the environment
 asked for, `"AUTO"` where nothing did), `value` (what the run took),
-`source`, and `reason`, a sentence (D[choice-planner-record], #1146). A
+`source`, and `reason`, a sentence (D486, #1146). A
 choice whose value depends on further numbers gives them in `inputs`.
 The source is one of five:
 

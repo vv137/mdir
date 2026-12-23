@@ -35,7 +35,7 @@
 #
 # MDIR_BENCH_DIR names the prepared suite (scripts/benchmarks/amber); the
 # device is the one that CUDA_VISIBLE_DEVICES leaves visible. The skins
-# are cached in `choices/` of the compile cache (D[choice-planner-record]),
+# are cached in `choices/` of the compile cache (D486),
 # MDIR_COMPILE_CACHE_DIR, by default LOGS/compile; an entry already there
 # for a key is taken without a search.
 set -e

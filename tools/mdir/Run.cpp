@@ -218,7 +218,7 @@ private:
 };
 
 /// What md-exec-choose-scatter and md-exec-choose-host-pairs decided,
-/// read from the ops right after each pass (D[choice-planner-record]):
+/// read from the ops right after each pass (D486):
 /// the strategy of each scatter-accumulate (D282, D283, D291) and the
 /// lanes of each loop over pairs on the host (D402). Nothing is changed.
 class ManifestKernelChoices : public mlir::PassInstrumentation {
@@ -273,7 +273,7 @@ public:
   }
 };
 
-/// The records of the choices of the kernels (D[choice-planner-record]):
+/// The records of the choices of the kernels (D486):
 /// `pme_spread`, `tuple_sums`, `pair_sums`, and `host_pairs` from what the
 /// passes took, with the thresholds of the policy for their reasons;
 /// `pme_fft` and `fused_pruning` from the options of the driver, with the
@@ -1179,7 +1179,7 @@ static int runControlImpl(StringRef controlFile, Emit emit,
   graphChoice["value"] = control->stepGraph;
   compiler::addSpansChoice(graphChoice, control->target == Target::GPU, trial != nullptr);
   bool spansOn = *graphChoice.getBoolean("spans");
-  // Every record holds its source (D[choice-planner-record]); the log
+  // Every record holds its source (D486); the log
   // prints the record of the manifest.
   addStepGraphSource(graphChoice);
   std::string graphReport = llvm::formatv("{0}", llvm::json::Value(llvm::json::Object(graphChoice))).str();
@@ -1465,7 +1465,7 @@ static int runControlImpl(StringRef controlFile, Emit emit,
           record.getString("evaluation") == "forces")
         pmeForceProduct = "axis_x";
       // The path each mesh took and why, for its record among the
-      // resolved choices (D[choice-planner-record]).
+      // resolved choices (D486).
       fftPaths[StringRef(record.getString("backend").value_or("")).upper()]
           .insert(record.getString("reason").value_or("").str());
       fftPlans.push_back(std::move(record));

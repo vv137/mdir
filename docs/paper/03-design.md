@@ -886,7 +886,7 @@ The run makes choices that the control file leaves open, such as the
 neighbor structure, the reaches of the lists, the parameters of PME, the
 strategy of each scatter, and the launch of TOWERS. Each is recorded in
 the manifest with what was asked, what was taken, its source, and a
-reason (D[choice-planner-record]). The source is the control file
+reason (D486). The source is the control file
 (`given`), a fixed rule of the inputs (`rule`), a cost model (`model`), an
 earlier measurement (`cached`), or a timed trial of this run
 (`measured`). The two choices that are measured, the skins (Section 4)

@@ -10,7 +10,7 @@
 
 namespace mdir::compiler {
 /// Inputs hashed into the key of the TOWERS setup trial in the choice
-/// cache (D474, D[choice-planner-record]).
+/// cache (D474, D486).
 struct TowersShapeCacheKeyInputs {
   std::string cacheSalt;
   std::string deviceName;
@@ -19,12 +19,12 @@ struct TowersShapeCacheKeyInputs {
   std::string specFingerprint;
   double cutoff = 0.0;
   std::vector<std::string> candidates;
-  /// The particles and the cells of the grid (D[choice-planner-record]).
+  /// The particles and the cells of the grid (D486).
   int64_t particles = 0;
   std::array<int64_t, 3> grid = {0, 0, 0};
 };
 
-/// The key of the choice cache (D[choice-planner-record], dimension
+/// The key of the choice cache (D486, dimension
 /// `towers_shape`) from device-model, grid/pair specialization, cutoff, and
 /// candidate properties (omitting per-card UUID and exact box/tilt bits).
 ChoiceKey buildTowersShapeChoiceKey(const TowersShapeCacheKeyInputs &inputs);
@@ -54,7 +54,7 @@ void resolveAutoWithoutGraph(llvm::json::Object &choice,
 /// and write its launch and grid settings to `resolved` when supplied.
 /// Without `device`, use the CLI's MDRT_DEVICE selection. The report
 /// gives the status of the choice cache in `cache`; the record of it
-/// (`status`, `entry`, `refused`, `reason`; D[choice-planner-record]) goes
+/// (`status`, `entry`, `refused`, `reason`; D486) goes
 /// to `cacheRecord` when supplied, and not into the report, which the log
 /// prints.
 llvm::Expected<llvm::json::Object>

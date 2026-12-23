@@ -1,5 +1,5 @@
 """Writes an entry of the cache of the skins (D401) in the choice
-cache (D[choice-planner-record]) for the key that `mdir check --json`
+cache (D486) for the key that `mdir check --json`
 reports, whole or with one defect, for the tests of the reader.
 
 Usage: skin_entry.py CHECK_JSON COMPILE_CACHE_DIR CASE

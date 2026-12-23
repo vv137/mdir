@@ -950,7 +950,7 @@ static llvm::json::Object makeJSON(const Control &control, const System &system,
               {"cache_key_reason",
                skinKey ? Value(nullptr) : Value(skinKeyReason)},
               // The name of its entry in `choices/` of the compile cache
-              // (D[choice-planner-record]).
+              // (D486).
               {"cache_entry_name",
                skinKey ? Value(mdir::compiler::getCacheEntryName(*skinKey,
                                                                  ".json"))

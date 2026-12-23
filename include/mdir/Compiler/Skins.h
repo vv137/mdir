@@ -68,7 +68,7 @@ struct SkinChoice {
   /// The candidates and the result, for the manifest.
   llvm::json::Value toJSON(const driver::Control &control) const;
   /// What the choice did with the cache, for its record in
-  /// `resolved_choices` (D[choice-planner-record]): null where it did not
+  /// `resolved_choices` (D486): null where it did not
   /// look, else `status` (`hit`, `refused` with `refused`, `stored`, or
   /// `miss`) and the `entry` that it read or wrote.
   llvm::json::Value cacheRecord() const;
@@ -102,7 +102,7 @@ SkinChoice chooseSkins(driver::Control &control, const driver::System &system,
 /// that is not clean).
 std::string getSkinCacheKey(const driver::Control &control,
                             const driver::System &system);
-/// That key as a key of the choice cache (D[choice-planner-record]):
+/// That key as a key of the choice cache (D486):
 /// the dimension `skins`, the device's model, multiprocessors and driver,
 /// the composition as the program, and the rest of the key as its detail.
 ChoiceKey getSkinChoiceKey(const driver::Control &control,

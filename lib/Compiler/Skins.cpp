@@ -319,7 +319,7 @@ proposeCandidates(const Control &control, const CostModel &model,
 /// second number of the line `dimension` of its key. Format 1 held the two
 /// reaches and the search without its budget; format 2 recorded the budget
 /// and the candidates with the choice (D401); format 3 is that entry in the
-/// choice cache (D[choice-planner-record]).
+/// choice cache (D486).
 constexpr int64_t cacheFormat = 3;
 
 /// Checks the value and the record of an entry of the cache of the skins

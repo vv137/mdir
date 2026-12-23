@@ -1,6 +1,6 @@
 //===- ChoiceCache.cpp - The one cache of the measured choices ------------===//
 //
-// D[choice-planner-record]: the entries of every dimension in `choices/` of
+// D486: the entries of every dimension in `choices/` of
 // the compile cache, one format, one reader that takes an entry whole or
 // refuses it with its reason.
 //

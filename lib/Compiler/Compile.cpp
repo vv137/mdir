@@ -508,7 +508,7 @@ std::string mdir::compiler::getPairRegionPipeline(const Control &control,
 
 namespace {
 /// The option `pme-axis-fft` of md-exec-assign-storage that the driver
-/// passes, empty for none, and why (D[choice-planner-record]).
+/// passes, empty for none, and why (D486).
 struct AxisFFTOption {
   std::string option, reason;
   bool given = false;

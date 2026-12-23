@@ -306,7 +306,7 @@ struct ClearedCache {
   uint64_t hostEntries = 0;
   uint64_t gpuEntries = 0;
   /// Entries of the choice cache (`choices/*.json`,
-  /// D[choice-planner-record]).
+  /// D486).
   uint64_t choiceEntries = 0;
   uint64_t bytes = 0;
 };
@@ -380,7 +380,7 @@ void noteCacheStores(llvm::StringRef directory, uint64_t bytes,
 /// How many times this process listed a cache directory for eviction; for
 /// tests.
 uint64_t getCacheListingCount();
-/// The entries of the choice cache (D[choice-planner-record],
+/// The entries of the choice cache (D486,
 /// ChoiceCache.h): a file of text `name` in the subdirectory `kind`
 /// (`choices`), read whole, without the header of the other kinds; its
 /// reader checks what it holds. Written as writeCacheEntry writes. Null

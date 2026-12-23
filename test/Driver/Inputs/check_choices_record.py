@@ -1,5 +1,5 @@
 """Checks the record of the automatic choices in the start event of a
-manifest (D[choice-planner-record]): every entry holds a source among the
+manifest (D486): every entry holds a source among the
 five, and the entries named on the command line have the value and source
 given there.
 

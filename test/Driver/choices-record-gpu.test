@@ -1,6 +1,6 @@
 # REQUIRES: cuda
 # The record of the automatic choices on the GPU target
-# (D[choice-planner-record], #1146, #952): the strategies that the passes
+# (D486, #1146, #952): the strategies that the passes
 # took are read from the ops after the passes, and a switch that changes
 # them changes the record. A record that restated the rule, or printed the
 # switch, without reading the ops fails the second and third runs.

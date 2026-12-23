@@ -33,7 +33,7 @@ std::string getPipeline(const driver::Control &, const driver::Program &,
 /// "default", from a number of groups that depends on the architecture.
 llvm::StringRef getFusedPruningSetting();
 /// The records of the choices that the driver passes to the passes of the
-/// GPU pipeline as options (D[choice-planner-record]): `pme_fft` and
+/// GPU pipeline as options (D486): `pme_fft` and
 /// `fused_pruning`, and the thresholds of the scatter policy of the
 /// architecture (`scatter_policy`) for the reasons of the strategies that
 /// md-exec-choose-scatter takes. Empty on the CPU target.

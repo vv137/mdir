@@ -41,7 +41,7 @@ def run(height=None, text=template, pack=None, threads=None, cache_name="cache")
                     if json.loads(line)["event"] == "start")
     assert manifest["effective"]["towers_shape"] == record
     # The log line gives the status of the choice cache alone
-    # (D[choice-planner-record]); the entry, a path of this machine, and the
+    # (D486); the entry, a path of this machine, and the
     # reasons are in resolved_choices.towers_shape.cache.
     cache = manifest["resolved_choices"]["towers_shape"]["cache"]
     assert record["cache"] == cache["status"], (record, cache)
@@ -98,7 +98,7 @@ for height in ["HALF", "FULL"]:
 # larger box that changes the grid still misses (D474).
 first_full = run("FULL", cache_name="cache-box")
 assert first_full["selection"] == "setup trial", first_full
-# The entry is in the choice cache (D[choice-planner-record]).
+# The entry is in the choice cache (D486).
 assert not list((work / "cache-box" / "gpu").glob("*.shape"))
 shape_files = list((work / "cache-box" / "choices").glob("*.json"))
 assert len(shape_files) == 1, shape_files
@@ -129,7 +129,7 @@ different_steps = run(
 )
 assert different_steps["selection"] == "grid cache", different_steps
 assert different_steps["cache_source"]["same_box"] is True, different_steps
-# A refused entry (D[choice-planner-record]): the trial runs as without
+# A refused entry (D486): the trial runs as without
 # one, stores a whole entry again, and the record says both: `stored`, with
 # the reason of the refusal.
 for defect, reason in [("winner", "its winner is not among the candidates"),

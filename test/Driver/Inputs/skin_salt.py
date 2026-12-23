@@ -1,6 +1,6 @@
 """The build part of the key of the cache of the skins (D401):
 the lines between the formats (`mdir choices 1`, `dimension skins 3`,
-D[choice-planner-record]) and the device, as a hash, and whether they name
+D486) and the device, as a hash, and whether they name
 the image.
 
 Usage: skin_salt.py python ROOT   (the key of `Program.plan`, the dipeptide

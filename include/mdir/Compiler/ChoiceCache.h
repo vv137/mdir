@@ -1,5 +1,5 @@
 // The one cache of the automatic choices that a run measures
-// (D[choice-planner-record], #1146).
+// (D486, #1146).
 //
 // Every choice that a timed trial makes (the skins of D281, the launch of
 // TOWERS of D474) keeps it in the directory `choices/` of the compile

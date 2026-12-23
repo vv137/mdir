@@ -1,4 +1,4 @@
-// The record of the automatic choices of a run (#952, D[choice-planner-record]).
+// The record of the automatic choices of a run (#952, D486).
 //
 // Every automatic choice of a run goes into the manifest's
 // `resolved_choices` with its value, its source, and its reason (docs/driver.md,
