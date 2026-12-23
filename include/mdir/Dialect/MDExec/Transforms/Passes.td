@@ -196,13 +196,19 @@ def ChooseScatter
            "The architecture that the kernels are compiled for (sm_89), "
            "whose entry of the tuning policies gives each value of -1; "
            "none takes the default entry">,
+    Option<"deviceClass", "device-class", "std::string",
+           /*default=*/"\"\"",
+           "The model of the device (RTX4090), whose entry of the tuning "
+           "policies for the architecture and model wins over that of the "
+           "architecture; none takes the entry of the architecture">,
     Option<"tileEdge", "tile-edge", "int64_t", /*default=*/"-1",
            "The points of an edge of a bin of the tiles: 4, 8, or 16; -1 "
            "the policy's (8)">,
     Option<"tileMinPoints", "tile-min-points", "int64_t",
            /*default=*/"-1",
            "With tile=auto, the least number of points of a grid that is "
-           "tiled; -1 the policy's (500000)">,
+           "tiled; -1 the policy's (500000; 300000 for the class RTX4090 "
+           "of sm_89)">,
     Option<"hash", "hash", "std::string", /*default=*/"\"auto\"",
            "The tables of the tuples: auto, on (at any count), or off">,
     Option<"hashLeast", "hash-least", "int64_t", /*default=*/"-1",

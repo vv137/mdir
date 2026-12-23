@@ -129,7 +129,31 @@ static const Measurement kScatterDefaultBasis = {
     "PRO 6000 Blackwell Max-Q",
     "2026-10-18"};
 static const Measured kScatterDefaultMeasured[] = {{8, 9}, {12, 0}};
-static const ArrayRef<Entry<ScatterPolicy>> kScatterTable = {};
+// The RTX 4090 (D[pme-tile-points-rtx4090], recorded 2026-12-17): from
+// 300,000 points. The kernels of the spreading (weights, binning, tiles or
+// bricks) a step, bricks against tiles of 8 points, TOWERS NVT at 2 fs in
+// mixed precision, two jobs: JAC (23,558 atoms) and DHFR at 54^3 = 157,464
+// points 14.3-14.7 against 16.2-17.5 us; TYK2 (48,940 atoms) at 60^3 =
+// 216,000 points 23.9-24.1 against 24.5-24.6, at 64^3 = 262,144 points
+// 24.0-24.3 against 22.8-22.9, at its own 70^3 = 343,000 points 24.5-24.7
+// against 22.1-22.4; BACE (69,983 atoms) at 80^3 = 512,000 points 33.4-33.8
+// against 27.9-28.3. At the default spacing of 1.2 A, with 0.14 to 0.15
+// atoms a point, the tiles gain from between 157,464 and 343,000 points
+// (about 250,000 by the four systems); 300,000 leaves a margin for grids
+// a little sparser. A much sparser grid gains later: JAC at 64^3 and
+// 72^3 = 373,248 points (0.09 and 0.06 atoms a point) kept the bricks
+// faster by 1.5 us, so JAC at 72^3 is now 1.5 us slower in the spreading.
+static const Measured kScatter4090Measured[] = {{8, 9}};
+static const Entry<ScatterPolicy> kScatterTable[] = {
+    {{8, 9, "RTX4090"},
+     {/*tileMinPoints=*/300000, /*tileEdge=*/8, /*hashLeast=*/100000,
+      /*hashProbes=*/8, /*pairHashLeast=*/0},
+     {"D[pme-tile-points-rtx4090], D282, D283",
+      "JAC, DHFR, TYK2 (and at 60^3 and 64^3), BACE; JAC at 64^3 and "
+      "72^3; spreading kernels, TOWERS NVT, RTX 4090",
+      "2026-12-17"},
+     kScatter4090Measured},
+};
 
 //===----------------------------------------------------------------------===//
 // The launches of the kernels of the loops

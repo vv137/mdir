@@ -37,7 +37,7 @@
 # RUN: cd %t && not env CUDA_ROOT=%t/toolkit CUDA_HOME= CUDA_PATH= PATH=/usr/bin:/bin MDIR_COMPILE_CACHE=off MDIR_GPU_BINARY=cubin mdir run run.toml 2>&1 | FileCheck %s --check-prefix=NOPTXAS
 # RUN: diff %t/cubin.txt %t/ptx.txt
 
-# CUBIN: mdir-gpu-lower-to-nvvm{cubin-chip=sm_{{[0-9]+}} cubin-format=bin binary=auto}
+# CUBIN: mdir-gpu-lower-to-nvvm{cubin-chip=sm_{{[0-9]+}} cubin-format=bin binary=auto{{( device-class=[A-Za-z0-9]+)?}}}
 # PTX: mdir-gpu-lower-to-nvvm{cubin-format=isa binary=auto}
 # FORCED: mdir-gpu-lower-to-nvvm{{{(cubin-chip=sm_7[02] )?}}cubin-format=isa binary=ptx}
 # ARCH: mdir-gpu-lower-to-nvvm{cubin-chip=sm_80 cubin-format=bin binary=auto}

@@ -673,6 +673,13 @@ struct GpuLowerToNVVMOptions : public gpu::GPUToNVVMPipelineOptions {
                      "conversion passes per gpu.module so they run in parallel "
                      "(D471)"),
       llvm::cl::init(false)};
+  PassOptions::Option<std::string> deviceClass{
+      *this, "device-class",
+      llvm::cl::desc("the model of the device that the program is compiled "
+                     "for (RTX4090), whose entries of the tuning policies "
+                     "the choosers before this pipeline take (D420); not "
+                     "read by the lowering"),
+      llvm::cl::init("")};
 };
 
 struct ExpandSubgroupReductions
@@ -815,15 +822,43 @@ static bool isKnownChip(StringRef chip) {
 /// index is CUDA's, whose order is NVML's under CUDA_DEVICE_ORDER=PCI_BUS_ID
 /// and the fastest first otherwise; in that case the architecture is known
 /// only when every device has the same. Empty when it cannot be told.
-static std::string queryChip(int64_t device) {
+/// With it, the model of the device (its class, deviceClassOf), known
+/// in the same cases, and empty where the devices that the index may name
+/// differ in model.
+namespace {
+struct QueriedDevice {
+  std::string chip, model;
+};
+} // namespace
+
+/// The class of a device for the tuning policies (D420): its NVML name
+/// without "NVIDIA" and "GeForce", letters and digits alone, so that it is
+/// a word of a pass option ("NVIDIA GeForce RTX 4090" is "RTX4090").
+static std::string deviceClassOf(StringRef name) {
+  std::string out;
+  SmallVector<StringRef> words;
+  name.split(words, ' ', -1, /*KeepEmpty=*/false);
+  for (StringRef word : words) {
+    if (word == "NVIDIA" || word == "GeForce")
+      continue;
+    for (char c : word)
+      if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+          (c >= '0' && c <= '9'))
+        out += c;
+  }
+  return out;
+}
+
+static QueriedDevice queryChip(int64_t device) {
   void *nvml = dlopen("libnvidia-ml.so.1", RTLD_NOW | RTLD_LOCAL);
   if (!nvml)
-    return "";
+    return {};
   using Init = int (*)();
   using Count = int (*)(unsigned *);
   using Handle = int (*)(unsigned, void **);
   using Uuid = int (*)(void *, char *, unsigned);
   using Capability = int (*)(void *, int *, int *);
+  using Name = int (*)(void *, char *, unsigned);
   auto init = reinterpret_cast<Init>(dlsym(nvml, "nvmlInit_v2"));
   auto shutdown = reinterpret_cast<Init>(dlsym(nvml, "nvmlShutdown"));
   auto count = reinterpret_cast<Count>(dlsym(nvml, "nvmlDeviceGetCount_v2"));
@@ -832,11 +867,12 @@ static std::string queryChip(int64_t device) {
   auto uuid = reinterpret_cast<Uuid>(dlsym(nvml, "nvmlDeviceGetUUID"));
   auto capability = reinterpret_cast<Capability>(
       dlsym(nvml, "nvmlDeviceGetCudaComputeCapability"));
+  auto model = reinterpret_cast<Name>(dlsym(nvml, "nvmlDeviceGetName"));
   if (!init || !shutdown || !count || !handle || !uuid || !capability ||
       init() != 0)
-    return "";
+    return {};
   struct Device {
-    std::string uuid, chip;
+    std::string uuid, chip, model;
   };
   std::vector<Device> devices;
   unsigned n = 0;
@@ -850,12 +886,17 @@ static std::string queryChip(int64_t device) {
         devices.clear();
         break;
       }
+      char modelName[96] = {};
+      std::string modelClass;
+      if (model && model(h, modelName, sizeof(modelName)) == 0)
+        modelClass = deviceClassOf(modelName);
       devices.push_back(
-          {name, "sm_" + std::to_string(major) + std::to_string(minor)});
+          {name, "sm_" + std::to_string(major) + std::to_string(minor),
+           modelClass});
     }
   shutdown();
   if (devices.empty() || device < 0)
-    return "";
+    return {};
 
   // The entry of CUDA_VISIBLE_DEVICES that CUDA numbers `device`.
   std::string entry = std::to_string(device);
@@ -863,38 +904,49 @@ static std::string queryChip(int64_t device) {
     SmallVector<StringRef> entries;
     StringRef(visible).split(entries, ',', -1, /*KeepEmpty=*/false);
     if (device >= static_cast<int64_t>(entries.size()))
-      return "";
+      return {};
     entry = entries[device].trim().str();
   }
   if (StringRef(entry).starts_with("GPU-")) {
     for (const Device &d : devices)
       if (StringRef(d.uuid).starts_with(entry))
-        return d.chip;
-    return "";
+        return {d.chip, d.model};
+    return {};
   }
   unsigned index = 0;
   const char *order = std::getenv("CUDA_DEVICE_ORDER");
   if (!StringRef(entry).getAsInteger(10, index) && order &&
       StringRef(order) == "PCI_BUS_ID")
-    return index < devices.size() ? devices[index].chip : "";
+    return index < devices.size()
+               ? QueriedDevice{devices[index].chip, devices[index].model}
+               : QueriedDevice{};
   // An index in the order of speed, or a MIG instance: known only when
-  // every device has the same architecture.
-  for (const Device &d : devices)
-    if (d.chip != devices.front().chip)
-      return "";
-  return devices.front().chip;
+  // every device has the same architecture (and model).
+  QueriedDevice first{devices.front().chip, devices.front().model};
+  for (const Device &d : devices) {
+    if (d.chip != first.chip)
+      return {};
+    if (d.model != first.model)
+      first.model.clear();
+  }
+  // A MIG instance is a part of its device, whose timings it does not have.
+  if (StringRef(entry).starts_with("MIG-"))
+    first.model.clear();
+  return first;
 }
 
 /// The architecture for `device`: MDIR_GPU_ARCH, else NVML's (queryChip),
-/// once per process and environment. Empty if neither is known.
-static llvm::Expected<std::string> getChip(int64_t device) {
+/// once per process and environment. Empty if neither is known. With it
+/// the class of the device's model where NVML gives the architecture; none
+/// where MDIR_GPU_ARCH names it, since the program may then run elsewhere.
+static llvm::Expected<QueriedDevice> getChip(int64_t device) {
   if (const char *given = std::getenv("MDIR_GPU_ARCH"); given && *given) {
     if (!StringRef(given).starts_with("sm_") || !isKnownChip(given))
       return llvm::createStringError(
           "MDIR_GPU_ARCH='" + std::string(given) +
           "' is not an architecture that LLVM's NVPTX back end knows, such "
           "as sm_86");
-    return std::string(given);
+    return QueriedDevice{given, ""};
   }
   // The runtime takes MDRT_DEVICE over the device it is given.
   if (const char *chosen = std::getenv("MDRT_DEVICE"); chosen && *chosen)
@@ -907,12 +959,14 @@ static llvm::Expected<std::string> getChip(int64_t device) {
                     " " + text("CUDA_VISIBLE_DEVICES") + " " +
                     text("CUDA_DEVICE_ORDER");
   static std::mutex mutex;
-  static std::map<std::string, std::string> chips;
+  static std::map<std::string, QueriedDevice> chips;
   std::lock_guard<std::mutex> lock(mutex);
   auto [entry, inserted] = chips.try_emplace(key);
   if (inserted) {
-    std::string chip = queryChip(device);
-    entry->second = !chip.empty() && isKnownChip(chip) ? chip : "";
+    QueriedDevice queried = queryChip(device);
+    if (queried.chip.empty() || !isKnownChip(queried.chip))
+      queried = {};
+    entry->second = queried;
   }
   return entry->second;
 }
@@ -924,9 +978,10 @@ llvm::Expected<std::string> mdir::getGpuPipelineOptions(int64_t device) {
   if (binary != "auto" && binary != "cubin" && binary != "ptx")
     return llvm::createStringError("MDIR_GPU_BINARY='" + binary +
                                    "' is not auto, cubin, or ptx");
-  auto chip = getChip(device);
-  if (!chip)
-    return chip.takeError();
+  auto queried = getChip(device);
+  if (!queried)
+    return queried.takeError();
+  const std::string *chip = &queried->chip;
   if (binary == "ptx") {
     const char *given = std::getenv("MDIR_GPU_ARCH");
     // Keep the portable PTX image on newer devices. Volta cannot JIT
@@ -944,7 +999,12 @@ llvm::Expected<std::string> mdir::getGpuPipelineOptions(int64_t device) {
           "for example sm_86");
     return std::string("cubin-format=isa binary=auto");
   }
-  return "cubin-chip=" + *chip + " cubin-format=bin binary=" + binary;
+  // The model selects the entries of the tuning policies measured on it
+  // (D420, D[pme-tile-points-rtx4090]); the lowering to NVVM takes it
+  // only to pass it on.
+  std::string model =
+      queried->model.empty() ? "" : " device-class=" + queried->model;
+  return "cubin-chip=" + *chip + " cubin-format=bin binary=" + binary + model;
 }
 
 CompileStats mdir::takeGpuModuleStats(MLIRContext &context) {
