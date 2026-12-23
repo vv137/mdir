@@ -66,7 +66,7 @@ empties it and `cache=False` bypasses it for one compile
 
 | Variable | Effect |
 |---|---|
-| `MDIR_COMPILE_CACHE_DIR=<dir>` | The directory of the cache instead of the default. Host objects go in `<dir>/host/` and the PTX and cubins of GPU modules in `<dir>/gpu/`, each made when its first entry is written. One that group or others may write is used, with a warning. |
+| `MDIR_COMPILE_CACHE_DIR=<dir>` | The directory of the cache instead of the default. Host objects go in `<dir>/host/`, the PTX and cubins of GPU modules in `<dir>/gpu/`, and the measured choices in `<dir>/choices/` ([Entries](#entries)), each made when its first entry is written. One that group or others may write is used, with a warning. |
 | `MDIR_COMPILE_CACHE=off` | Disables the cache, whatever else is set. |
 | `MDIR_COMPILE_CACHE_MAX_MB=<n>` | Bounds the directory, host and GPU entries together, to $n$ MiB (2048 by default). When entries written take the total over the bound, the entries used least recently are removed until the directory holds at most 90% of it (#675) ([The bound](#the-bound)). 0 disables the cache; a value that is not a whole number, or whose bytes do not fit in 64 bits, is reported and the bound stays 2048 MiB. |
 
@@ -189,7 +189,9 @@ default directory that a compile would take
 `MDIR_COMPILE_CACHE=off` does not hide that directory from it.
 
 - It removes the host objects (`host/*.o`) and the GPU entries
-  (`gpu/*.ptx`, `gpu/*.cubin`) whose magic tag is this format's.
+  (`gpu/*.ptx`, `gpu/*.cubin`) whose magic tag is this format's, and the
+  entries of the choice cache (`choices/*.json`) that begin as its
+  entries do (`{"dimension":`).
 - It leaves the entries of another format, files of other names, and the
   directories themselves. It takes the bytes it removed off the total in
   the file `size` ([The bound](#the-bound)).
@@ -202,7 +204,7 @@ It returns what it removed:
 | Key | Meaning |
 |---|---|
 | `directory` | The directory cleared, or `None` when there is none (no directory given or set, and no default on a local file system) |
-| `host_entries`, `gpu_entries` | Host objects and GPU entries removed |
+| `host_entries`, `gpu_entries`, `choice_entries` | Host objects, GPU entries, and entries of the choice cache (`choices/*.json`, D[choice-planner-record]) removed |
 | `bytes` | Their bytes |
 
 MDIR keeps no entries in memory between compiles: each JIT engine and each
@@ -613,6 +615,17 @@ key, the length, and the hash, and asks LLVM to parse the object; any
 mismatch rejects the entry as a miss, and the object is generated again
 and replaces it. A hash collision between two keys is therefore a miss,
 not a wrong object.
+
+The choice cache (D[choice-planner-record], [driver.md](driver.md#213-the-record-of-the-automatic-choices))
+keeps the choices that a run measures (the skins, D281; the launch of
+TOWERS, D474) in `<dir>/choices/`, one JSON file a key, named by the hash
+of its key as the other entries are, `<hash>.json`: `format` (1),
+`dimension`, the full `key`, its `key_fields` (the device's model,
+multiprocessors, and driver, the program, the particle count, and the
+grid), the `value`, and the `record`. A reader takes an entry whole or
+refuses it, with its reason; a refused entry is a miss, which a new
+measurement replaces. These entries count toward the bound and the
+eviction below, and `MDIR_COMPILE_CACHE=off` turns them off with the rest.
 
 Entries are written to a unique temporary file in the same directory and
 renamed into place, so a reader sees the old entry, the new one, or none,

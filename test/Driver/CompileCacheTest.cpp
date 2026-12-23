@@ -257,12 +257,61 @@ int main(int argc, char **argv) {
   write(other, intact);
   write(stale, "partial");
   age(stale, std::chrono::hours(2));
+  // The choice cache (D[choice-planner-record]): an entry of `choices/`
+  // goes; a JSON file of another kind there stays.
+  CacheDirectory opened{std::string(directory)};
+  uint64_t choiceSize = 0;
+  cantFail(writePlainCacheEntry(opened, "choices", "c0ffee.json",
+                                "{\"dimension\":\"skins\",\"format\":1}\n",
+                                &choiceSize));
+  SmallString<256> choice(directory), foreignChoice(directory);
+  sys::path::append(choice, "choices", "c0ffee.json");
+  sys::path::append(foreignChoice, "choices", "notes.json");
+  write(foreignChoice, "{\"other\":1}");
+  // A file whose opening matches the tag of a choice entry in its first 8
+  // bytes, the length of the magic tag of the layout, but not in all 13:
+  // the clear compares the whole tag, read into a buffer that holds it.
+  SmallString<256> nearChoice(directory);
+  sys::path::append(nearChoice, "choices", "near.json");
+  write(nearChoice, "{\"dimensioN\":\"skins\"}");
+  check(choiceSize > 0 && readPlainCacheEntry(opened, "choices", "c0ffee.json"),
+        "a choice entry is written and read back");
+  check(!readPlainCacheEntry(opened, "choices", "absent.json"),
+        "a missing choice entry reads as none");
+  // A link to a whole entry, a FIFO, and a directory are no entries: the
+  // reader does not follow the link and does not wait on the FIFO, and a
+  // clear leaves all three.
+  SmallString<256> linkedChoice(directory), fifoChoice(directory),
+      dirChoice(directory);
+  sys::path::append(linkedChoice, "choices", "linked.json");
+  sys::path::append(fifoChoice, "choices", "fifo.json");
+  sys::path::append(dirChoice, "choices", "directory.json");
+  cantFail(errorCodeToError(sys::fs::create_link(choice, linkedChoice)));
+  check(::mkfifo(fifoChoice.c_str(), 0600) == 0, "a FIFO is made");
+  cantFail(errorCodeToError(sys::fs::create_directory(dirChoice)));
+  check(!readPlainCacheEntry(opened, "choices", "linked.json") &&
+            !readPlainCacheEntry(opened, "choices", "fifo.json") &&
+            !readPlainCacheEntry(opened, "choices", "directory.json"),
+        "a link, a FIFO, and a directory in the place of a choice entry "
+        "read as none");
   ClearedCache cleared = clearCache(directory);
   check(cleared.hostEntries == 1 && cleared.gpuEntries == 1 &&
-            cleared.bytes == hostSize + cubinSize,
-        "a clear removes the host and GPU entries and counts their bytes");
-  check(!sys::fs::exists(hostEntry) && !sys::fs::exists(cubin),
-        "a cleared entry is gone");
+            cleared.choiceEntries == 1 &&
+            cleared.bytes == hostSize + cubinSize + choiceSize,
+        "a clear removes the host, GPU, and choice entries and counts their "
+        "bytes");
+  check(!sys::fs::exists(hostEntry) && !sys::fs::exists(cubin) &&
+            !sys::fs::exists(choice) && sys::fs::exists(foreignChoice) &&
+            sys::fs::exists(nearChoice) &&
+            sys::fs::is_symlink_file(linkedChoice) &&
+            sys::fs::exists(fifoChoice) && sys::fs::is_directory(dirChoice),
+        "a cleared entry is gone, a file of another format stays, also one "
+        "that differs from the tag of a choice entry after its 8th byte");
+  sys::fs::remove(foreignChoice);
+  sys::fs::remove(nearChoice);
+  sys::fs::remove(linkedChoice);
+  sys::fs::remove(fifoChoice);
+  sys::fs::remove(dirChoice);
   check(sys::fs::exists(foreign) && sys::fs::exists(other) &&
             sys::fs::exists(fresh) && !sys::fs::exists(stale) &&
             sys::fs::is_directory(objects) && sys::fs::is_directory(gpu),

@@ -354,6 +354,8 @@ llvm::Expected<PreparedModel> mdir::model::prepare(
   c.pmeBandwidth = s.pmeBandwidth;
   c.pmeWindowBandwidth = s.pmeWindowBandwidth;
   if (prolate && !s.pmeSpacingGiven) c.pmeMaxSpacing = 0.0;
+  c.pmeSpacingGiven = s.pmeSpacingGiven;
+  c.pmeOrderGiven = s.pmeOrderGiven;
   c.pmeInfluence = s.pmeInfluence == PMEInfluence::Optimal ? driver::PMEInfluence::Optimal
                    : s.pmeInfluence == PMEInfluence::P3M   ? driver::PMEInfluence::P3M
                                                            : driver::PMEInfluence::SPME;

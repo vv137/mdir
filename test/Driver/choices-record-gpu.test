@@ -1,0 +1,136 @@
+# REQUIRES: cuda
+# The record of the automatic choices on the GPU target
+# (D[choice-planner-record], #1146, #952): the strategies that the passes
+# took are read from the ops after the passes, and a switch that changes
+# them changes the record. A record that restated the rule, or printed the
+# switch, without reading the ops fails the second and third runs.
+#
+# RUN: rm -rf %t && mkdir %t
+# RUN: cp %S/Inputs/triclinic/water.top %S/Inputs/triclinic/dodecahedron.gro %t
+# RUN: sed -n '/^#--- run.toml/,/^#--- end/p' %s | sed '1d;$d' > %t/run.toml
+
+# The defaults: the spreading without tiles on a grid below the threshold
+# of the policy, the tables of the tuples by their rule, the axis FFT or
+# cuFFT by the rule of the device, and the policies of md_alg.
+# RUN: cd %t && mdir run run.toml > auto.log 2>&1 && mv choices.jsonl auto.jsonl
+# RUN: %python %S/Inputs/check_choices_record.py %t/auto.jsonl \
+# RUN:   'pme_spread={"global":3}:rule' neighbor_structure=MATRIX:rule \
+# RUN:   tuple_sums=-:rule pair_sums=-:rule fused_pruning=-:rule \
+# RUN:   pme_fft=-:rule md_alg_policy=-:rule | FileCheck %s --check-prefix=OK
+# RUN: %python %S/Inputs/manifest_schema.py %S/../../docs/run-manifest.schema.json %t/auto.jsonl
+# OK: choices: ok,
+
+# MDIR_PME_SPREAD=tiles8 tiles the grid: the record holds the tiles the
+# pass set, as given.
+# RUN: cd %t && env MDIR_PME_SPREAD=tiles8 mdir run run.toml > tiles.log 2>&1 && mv choices.jsonl tiles.jsonl
+# RUN: %python %S/Inputs/check_choices_record.py %t/tiles.jsonl \
+# RUN:   'pme_spread={"tile(8)":3}:given' | FileCheck %s --check-prefix=OK
+
+# MDIR_TUPLE_SUMS=atomics leaves every tuple loop on the atomics.
+# RUN: cd %t && env MDIR_TUPLE_SUMS=atomics mdir run run.toml > atomics.log 2>&1 && mv choices.jsonl atomics.jsonl
+# RUN: %python -c "import json; e=json.loads(open('%t/atomics.jsonl').readline()); r=e['resolved_choices']['tuple_sums']; assert r['source']=='given' and set(r['value'])=={'atomic'}, r; print('atomics ok')" | FileCheck %s --check-prefix=ATOMICS
+# ATOMICS: atomics ok
+
+# The reaches AUTO on the groups: the skins' entries in the choice cache are
+# off under the suite (MDIR_SKIN_CACHE=off), and with the compile cache off,
+# and the record of each reach says so, within the schema.
+# RUN: sed -e '/^pairlist_distance/d' -e 's|^precision = "MIXED"|precision = "MIXED"\nneighbor_structure = "GROUPS"|' %t/run.toml > %t/groups.toml
+# RUN: cd %t && mdir run groups.toml > groups.log 2>&1 && mv choices.jsonl groups-off.jsonl
+# RUN: cd %t && env MDIR_SKIN_CACHE=on MDIR_COMPILE_CACHE=off mdir run groups.toml > groups-cc.log 2>&1 && mv choices.jsonl groups-cc-off.jsonl
+# RUN: %python -c "import json; [print(json.dumps(json.loads(open('%t/' + f).readline())['resolved_choices'][k]['cache'], sort_keys=True)) for f in ('groups-off.jsonl', 'groups-cc-off.jsonl') for k in ('pairlist_distance', 'pruned_distance')]" | FileCheck %s --check-prefix=OFF
+# RUN: %python %S/Inputs/manifest_schema.py %S/../../docs/run-manifest.schema.json %t/groups-off.jsonl
+# RUN: %python %S/Inputs/manifest_schema.py %S/../../docs/run-manifest.schema.json %t/groups-cc-off.jsonl
+# OFF: {"reason": "MDIR_SKIN_CACHE=off", "status": "off"}
+# OFF-NEXT: {"reason": "MDIR_SKIN_CACHE=off", "status": "off"}
+# OFF-NEXT: {"reason": "the compile cache is off{{.*}}", "status": "off"}
+# OFF-NEXT: {"reason": "the compile cache is off{{.*}}", "status": "off"}
+
+# Under TOWERS (the dipeptide in water) the reaches are not used: their
+# records hold null and say why, and the launch shape has its source.
+# RUN: sed -n '/^#--- towers.toml/,/^#--- end/p' %s | sed '1d;$d' | sed 's|INPUTS|%S/Inputs/dipeptide|' > %t/towers.toml
+# RUN: cd %t && mdir run towers.toml > towers.log 2>&1
+# RUN: %python %S/Inputs/check_choices_record.py %t/towers.jsonl \
+# RUN:   neighbor_structure=TOWERS:given pairlist_distance=null:given \
+# RUN:   pruned_distance=null:rule | FileCheck %s --check-prefix=OK
+# RUN: %python -c "import json; e=json.loads(open('%t/towers.jsonl').readline()); r=e['resolved_choices']; assert r['towers_shape']['source'] in ('measured','cached','rule'), r['towers_shape']; assert 'rebuilds at each direct evaluation' in r['pairlist_distance']['reason']; t = r['towers_shape']; assert t['source'] == 'rule' or t['cache']['status'] in ('stored', 'hit'), t; print('towers ok')" | FileCheck %s --check-prefix=TOWERS
+# TOWERS: towers ok
+
+# With step_graph AUTO on TOWERS the trials of LAUNCH and GRAPH compile and
+# run the program first, reusing their compiled entry in later rounds, and
+# write no manifest; the run that writes it lowers the program with the
+# whole pipeline, so the strategies of the kernels are read from the ops as
+# without the trials.
+# GRAPH needs the V-rescale thermostat, so the run is NVT.
+# RUN: sed -e 's|^precision = "mixed"|precision = "mixed"\nstep_graph = "AUTO"|' -e 's|towers.jsonl|graph-auto.jsonl|' -e 's|^ensemble = "NVE"|ensemble = "NVT"|' -e 's|^\[boundary\]|[thermostat]\nmethod = "V-RESCALE"\ninterval = 5\n[boundary]|' %t/towers.toml > %t/graph-auto.toml
+# RUN: cd %t && mdir run graph-auto.toml > graph-auto.log 2>&1
+# RUN: %python -c "import json; r = json.loads(open('%t/graph-auto.jsonl').readline())['resolved_choices']; g = r['step_graph']; assert g['requested'] == 'AUTO' and 'launch_setup' in g and 'graph_setup' in g, g; missing = {'pme_spread', 'tuple_sums', 'pair_sums'} - set(r); assert missing == set(), (missing, sorted(r)); print('trial ok')" | FileCheck %s --check-prefix=GRAPH-AUTO
+# GRAPH-AUTO: trial ok
+
+#--- towers.toml
+[input]
+topology = "INPUTS/dipeptide.prmtop"
+coordinates = "INPUTS/dipeptide.inpcrd"
+[energy]
+cutoff = 8.0
+pairlist_distance = 9.0
+electrostatics = "PME"
+[constraints]
+hydrogen_bonds = true
+rigid_water = true
+[dynamics]
+time_step = 0.002
+steps = 10
+seed = 271828
+[output]
+energy_interval = 5
+manifest = "towers.jsonl"
+[ensemble]
+ensemble = "NVE"
+temperature = 300.0
+[boundary]
+type = "PERIODIC"
+[execution]
+target = "gpu"
+precision = "mixed"
+neighbor_structure = "TOWERS"
+#--- end
+
+#--- run.toml
+[input]
+topology    = "water.top"
+coordinates = "dodecahedron.gro"
+format      = "GROMACS"
+
+[output]
+energy_interval = 10
+manifest        = "choices.jsonl"
+
+[energy]
+cutoff            = 9.0
+pairlist_distance = 10.0
+electrostatics    = "PME"
+
+[dynamics]
+time_step = 0.002
+steps     = 10
+seed      = 7
+
+[ensemble]
+ensemble    = "NVT"
+temperature = 300.0
+
+[thermostat]
+method        = "V-RESCALE"
+time_constant = 0.5
+interval      = 10
+
+[constraints]
+rigid_water = true
+
+[boundary]
+type = "PERIODIC"
+
+[execution]
+target    = "GPU"
+precision = "MIXED"
+#--- end

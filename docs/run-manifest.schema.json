@@ -163,6 +163,624 @@
         "resolved_choices": {
           "type": "object",
           "properties": {
+            "pme_spread": {
+              "type": "object",
+              "required": [
+                "requested",
+                "value",
+                "source",
+                "reason"
+              ],
+              "properties": {
+                "requested": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "object"
+                },
+                "source": {
+                  "enum": [
+                    "given",
+                    "rule",
+                    "model",
+                    "cached",
+                    "measured"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "inputs": {
+                  "type": "object"
+                }
+              }
+            },
+            "tuple_sums": {
+              "type": "object",
+              "required": [
+                "requested",
+                "value",
+                "source",
+                "reason"
+              ],
+              "properties": {
+                "requested": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "object"
+                },
+                "source": {
+                  "enum": [
+                    "given",
+                    "rule",
+                    "model",
+                    "cached",
+                    "measured"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "inputs": {
+                  "type": "object"
+                }
+              }
+            },
+            "pair_sums": {
+              "type": "object",
+              "required": [
+                "requested",
+                "value",
+                "source",
+                "reason"
+              ],
+              "properties": {
+                "requested": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "object"
+                },
+                "source": {
+                  "enum": [
+                    "given",
+                    "rule",
+                    "model",
+                    "cached",
+                    "measured"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "inputs": {
+                  "type": "object"
+                }
+              }
+            },
+            "host_pairs": {
+              "type": "object",
+              "required": [
+                "requested",
+                "value",
+                "source",
+                "reason"
+              ],
+              "properties": {
+                "requested": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "object"
+                },
+                "source": {
+                  "enum": [
+                    "given",
+                    "rule",
+                    "model",
+                    "cached",
+                    "measured"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "inputs": {
+                  "type": "object"
+                }
+              }
+            },
+            "pme_fft": {
+              "type": "object",
+              "required": [
+                "requested",
+                "value",
+                "source",
+                "reason"
+              ],
+              "properties": {
+                "requested": {
+                  "type": "string"
+                },
+                "value": {
+                  "oneOf": [
+                    {
+                      "enum": [
+                        "AXIS",
+                        "CUFFT"
+                      ]
+                    },
+                    {
+                      "type": "array"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "option": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "source": {
+                  "enum": [
+                    "given",
+                    "rule",
+                    "model",
+                    "cached",
+                    "measured"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "paths": {
+                  "type": "object"
+                },
+                "inputs": {
+                  "type": "object"
+                }
+              }
+            },
+            "fused_pruning": {
+              "type": "object",
+              "required": [
+                "requested",
+                "value",
+                "source",
+                "reason"
+              ],
+              "properties": {
+                "requested": {
+                  "enum": [
+                    "AUTO",
+                    "off",
+                    "always"
+                  ]
+                },
+                "value": {
+                  "enum": [
+                    "OFF",
+                    "ALWAYS",
+                    "FROM_GROUPS"
+                  ]
+                },
+                "source": {
+                  "enum": [
+                    "given",
+                    "rule",
+                    "model",
+                    "cached",
+                    "measured"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "inputs": {
+                  "type": "object"
+                }
+              }
+            },
+            "md_alg_policy": {
+              "type": "object",
+              "required": [
+                "requested",
+                "value",
+                "source",
+                "reason"
+              ],
+              "properties": {
+                "requested": {
+                  "const": "AUTO"
+                },
+                "value": {
+                  "type": "array"
+                },
+                "source": {
+                  "enum": [
+                    "given",
+                    "rule",
+                    "model",
+                    "cached",
+                    "measured"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            },
+            "neighbor_structure": {
+              "type": "object",
+              "required": [
+                "requested",
+                "value",
+                "source",
+                "reason",
+                "inputs"
+              ],
+              "properties": {
+                "requested": {
+                  "enum": [
+                    "AUTO",
+                    "MATRIX",
+                    "GROUPS",
+                    "TOWERS"
+                  ]
+                },
+                "value": {
+                  "enum": [
+                    "MATRIX",
+                    "GROUPS",
+                    "TOWERS"
+                  ]
+                },
+                "source": {
+                  "enum": [
+                    "given",
+                    "rule",
+                    "model",
+                    "cached",
+                    "measured"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "inputs": {
+                  "type": "object"
+                }
+              }
+            },
+            "pairlist_distance": {
+              "type": "object",
+              "required": [
+                "requested",
+                "value",
+                "source",
+                "reason"
+              ],
+              "properties": {
+                "requested": {
+                  "oneOf": [
+                    {
+                      "const": "AUTO"
+                    },
+                    {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "value": {
+                  "oneOf": [
+                    {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "source": {
+                  "enum": [
+                    "given",
+                    "rule",
+                    "model",
+                    "cached",
+                    "measured"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "unit": {
+                  "const": "angstrom"
+                },
+                "cache": {
+                  "type": "object",
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "hit",
+                        "refused",
+                        "stored",
+                        "miss",
+                        "off"
+                      ]
+                    },
+                    "entry": {
+                      "type": "string"
+                    },
+                    "refused": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "pruned_distance": {
+              "type": "object",
+              "required": [
+                "requested",
+                "value",
+                "source",
+                "reason"
+              ],
+              "properties": {
+                "requested": {
+                  "oneOf": [
+                    {
+                      "const": "AUTO"
+                    },
+                    {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "value": {
+                  "oneOf": [
+                    {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "source": {
+                  "enum": [
+                    "given",
+                    "rule",
+                    "model",
+                    "cached",
+                    "measured"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "unit": {
+                  "const": "angstrom"
+                },
+                "cache": {
+                  "type": "object",
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "hit",
+                        "refused",
+                        "stored",
+                        "miss",
+                        "off"
+                      ]
+                    },
+                    "entry": {
+                      "type": "string"
+                    },
+                    "refused": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "rigid_units": {
+              "type": "object",
+              "required": [
+                "requested",
+                "value",
+                "source",
+                "reason"
+              ],
+              "properties": {
+                "requested": {
+                  "enum": [
+                    "AUTO",
+                    "ON",
+                    "OFF"
+                  ]
+                },
+                "value": {
+                  "enum": [
+                    "units",
+                    "general"
+                  ]
+                },
+                "source": {
+                  "enum": [
+                    "given",
+                    "rule",
+                    "model",
+                    "cached",
+                    "measured"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            },
+            "pme_parameters": {
+              "type": "object",
+              "required": [
+                "value",
+                "source",
+                "reason",
+                "parts"
+              ],
+              "properties": {
+                "value": {
+                  "type": "object",
+                  "required": [
+                    "kernel",
+                    "grid",
+                    "order"
+                  ]
+                },
+                "source": {
+                  "enum": [
+                    "given",
+                    "rule",
+                    "model",
+                    "cached",
+                    "measured"
+                  ]
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "inputs": {
+                  "type": "object"
+                },
+                "parts": {
+                  "type": "object",
+                  "properties": {
+                    "beta": {
+                      "type": "object",
+                      "required": [
+                        "requested",
+                        "value",
+                        "source",
+                        "reason"
+                      ],
+                      "properties": {
+                        "source": {
+                          "enum": [
+                            "given",
+                            "rule",
+                            "model",
+                            "cached",
+                            "measured"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "bandwidth": {
+                      "type": "object",
+                      "required": [
+                        "requested",
+                        "value",
+                        "source",
+                        "reason"
+                      ],
+                      "properties": {
+                        "source": {
+                          "enum": [
+                            "given",
+                            "rule",
+                            "model",
+                            "cached",
+                            "measured"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "grid": {
+                      "type": "object",
+                      "required": [
+                        "requested",
+                        "value",
+                        "source",
+                        "reason"
+                      ],
+                      "properties": {
+                        "source": {
+                          "enum": [
+                            "given",
+                            "rule",
+                            "model",
+                            "cached",
+                            "measured"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "order": {
+                      "type": "object",
+                      "required": [
+                        "requested",
+                        "value",
+                        "source",
+                        "reason"
+                      ],
+                      "properties": {
+                        "source": {
+                          "enum": [
+                            "given",
+                            "rule",
+                            "model",
+                            "cached",
+                            "measured"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
             "unit_order": {
               "type": "object",
               "required": [
@@ -175,6 +793,15 @@
                 "changes_rounding"
               ],
               "properties": {
+                "source": {
+                  "enum": [
+                    "given",
+                    "rule",
+                    "model",
+                    "cached",
+                    "measured"
+                  ]
+                },
                 "requested": {
                   "enum": [
                     "AUTO",
@@ -250,6 +877,15 @@
                 "changes_rounding"
               ],
               "properties": {
+                "source": {
+                  "enum": [
+                    "given",
+                    "rule",
+                    "model",
+                    "cached",
+                    "measured"
+                  ]
+                },
                 "requested": {
                   "enum": [
                     "SINGLE",
@@ -291,6 +927,15 @@
                 "changes_rounding"
               ],
               "properties": {
+                "source": {
+                  "enum": [
+                    "given",
+                    "rule",
+                    "model",
+                    "cached",
+                    "measured"
+                  ]
+                },
                 "requested": {
                   "enum": [
                     "DEVICE",
@@ -330,6 +975,15 @@
                 "inputs"
               ],
               "properties": {
+                "source": {
+                  "enum": [
+                    "given",
+                    "rule",
+                    "model",
+                    "cached",
+                    "measured"
+                  ]
+                },
                 "requested": {
                   "enum": [
                     "AUTO",
@@ -421,6 +1075,15 @@
                 "reason"
               ],
               "properties": {
+                "source": {
+                  "enum": [
+                    "given",
+                    "rule",
+                    "model",
+                    "cached",
+                    "measured"
+                  ]
+                },
                 "requested": {
                   "enum": [
                     "LAUNCH",
@@ -626,6 +1289,41 @@
                 "cell_height"
               ],
               "properties": {
+                "source": {
+                  "enum": [
+                    "given",
+                    "rule",
+                    "model",
+                    "cached",
+                    "measured"
+                  ]
+                },
+                "cache": {
+                  "type": "object",
+                  "required": [
+                    "status"
+                  ],
+                  "properties": {
+                    "status": {
+                      "enum": [
+                        "hit",
+                        "refused",
+                        "stored",
+                        "miss",
+                        "off"
+                      ]
+                    },
+                    "entry": {
+                      "type": "string"
+                    },
+                    "refused": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  }
+                },
                 "threads": {
                   "type": "integer",
                   "minimum": 32
@@ -831,7 +1529,8 @@
                   },
                   "additionalProperties": false
                 },
-                "cache_error": {"type": "string"}
+                "cache_error": {"type": "string"},
+                "cache": {"enum": ["hit", "refused", "stored", "miss", "off"]}
               }
             },
             "towers_cell_height": {"enum": ["FULL", "HALF"]},

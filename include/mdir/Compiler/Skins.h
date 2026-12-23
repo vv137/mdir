@@ -4,6 +4,7 @@
 #ifndef MDIR_COMPILER_SKINS_H
 #define MDIR_COMPILER_SKINS_H
 
+#include "mdir/Compiler/ChoiceCache.h"
 #include "mdir/Compiler/CompileCache.h"
 #include "mdir/Driver/Control.h"
 #include "mdir/Driver/System.h"
@@ -45,6 +46,9 @@ struct SkinChoice {
   std::vector<SkinTrial> trials;
   /// The file of the cache that was read or written, if any.
   std::string cachePath;
+  /// Why the cache was off (MDIR_SKIN_CACHE=off, or the compile cache), or
+  /// empty.
+  std::string cacheOff;
   /// The seconds the search took, compilations included.
   double seconds = 0.0;
   /// Whether this run searched (measured candidates and chose among them).
@@ -63,6 +67,11 @@ struct SkinChoice {
   std::optional<llvm::json::Object> recorded;
   /// The candidates and the result, for the manifest.
   llvm::json::Value toJSON(const driver::Control &control) const;
+  /// What the choice did with the cache, for its record in
+  /// `resolved_choices` (D[choice-planner-record]): null where it did not
+  /// look, else `status` (`hit`, `refused` with `refused`, `stored`, or
+  /// `miss`) and the `entry` that it read or wrote.
+  llvm::json::Value cacheRecord() const;
 };
 
 /// Where a search would apply: whether `control`, with its neighbor
@@ -93,6 +102,11 @@ SkinChoice chooseSkins(driver::Control &control, const driver::System &system,
 /// that is not clean).
 std::string getSkinCacheKey(const driver::Control &control,
                             const driver::System &system);
+/// That key as a key of the choice cache (D[choice-planner-record]):
+/// the dimension `skins`, the device's model, multiprocessors and driver,
+/// the composition as the program, and the rest of the key as its detail.
+ChoiceKey getSkinChoiceKey(const driver::Control &control,
+                           const driver::System &system);
 
 } // namespace compiler
 } // namespace mdir

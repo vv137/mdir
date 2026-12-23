@@ -394,7 +394,8 @@ timeCandidates(const Control &control, const System &system,
                const mdir::compiler::TowersSpecialization &spec,
                bool timedVirial,
                std::vector<TowersShape> &candidates, Object &report,
-               bool useCache, std::string *winnerImage) {
+               bool useCache, std::string *winnerImage,
+               Object *cacheRecord) {
   using namespace mdir;
   using namespace mdir::compiler;
   auto start = std::chrono::steady_clock::now();
@@ -462,62 +463,74 @@ timeCandidates(const Control &control, const System &system,
   keyInputs.driverVersion = limits.driver;
   keyInputs.specFingerprint = spec.fingerprint();
   keyInputs.cutoff = cutoff;
+  keyInputs.particles = int64_t(system.getNumParticles());
+  keyInputs.grid = {layout.nx, layout.ny, layout.nz};
   keyInputs.candidates.reserve(candidates.size());
   for (const auto &s : candidates)
     keyInputs.candidates.push_back(
         llvm::formatv("{0}", Value(fields(s, false))).str());
-  std::string key = buildTowersShapeCacheKey(keyInputs);
+  ChoiceKey key = buildTowersShapeChoiceKey(keyInputs);
   llvm::json::Array currentBoxBits = doubleTripleBits(system.box);
   llvm::json::Array currentTiltBits = doubleTripleBits(system.tilt);
-  std::optional<compiler::CompileCacheConfig> cache;
-  if (useCache)
-    cache = compiler::CompileCacheConfig::fromEnvironment();
-  auto name = compiler::getCacheEntryName(key, ".shape");
-  if (cache && cache->opened) {
-    double seconds = 0;
-    bool rejected = false;
-    auto hit = compiler::readCacheEntry(*cache->opened, "gpu", name, key,
-                                        seconds, rejected);
-    if (hit) {
-      auto data = llvm::json::parse(hit->getBuffer());
-      if (!data)
-        llvm::consumeError(data.takeError());
-      else if (auto *saved = data->getAsObject()) {
-        auto index = saved->getInteger("winner_index");
-        if (index && size_t(*index) < candidates.size() &&
-            saved->getArray("cells")) {
-          compiler::touchCacheEntry(*cache->opened, "gpu", name);
-          double cost = saved->getNumber("trial_cost_ms").value_or(0);
-          std::optional<Object> source;
-          if (const auto *savedSource = saved->getObject("cache_source")) {
-            Object info = *savedSource;
-            bool sameDevice =
-                savedSource->getString("device_uuid_hex").value_or("") ==
-                limits.uuid;
-            bool sameBox =
-                arrayMatches(saved->getArray("cache_source_box_bits"),
-                             currentBoxBits) &&
-                arrayMatches(saved->getArray("cache_source_tilt_bits"),
-                             currentTiltBits);
-            info["same_device"] = sameDevice;
-            info["same_box"] = sameBox;
-            source = std::move(info);
-          }
-          for (auto &kv : *saved) {
-            if (kv.first == "cache_source" ||
-                kv.first == "cache_source_box_bits" ||
-                kv.first == "cache_source_tilt_bits")
-              continue;
-            report[kv.first] = std::move(kv.second);
-          }
-          report["selection"] = "grid cache";
-          report["recorded_trial_cost_ms"] = cost;
-          report["trial_cost_ms"] = 0.0;
-          if (source)
-            report["cache_source"] = std::move(*source);
-          return candidates[*index];
-        }
+  // The one cache of the measured choices (D[choice-planner-record]).
+  ChoiceCache cache =
+      ChoiceCache::open("towers_shape", useCache, "cache=False");
+  // The status of the cache goes into the report, which the log prints;
+  // the entry, a path of this machine, and the reasons go into the record
+  // of the choice alone (`cacheRecord`, resolved_choices.towers_shape).
+  auto setCache = [&](Object record) {
+    report["cache"] = *record.getString("status");
+    if (cacheRecord)
+      *cacheRecord = std::move(record);
+  };
+  std::string refused;
+  {
+    ChoiceLookup hit = cache.lookup(
+        key, [&](const Object &value, const Object &) -> std::string {
+          auto index = value.getInteger("winner_index");
+          if (!index || *index < 0 || size_t(*index) >= candidates.size())
+            return "its winner is not among the candidates";
+          if (!value.getArray("cells"))
+            return "it lacks the timed cells";
+          return "";
+        });
+    if (!cache.isOn())
+      setCache(Object{{"status", "off"}, {"reason", cache.getOffReason()}});
+    if (!hit.found && !hit.refused.empty()) {
+      refused = hit.refused;
+      Object record{{"status", "refused"}, {"refused", refused}};
+      if (!hit.entry.empty())
+        record["entry"] = hit.entry;
+      setCache(std::move(record));
+    }
+    if (hit.found) {
+      Object saved = std::move(hit.value);
+      int64_t index = *saved.getInteger("winner_index");
+      double cost = saved.getNumber("trial_cost_ms").value_or(0);
+      std::optional<Object> source;
+      if (const auto *savedSource = hit.record.getObject("cache_source")) {
+        Object info = *savedSource;
+        bool sameDevice =
+            savedSource->getString("device_uuid_hex").value_or("") ==
+            limits.uuid;
+        bool sameBox =
+            arrayMatches(hit.record.getArray("cache_source_box_bits"),
+                         currentBoxBits) &&
+            arrayMatches(hit.record.getArray("cache_source_tilt_bits"),
+                         currentTiltBits);
+        info["same_device"] = sameDevice;
+        info["same_box"] = sameBox;
+        source = std::move(info);
       }
+      for (auto &kv : saved)
+        report[kv.first] = std::move(kv.second);
+      report["selection"] = "grid cache";
+      report["recorded_trial_cost_ms"] = cost;
+      report["trial_cost_ms"] = 0.0;
+      setCache(Object{{"status", "hit"}, {"entry", hit.entry}});
+      if (source)
+        report["cache_source"] = std::move(*source);
+      return candidates[index];
     }
   }
 
@@ -649,23 +662,31 @@ timeCandidates(const Control &control, const System &system,
   summary["trial_cost_ms"] = std::chrono::duration<double, std::milli>(
                                  std::chrono::steady_clock::now() - start)
                                  .count();
-  if (cache && cache->opened) {
-    Object cached = summary;
-    cached["cache_source"] = Object{
-        {"device_name", limits.name},
-        {"device_uuid_hex", limits.uuid},
-        {"driver_version", limits.driver},
-        {"box_nm", doubleTripleJson(system.box)},
-        {"tilt_nm", doubleTripleJson(system.tilt)}};
-    cached["cache_source_box_bits"] = std::move(currentBoxBits);
-    cached["cache_source_tilt_bits"] = std::move(currentTiltBits);
-    uint64_t bytes = 0;
-    if (auto err = compiler::writeCacheEntry(
-            *cache->opened, "gpu", name, key,
-            llvm::formatv("{0}", Value(std::move(cached))).str(), 0, &bytes))
-      report["cache_error"] = llvm::toString(std::move(err));
-    else
-      compiler::noteCacheStores(*cache->opened, bytes, cache->maxBytes);
+  if (cache.isOn()) {
+    Object record{
+        {"cache_source",
+         Object{{"device_name", limits.name},
+                {"device_uuid_hex", limits.uuid},
+                {"driver_version", limits.driver},
+                {"box_nm", doubleTripleJson(system.box)},
+                {"tilt_nm", doubleTripleJson(system.tilt)}}},
+        {"cache_source_box_bits", std::move(currentBoxBits)},
+        {"cache_source_tilt_bits", std::move(currentTiltBits)}};
+    std::string entry;
+    if (auto err =
+            cache.store(key, Object(summary), std::move(record), &entry)) {
+      std::string error = llvm::toString(std::move(err));
+      report["cache_error"] = error;
+      // A refused entry that could not be replaced stays refused.
+      if (refused.empty())
+        setCache(Object{{"status", "miss"}, {"reason", error}});
+    } else {
+      // Stored, and if an entry was refused first, the reason as well.
+      Object stored{{"status", "stored"}, {"entry", entry}};
+      if (!refused.empty())
+        stored["refused"] = refused;
+      setCache(std::move(stored));
+    }
   }
   for (auto &kv : summary)
     report[kv.first] = std::move(kv.second);
@@ -683,24 +704,37 @@ timeCandidates(const Control &control, const System &system,
 #endif
 } // namespace
 
+mdir::compiler::ChoiceKey mdir::compiler::buildTowersShapeChoiceKey(
+    const TowersShapeCacheKeyInputs &inputs) {
+  ChoiceKey key;
+  key.dimension = "towers_shape";
+  // The format of the timing and of its entry (D474).
+  key.format = 4;
+  key.salt = inputs.cacheSalt;
+  key.device = {inputs.deviceName, inputs.multiprocessors,
+                inputs.driverVersion};
+  key.program = "spec " + inputs.specFingerprint;
+  key.particles = inputs.particles;
+  key.grid = inputs.grid;
+  llvm::raw_string_ostream os(key.detail);
+  os << "towers-moving-split-timing-v4\ncutoff "
+     << llvm::format_hex(llvm::bit_cast<uint64_t>(inputs.cutoff), 18) << "\n";
+  for (const auto &candidate : inputs.candidates)
+    os << candidate << "\n";
+  return key;
+}
+
 std::string mdir::compiler::buildTowersShapeCacheKey(
     const TowersShapeCacheKeyInputs &inputs) {
-  std::string key = inputs.cacheSalt;
-  llvm::raw_string_ostream os(key);
-  os << "\ntowers-moving-split-timing-v4"
-     << "\ndevice " << Value(inputs.deviceName) << " " << inputs.multiprocessors
-     << " " << inputs.driverVersion << "\nspec " << inputs.specFingerprint
-     << " " << llvm::format_hex(llvm::bit_cast<uint64_t>(inputs.cutoff), 18);
-  for (const auto &candidate : inputs.candidates)
-    os << "\n" << candidate;
-  return key;
+  return buildTowersShapeChoiceKey(inputs).getText();
 }
 
 llvm::Expected<Object>
 mdir::compiler::checkTowersShape(const Control &control, const System &system,
                              bool setup, llvm::StringRef checkpointHeight,
                              TowersSetup *resolved, bool cache,
-                             std::optional<int64_t> device) {
+                             std::optional<int64_t> device,
+                             Object *cacheRecord) {
   if (!control.periodic)
     return refusal("cell height requires a periodic box");
   TowersCell geometry(system);
@@ -877,7 +911,7 @@ mdir::compiler::checkTowersShape(const Control &control, const System &system,
     if (setup) {
       shape = timeCandidates(control, system, **limits, layout, *spec,
                              timedVirial, candidates, result, cache,
-                             &winnerImage);
+                             &winnerImage, cacheRecord);
       if (!shape)
         return shape.takeError();
     } else {

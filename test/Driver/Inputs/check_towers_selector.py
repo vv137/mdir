@@ -35,11 +35,21 @@ def run(height=None, text=template, pack=None, threads=None, cache_name="cache")
         stderr=subprocess.STDOUT, text=True,
     )
     prefix = "MDIR: TOWERS launch shape "
-    record = json.loads(next(line.split(prefix, 1)[1] for line in output.splitlines()
-                             if prefix in line))
+    line = next(line for line in output.splitlines() if prefix in line)
+    record = json.loads(line.split(prefix, 1)[1])
     manifest = next(json.loads(line) for line in (work / "run.jsonl").read_text().splitlines()
                     if json.loads(line)["event"] == "start")
     assert manifest["effective"]["towers_shape"] == record
+    # The log line gives the status of the choice cache alone
+    # (D[choice-planner-record]); the entry, a path of this machine, and the
+    # reasons are in resolved_choices.towers_shape.cache.
+    cache = manifest["resolved_choices"]["towers_shape"]["cache"]
+    assert record["cache"] == cache["status"], (record, cache)
+    assert str(work) not in line and "choices/" not in line, line
+    assert not {"cache_entry", "cache_refused", "cache_off"} & set(record), record
+    if cache["status"] in ("hit", "stored"):
+        assert os.path.samefile(os.path.dirname(cache["entry"]),
+                                work / cache_name / "choices"), cache
     assert record["population_source"] == "device spans"
     assert 0 < record["mean_population"] <= record["maximum_population"]
     expected = pack or ("WIDE" if record["maximum_population"] > 128 else "COMPACT")
@@ -58,6 +68,7 @@ def run(height=None, text=template, pack=None, threads=None, cache_name="cache")
 for height in ["HALF", "FULL"]:
     first = run(height)
     assert first["selection"] == "setup trial" and first["timed_candidates"] == 2, first
+    assert first["cache"] == "stored", first
     finalists = first["finalists"]
     assert len(finalists) == 2 and all(x["median_us"] > 0 for x in finalists), first
     assert first["effective"] == min(finalists, key=lambda x: x["median_us"])["shape"]
@@ -74,6 +85,7 @@ for height in ["HALF", "FULL"]:
     second = run(height)
     assert second["cells"] == first["cells"]
     assert second["selection"] == "grid cache" and second["effective"] == first["effective"]
+    assert second["cache"] == "hit", second
     src = second["cache_source"]
     assert isinstance(src["device_name"], str) and src["device_name"], src
     assert len(src["device_uuid_hex"]) == 32, src
@@ -86,10 +98,16 @@ for height in ["HALF", "FULL"]:
 # larger box that changes the grid still misses (D474).
 first_full = run("FULL", cache_name="cache-box")
 assert first_full["selection"] == "setup trial", first_full
-shape_files = list((work / "cache-box" / "gpu").glob("*.shape"))
+# The entry is in the choice cache (D[choice-planner-record]).
+assert not list((work / "cache-box" / "gpu").glob("*.shape"))
+shape_files = list((work / "cache-box" / "choices").glob("*.json"))
 assert len(shape_files) == 1, shape_files
-raw_header = shape_files[0].read_bytes()
-assert b"towers-moving-split-timing-v4" in raw_header
+shape_entry = json.loads(shape_files[0].read_text())
+assert shape_entry["dimension"] == "towers_shape", shape_entry["dimension"]
+key_text = shape_entry["key"]
+assert "towers-moving-split-timing-v4" in key_text
+assert shape_entry["key_fields"]["grid"] == first_full["grid_bins"], shape_entry
+assert shape_entry["value"]["winner_index"] >= 0
 same_grid_box = run(
     "FULL",
     template.replace("34.7786, 34.7786, 34.7786", "34.9, 34.9, 34.9"),
@@ -102,8 +120,8 @@ assert same_grid_box["effective"] == first_full["effective"]
 src_box = same_grid_box["cache_source"]
 assert src_box["same_device"] is True and src_box["same_box"] is False, src_box
 assert abs(src_box["box_nm"][0] - 3.47786) < 1e-5, src_box
-assert src_box["device_name"].encode() in raw_header
-assert src_box["device_uuid_hex"].encode() not in raw_header.split(b"\n{", 1)[0]
+assert src_box["device_name"] in key_text
+assert src_box["device_uuid_hex"] not in key_text
 different_steps = run(
     "FULL",
     template.replace("= 100", "= 200"),
@@ -111,6 +129,27 @@ different_steps = run(
 )
 assert different_steps["selection"] == "grid cache", different_steps
 assert different_steps["cache_source"]["same_box"] is True, different_steps
+# A refused entry (D[choice-planner-record]): the trial runs as without
+# one, stores a whole entry again, and the record says both: `stored`, with
+# the reason of the refusal.
+for defect, reason in [("winner", "its winner is not among the candidates"),
+                       ("cells", "it lacks the timed cells")]:
+    entry = json.loads(shape_files[0].read_text())
+    if defect == "winner":
+        entry["value"]["winner_index"] = 999
+    else:
+        del entry["value"]["cells"]
+    shape_files[0].write_text(json.dumps(entry))
+    refused = run("FULL", cache_name="cache-box")
+    assert refused["selection"] == "setup trial", refused
+    assert refused["cache"] == "stored", refused
+    stored = json.loads(shape_files[0].read_text())
+    assert 0 <= stored["value"]["winner_index"] < 999 and "cells" in stored["value"], stored
+    manifest = next(json.loads(line) for line in (work / "run.jsonl").read_text().splitlines()
+                    if json.loads(line)["event"] == "start")
+    cache = manifest["resolved_choices"]["towers_shape"]["cache"]
+    assert cache["status"] == "stored" and cache["refused"] == reason, cache
+    assert os.path.samefile(cache["entry"], shape_files[0]), (cache, shape_files[0])
 changed_grid_box = run(
     "FULL",
     template.replace("34.7786, 34.7786, 34.7786", "48.0, 34.7786, 34.7786"),

@@ -1,0 +1,86 @@
+# The record of the automatic choices (D[choice-planner-record], #1146,
+# #952): the manifest's resolved_choices holds every choice of the run with
+# its value, its source and its reason, on the CPU target.
+#
+# RUN: rm -rf %t && mkdir %t
+# RUN: cp %S/Inputs/triclinic/water.top %S/Inputs/triclinic/dodecahedron.gro %t
+# RUN: sed -n '/^#--- base.toml/,/^#--- end/p' %s | sed '1d;$d' > %t/base.toml
+
+# The defaults: the structure, the inner reach, β and the mesh by their
+# rules; the outer reach given; the step graph a rule of the target.
+# RUN: cd %t && mdir run base.toml > base.log 2>&1
+# RUN: %python %S/Inputs/check_choices_record.py %t/base.jsonl \
+# RUN:   neighbor_structure=MATRIX:rule pairlist_distance=10:given \
+# RUN:   pruned_distance=null:rule rigid_units=general:rule \
+# RUN:   pme_parameters.beta=-:rule 'pme_parameters.grid=[24,24,24]:rule' \
+# RUN:   pme_parameters.order=4:rule step_graph=LAUNCH:rule \
+# RUN:   term_streams=SINGLE:rule coupling_step=HOST:rule unit_order=OFF:rule \
+# RUN:   barostat_work=TROTTER:rule | FileCheck %s --check-prefix=OK
+# RUN: %python %S/Inputs/manifest_schema.py %S/../../docs/run-manifest.schema.json %t/base.jsonl
+# OK: choices: ok,
+
+# Given keys are `given`; a given key that a rule resolves otherwise
+# (TERMS on the CPU target is SINGLE) is `rule`. A record that took every
+# given key as a rule, or the reverse, fails one of the two.
+# RUN: sed -e 's/^target    = "CPU"/target = "CPU"\nneighbor_structure = "MATRIX"\nterm_streams = "TERMS"/' \
+# RUN:     -e 's/^electrostatics    = "PME"/electrostatics = "PME"\n[pme]\nbeta = 0.35\ngrid = [32, 32, 32]\norder = 6/' \
+# RUN:     -e 's/base.jsonl/given.jsonl/' %t/base.toml > %t/given.toml
+# RUN: cd %t && mdir run given.toml > given.log 2>&1
+# RUN: %python %S/Inputs/check_choices_record.py %t/given.jsonl \
+# RUN:   neighbor_structure=MATRIX:given pme_parameters=-:given \
+# RUN:   pme_parameters.beta=0.35:given 'pme_parameters.grid=[32,32,32]:given' \
+# RUN:   pme_parameters.order=6:given term_streams=SINGLE:rule | FileCheck %s --check-prefix=OK
+# RUN: %python %S/Inputs/manifest_schema.py %S/../../docs/run-manifest.schema.json %t/given.jsonl
+
+# The checker refuses a record whose source is not one of the five.
+# RUN: %python -c "import json; e=json.loads(open('%t/base.jsonl').readline()); e['resolved_choices']['term_streams']['source']='guessed'; open('%t/bad.jsonl','w').write(json.dumps(e)+'\n')"
+# RUN: not %python %S/Inputs/check_choices_record.py %t/bad.jsonl 2>&1 | FileCheck %s --check-prefix=BAD
+# BAD: AssertionError: ('term_streams'
+
+#--- base.toml
+[input]
+topology    = "water.top"
+coordinates = "dodecahedron.gro"
+format      = "GROMACS"
+defines     = ["FLEXIBLE"]
+
+[output]
+energy_interval = 10
+manifest        = "base.jsonl"
+
+[energy]
+cutoff            = 9.0
+pairlist_distance = 10.0
+electrostatics    = "PME"
+
+[dynamics]
+time_step = 0.001
+steps     = 10
+seed      = 7
+
+[ensemble]
+ensemble    = "NPT"
+temperature = 300.0
+pressure    = 1.0
+
+[thermostat]
+method        = "V-RESCALE"
+time_constant = 0.5
+interval      = 10
+
+[barostat]
+method        = "C-RESCALE"
+time_constant = 1.0
+
+[constraints]
+hydrogen_bonds = false
+rigid_water    = false
+
+[boundary]
+type = "PERIODIC"
+
+[execution]
+target    = "CPU"
+precision = "MIXED"
+threads   = 2
+#--- end
