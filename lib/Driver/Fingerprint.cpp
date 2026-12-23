@@ -287,7 +287,7 @@ mdir::driver::getRunFingerprint(StringRef controlFile, const Control &control,
           formatNumber(control.coulombControl), written);
   }
   // `coulomb_cutoff` equal to `cutoff` is the run without it, to the bit
-  // (D[coulomb-cutoff]): it is recorded only when it splits, as the model
+  // (D488): it is recorded only when it splits, as the model
   // of Python records it, so that the two continue each other.
   if (!control.splitsCoulombCutoff())
     llvm::erase_if(fingerprint, [](const FingerprintEntry &e) {

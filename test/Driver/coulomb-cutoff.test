@@ -1,4 +1,4 @@
-# `[energy] coulomb_cutoff` (D[coulomb-cutoff]): the direct sum of particle
+# `[energy] coulomb_cutoff` (D488): the direct sum of particle
 # mesh Ewald stops at R_Q below `cutoff` (R_L); the Lennard-Jones, the
 # excluded pairs, the reciprocal sum and the self term do not change.
 #

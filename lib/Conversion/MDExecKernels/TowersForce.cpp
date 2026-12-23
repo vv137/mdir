@@ -177,7 +177,7 @@ private:
   void stageTypeRoles();
   Value slotRole(Value p, ArrayRef<Value> values);
   Value roleMask(Value group, Value targetRole);
-  // The screen of a region with a near radius (D[coulomb-cutoff]): the
+  // The screen of a region with a near radius (D488): the
   // sources within the near limit that share a role, and those within the
   // cutoff that share a role of roleInfo.farRoles.
   bool nearScreen() const { return roleInfo && roleInfo.nearRadius2 > 0; }
@@ -1701,7 +1701,7 @@ Value Force::roleMask(Value group, Value targetRole) {
 }
 
 // roleMask, and the sources that share a role of roleInfo.farRoles with
-// the lane's target, from the same ballots (D[coulomb-cutoff]).
+// the lane's target, from the same ballots (D488).
 Values Force::roleMasks(Value group, Value targetRole) {
   Value slot = minui(addi(group, indexCast(index, lane)), cx(panel - 1));
   Value source = arith::ExtUIOp::create(b, loc, i32, load(roles, {slot}));
@@ -1918,7 +1918,7 @@ Value Force::visitTile(Value sc, Value tc, Value sb, Value tb, Value home,
       m = select(keep, andi(m, range), ci(0));
       if (nearScreen()) {
         // Within the near limit a pair shares a role; beyond it, within
-        // the cutoff, a role of the far roles (D[coulomb-cutoff]).
+        // the cutoff, a role of the far roles (D488).
         Values allowed = roleMasks(cx(32 * j), targetRole);
         Value near = andi(masked[1], m);
         m = ori(andi(near, allowed[0]), andi(m, allowed[1]));

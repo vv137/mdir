@@ -28,7 +28,7 @@ struct TowersPairRoles {
   std::string reason;
   /// A squared distance `r2` of the region's units below which a part of
   /// the region stops, a select on `r2 < nearRadius2` that yields zero
-  /// beyond (D[coulomb-cutoff]), or 0 without one.
+  /// beyond (D488), or 0 without one.
   double nearRadius2 = 0;
   /// Bit k for class k: the roles that a pair at `r2 >= nearRadius2` must
   /// share for the region to be other than zero there. Every class without

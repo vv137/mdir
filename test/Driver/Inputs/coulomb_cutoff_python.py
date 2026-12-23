@@ -1,5 +1,5 @@
 """`System.coulomb_cutoff` of the Python model and the checkpoint
-fingerprint of `coulomb_cutoff` (D[coulomb-cutoff]), on the CPU.
+fingerprint of `coulomb_cutoff` (D488), on the CPU.
 
 The key reads the cutoff until it is set, takes nm, goes back to the cutoff
 with None, and is refused above the cutoff, at or below 0, without PME, with

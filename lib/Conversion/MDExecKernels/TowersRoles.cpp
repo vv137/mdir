@@ -13,7 +13,7 @@
 // One more atom, "the pair lies at r2 >= R2", holds where a select on
 // r2 < R2 takes its other branch, so that a part of the region that stops
 // at a radius R below the cutoff (the Coulomb direct sum of
-// D[coulomb-cutoff]) is zero there; the roles that a pair must share
+// D488) is zero there; the roles that a pair must share
 // beyond R are those whose lack, with that atom, contains a clause.
 #include "mdir/Conversion/TowersRoles.h"
 #include "mdir/Dialect/MD/MDOps.h"

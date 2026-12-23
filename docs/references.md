@@ -441,7 +441,7 @@ Phys.* **109**, 7694–7701 (1998).
 Used for: the rms force error of the mesh of particle mesh Ewald, the
 error functional $Q$ of analytic differentiation over charges at
 uncorrelated places, which `mdir check` evaluates for `coulomb_cutoff`
-(pme.md, Section 4; D[coulomb-cutoff]).
+(pme.md, Section 4; D488).
 
 ### Dickson2022
 
@@ -988,7 +988,7 @@ for point charge systems," *Mol. Simul.* **9**, 351–368 (1992).
 
 Used for: the rms force error of the real-space sum of Ewald at its
 cutoff, $2\sum_i q_i^2\,e^{-\beta^2r_c^2}/\sqrt{N r_c V}$, which `mdir check`
-evaluates for `coulomb_cutoff` (pme.md, Section 4; D[coulomb-cutoff]).
+evaluates for `coulomb_cutoff` (pme.md, Section 4; D488).
 
 ### Kovacs2025
 

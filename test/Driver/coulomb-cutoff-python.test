@@ -1,5 +1,5 @@
 # REQUIRES: python-api, hdf5
-# `System.coulomb_cutoff` (D[coulomb-cutoff]) on the CPU: the key of the
+# `System.coulomb_cutoff` (D488) on the CPU: the key of the
 # model and its refusals, the key of the cache of the skins, and the
 # checkpoint fingerprint of the key in
 # Python, in `mdir run`, and across the two

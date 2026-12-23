@@ -76,7 +76,7 @@ $h_\text{max} = 1.2$ Å; or it is given. The order $n$ of the B-splines is
 each axis. A charge of 100 e or more is rejected, since the deterministic
 mode adds the grid in fixed point at the scale $2^{40}$.
 
-**A Coulomb cutoff below the Lennard-Jones cutoff** (D[coulomb-cutoff]).
+**A Coulomb cutoff below the Lennard-Jones cutoff** (D488).
 `[energy] coulomb_cutoff` stops the direct sum at $R_Q < R_L$: the term
 $E_\text{dir}$ of Table 5.1 takes $r_{ij} < R_Q$, and the shift $s$ is
 taken at $R_Q$, while the Lennard-Jones and the neighbor structures keep

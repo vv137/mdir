@@ -501,7 +501,7 @@ compiler::ChoiceKey compiler::getSkinChoiceKey(const Control &control,
   llvm::raw_string_ostream os(text);
   os << "version " << MDIR_VERSION << "\n"
      << "cutoff " << format(control.cutoffDistance) << "\n";
-  // A Coulomb cutoff below the cutoff (D[coulomb-cutoff]) changes the pair
+  // A Coulomb cutoff below the cutoff (D488) changes the pair
   // work and the mesh, so the fastest skins may differ; equal to the cutoff
   // it is the run without it, and the key is that run's.
   if (control.splitsCoulombCutoff())

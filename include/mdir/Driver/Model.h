@@ -129,7 +129,7 @@ struct System {
   }
   double getSwitchDistance() const { return switchDistance.value_or(cutoff); }
   /// The cutoff of the Coulomb direct sum of PME, `[energy]
-  /// coulomb_cutoff` (D[coulomb-cutoff]), in nm; not given, the cutoff.
+  /// coulomb_cutoff` (D488), in nm; not given, the cutoff.
   std::optional<double> coulombCutoff;
   double getCoulombCutoff() const { return coulombCutoff.value_or(cutoff); }
   /// The reach of the inner list of a dual list, `[energy] pruned_distance`

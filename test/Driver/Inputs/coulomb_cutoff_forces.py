@@ -1,5 +1,5 @@
 """The Coulomb cutoff of PME below the Lennard-Jones cutoff
-(D[coulomb-cutoff]) on the CPU and the GPU, through `System.coulomb_cutoff`.
+(D488) on the CPU and the GPU, through `System.coulomb_cutoff`.
 
 Alanine dipeptide in OPC water, PME with the β of 9 A given, a cutoff of
 9 A and a Coulomb cutoff of 5 A: the tail of the direct sum at 5 A,

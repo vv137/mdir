@@ -524,7 +524,7 @@ static void checkCutoffJump(const Control &control, const System &system,
       !system.topology)
     return;
   // In nm, nm⁻¹, and kJ/mol, as the forces of MDIR.
-  // The cutoff of the Coulomb direct sum (D[coulomb-cutoff]).
+  // The cutoff of the Coulomb direct sum (D488).
   double rc = control.getCoulombCutoff() * units::length;
   if (!(rc > 0.0))
     return;
@@ -595,7 +595,7 @@ static void checkCutoffJump(const Control &control, const System &system,
 
 namespace {
 /// The predicted rms force error of the Coulomb sum of particle mesh Ewald
-/// (D[coulomb-cutoff]), in kJ/mol/nm: the real-space part of Kolafa and
+/// (D488), in kJ/mol/nm: the real-space part of Kolafa and
 /// Perram [KolafaPerram1992], 2 S exp(−β² r_c²)/√(N r_c V),
 /// and the mesh part of Deserno and Holm [DesernoHolm1998], S √(Q/(N V)),
 /// with S = Σ q² and Q of mdir::influence::getGaussianMeshError, for N charges at
@@ -655,7 +655,7 @@ estimateCoulombError(const Control &control, const System &system,
 
 /// With `coulomb_cutoff` below `cutoff`, warns when the predicted error
 /// exceeds that of the run without it: β at `cutoff` and the grid of
-/// `max_spacing` (D[coulomb-cutoff]).
+/// `max_spacing` (D488).
 static void checkCoulombCutoffError(const Control &control,
                                     const System &system,
                                     std::vector<Warning> &warnings) {
@@ -709,12 +709,12 @@ static void describeRun(const Control &control, const System &system,
                   control.pressure);
   }
   std::printf("cutoff:             %g Ang\n", control.cutoffDistance);
-  // A Coulomb cutoff of its own (D[coulomb-cutoff]); without it the
+  // A Coulomb cutoff of its own (D488); without it the
   // output is that of before.
   if (control.splitsCoulombCutoff()) {
     std::printf("coulomb cutoff:     %g Ang\n", control.getCoulombCutoff());
     // The predicted rms Coulomb force error, and that of the run without
-    // the key (D[coulomb-cutoff]).
+    // the key (D488).
     auto split = estimateCoulombError(control, system,
                                       control.getCoulombCutoff(), false);
     auto whole = estimateCoulombError(control, system, control.cutoffDistance,
@@ -967,7 +967,7 @@ static llvm::json::Object makeJSON(const Control &control, const System &system,
         {"beta_inverse_angstrom", control.pmeAlpha > 0 ? Value(control.pmeAlpha)
                                                        : Value(nullptr)},
         {"tolerance", control.pmeAlphaTolerance}};
-    // D[coulomb-cutoff]: only with the key below the cutoff.
+    // D488: only with the key below the cutoff.
     if (control.splitsCoulombCutoff()) {
       auto record = [](const std::optional<ErrorEstimate> &e) -> Value {
         if (!e)

@@ -490,7 +490,7 @@ struct Control {
   double cutoffDistance = 12.0;
   /// `coulomb_cutoff`: the real-space cutoff of the Coulomb direct sum of
   /// particle mesh Ewald with the Gaussian kernel, in Å, or 0 for
-  /// `cutoff` (D[coulomb-cutoff]). Below `cutoff` the Lennard-Jones keeps
+  /// `cutoff` (D488). Below `cutoff` the Lennard-Jones keeps
   /// `cutoff`, and β is found at this distance.
   double coulombCutoffDistance = 0.0;
   /// The cutoff of the Coulomb direct sum, in Å.

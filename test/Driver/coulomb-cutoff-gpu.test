@@ -1,6 +1,6 @@
 # REQUIRES: python-api, cuda
 # The Coulomb cutoff of PME below the Lennard-Jones cutoff
-# (D[coulomb-cutoff]) through `System.coulomb_cutoff`, against the CPU in
+# (D488) through `System.coulomb_cutoff`, against the CPU in
 # double precision (Inputs/coulomb_cutoff_forces.py): forces, energy and
 # virial of alanine dipeptide in OPC water on the CPU in mixed precision,
 # the GPU matrix and groups, and TOWERS with both screens and the roles ON,

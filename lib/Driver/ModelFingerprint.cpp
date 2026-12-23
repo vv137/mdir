@@ -177,7 +177,7 @@ Fingerprint mdir::model::getFingerprint(const System &s,
         getFingerprintString(s.electrostatics == Electrostatics::PME
                                  ? "PME"
                                  : "CUTOFF"));
-  // The cutoff of the Coulomb direct sum (D[coulomb-cutoff]), in Å as the
+  // The cutoff of the Coulomb direct sum (D488), in Å as the
   // control file writes it, only when it splits: equal to the cutoff it is
   // the run without it, and the control file's fingerprint drops it too.
   if (s.coulombCutoff && *s.coulombCutoff < s.cutoff)

@@ -133,7 +133,7 @@ int64_t getSmoothSize(int64_t least);
 enum class GaussianInfluence { SPME, Optimal, P3M };
 
 /// The error functional Q of the mesh forces of analytic differentiation
-/// with the Gaussian splitting of `beta` (D[coulomb-cutoff]; docs/pme.md,
+/// with the Gaussian splitting of `beta` (D488; docs/pme.md,
 /// Section 1.1): with k = 2π m, φ̂(k) = 4π exp(−k²/(4β²))/k², the sums
 /// over the aliases |J_a| ≤ 2 of each point n of the grid,
 ///   Q = (1/V) Σ_n [G² (Σ Û²)(Σ Û² k²) − 2 G Σ Û² k² φ̂ + Σ k² φ̂²],

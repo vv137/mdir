@@ -2290,7 +2290,7 @@ Error Reader::readEnergy(const toml::table &table) {
                                       {"POTENTIAL_SHIFT", true}}))
     return error;
   // The real-space cutoff of the Coulomb direct sum of particle mesh
-  // Ewald (D[coulomb-cutoff]): the Lennard-Jones keeps 'cutoff'.
+  // Ewald (D488): the Lennard-Jones keeps 'cutoff'.
   if (const toml::node *node = table.get("coulomb_cutoff")) {
     if (!control.pme)
       return fail(*node, "'coulomb_cutoff' is the cutoff of the direct sum "
@@ -3709,7 +3709,7 @@ llvm::Error mdir::driver::validateControl(Control &control, StringRef path) {
           "%s: 'unit_order = \"ON\"' cannot apply: %s", path.str().c_str(),
           why.str().c_str());
   // The range of 'coulomb_cutoff', for every route that fills the control,
-  // not only the reader of the file (D[coulomb-cutoff]): β and the shift
+  // not only the reader of the file (D488): β and the shift
   // are never taken beyond the cutoff of the neighbor structures.
   if (control.coulombCutoffDistance < 0.0 ||
       !std::isfinite(control.coulombCutoffDistance) ||
@@ -3718,7 +3718,7 @@ llvm::Error mdir::driver::validateControl(Control &control, StringRef path) {
         llvm::inconvertibleErrorCode(),
         "%s: 'coulomb_cutoff' must be positive and at most 'cutoff'",
         path.str().c_str());
-  // A Coulomb cutoff below 'cutoff' (D[coulomb-cutoff]) cuts the direct sum
+  // A Coulomb cutoff below 'cutoff' (D488) cuts the direct sum
   // of the Gaussian kernel. What it has not been validated with is
   // refused.
   if (control.splitsCoulombCutoff()) {

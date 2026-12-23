@@ -313,7 +313,7 @@ mdir::compiler::TowersSpecialization::resolvePairRoles(
       if (!(p & q) && (p != q || np > 1))
         disjoint = true;
   // Beyond the radius at which a part of the region stops (the Coulomb
-  // cutoff of D[coulomb-cutoff]) a pair must share a role of `farRoles`.
+  // cutoff of D488) a pair must share a role of `farRoles`.
   bool farDisjoint = false;
   if (roles.nearRadius2 > 0)
     for (auto [p, np] : patterns)

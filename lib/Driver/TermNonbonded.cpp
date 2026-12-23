@@ -369,7 +369,7 @@ struct DirectCoulombIRConfig {
   bool polynomialSplit = false, prolateSeries = false, shift = false, reactionField = false;
   bool shiftsAtCutoff = false;
   /// Whether the direct sum of the Gaussian kernel stops at `cutoff`
-  /// before the cutoff of the pairs (D[coulomb-cutoff]).
+  /// before the cutoff of the pairs (D488).
   bool cutsBefore = false;
   int continuity = 0;
   std::vector<double> farSeries;
@@ -471,7 +471,7 @@ static mlir::Value buildDirectCoulomb(mlir::OpBuilder &builder,
     }
     if (config.cutsBefore) {
       // Zero beyond the Coulomb cutoff, which lies within the cutoff of
-      // the pairs (D[coulomb-cutoff]). The test is on r², which the pair
+      // the pairs (D488). The test is on r², which the pair
       // loops compute, and stays outside the radial function.
       Value inside = arith::CmpFOp::create(builder, loc,
                                            arith::CmpFPredicate::OLT,
@@ -775,7 +775,7 @@ llvm::Error NonbondedWork::collectPME() {
   }
 
   // β: given, or such that erfc(β rc) is the tolerance, by bisection, at
-  // the cutoff of the Coulomb direct sum (D[coulomb-cutoff]).
+  // the cutoff of the Coulomb direct sum (D488).
   double beta = program.pmeProlate ? 0.0 : getEwaldBeta(control);
 
   int64_t grid[3];
@@ -2191,7 +2191,7 @@ public:
         spec.reaction = program.reactionField ? getReactionField(control)
                                               : std::pair<double, double>{};
         // The Coulomb direct sum may stop before the Lennard-Jones
-        // (D[coulomb-cutoff]); its shift is then at its own cutoff.
+        // (D488); its shift is then at its own cutoff.
         spec.cutoff = control.getCoulombCutoff() * units::length;
         spec.cutsBefore = control.splitsCoulombCutoff();
         spec.shiftsAtCutoff = shiftsAtCutoff;
