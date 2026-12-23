@@ -1,7 +1,7 @@
 # REQUIRES: python-api, cuda
 # A process that forks after mdir.compile of a GPU program, whose child
 # runs it on the GPU (D214): lowering asks NVML for the
-# device's architecture (and its model, D[pme-tile-points-rtx4090]) and does not initialize the CUDA driver, which a
+# device's architecture (and its model, D489) and does not initialize the CUDA driver, which a
 # forked child could not use. The kernels are cubins for the device.
 # RUN: %mdir_python %S/Inputs/fork_after_compile.py %S/Inputs/dipeptide | FileCheck %s
 # CHECK: parent: mdir-gpu-lower-to-nvvm{cubin-chip=sm_{{[0-9]+}} cubin-format=bin binary=auto{{( device-class=[A-Za-z0-9]+)?}}}

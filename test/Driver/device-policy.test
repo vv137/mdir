@@ -55,7 +55,7 @@
 # RUN: mdir-device-policy-test "" | FileCheck %s --check-prefix=T80
 #
 # The scatter table has an entry of sm_89 and the class RTX4090
-# (D[pme-tile-points-rtx4090]): 300,000 points tile there; another class of
+# (D489): 300,000 points tile there; another class of
 # sm_89, or the class on another architecture, keeps the default entry.
 # RUN: mdir-device-policy-test sm_89 RTX4090 | FileCheck %s --check-prefix=C4090
 # RUN: mdir-device-policy-test sm_89 L40S | FileCheck %s --check-prefix=T89

@@ -1,6 +1,6 @@
 // Two reciprocal sums in f32 for device-policy.test: the grids of TYK2
 // (70^3 = 343,000 points) and of JAC (54^3 = 157,464 points) at the default
-// spacing (D[pme-tile-points-rtx4090]).
+// spacing (D489).
 !vec = !md.field<@atoms, 3 x f32>
 !real = !md.field<@atoms, f32>
 !grid = !md.table<2, f32>

@@ -1000,7 +1000,7 @@ llvm::Expected<std::string> mdir::getGpuPipelineOptions(int64_t device) {
     return std::string("cubin-format=isa binary=auto");
   }
   // The model selects the entries of the tuning policies measured on it
-  // (D420, D[pme-tile-points-rtx4090]); the lowering to NVVM takes it
+  // (D420, D489); the lowering to NVVM takes it
   // only to pass it on.
   std::string model =
       queried->model.empty() ? "" : " device-class=" + queried->model;

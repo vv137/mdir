@@ -129,7 +129,7 @@ static const Measurement kScatterDefaultBasis = {
     "PRO 6000 Blackwell Max-Q",
     "2026-10-18"};
 static const Measured kScatterDefaultMeasured[] = {{8, 9}, {12, 0}};
-// The RTX 4090 (D[pme-tile-points-rtx4090], recorded 2026-12-17): from
+// The RTX 4090 (D489, recorded 2026-12-17): from
 // 300,000 points. The kernels of the spreading (weights, binning, tiles or
 // bricks) a step, bricks against tiles of 8 points, TOWERS NVT at 2 fs in
 // mixed precision, two jobs: JAC (23,558 atoms) and DHFR at 54^3 = 157,464
@@ -148,7 +148,7 @@ static const Entry<ScatterPolicy> kScatterTable[] = {
     {{8, 9, "RTX4090"},
      {/*tileMinPoints=*/300000, /*tileEdge=*/8, /*hashLeast=*/100000,
       /*hashProbes=*/8, /*pairHashLeast=*/0},
-     {"D[pme-tile-points-rtx4090], D282, D283",
+     {"D489, D282, D283",
       "JAC, DHFR, TYK2 (and at 60^3 and 64^3), BACE; JAC at 64^3 and "
       "72^3; spreading kernels, TOWERS NVT, RTX 4090",
       "2026-12-17"},

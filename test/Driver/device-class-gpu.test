@@ -1,5 +1,5 @@
 # The model of the device reaches the choosers (D420,
-# D[pme-tile-points-rtx4090]): on a device that NVML names, the pipeline
+# D489): on a device that NVML names, the pipeline
 # gives md-exec-choose-scatter its class, the NVML name without "NVIDIA" and
 # "GeForce", letters and digits alone (RTX4090), and mdir-gpu-lower-to-nvvm
 # carries it in its options, which key the compile cache. MDIR_GPU_ARCH

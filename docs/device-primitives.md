@@ -272,7 +272,7 @@ Where the preconditions hold, the pass chooses by cost. The thresholds,
 the edge, the probes, and the block below are the entries of the scatter
 and launch policies for the target's architecture and device model
 (Section 8); the RTX 4090 has an entry of its own for the tiles
-(D[pme-tile-points-rtx4090]).
+(D489).
 
 - **`tile`** for a sum in f32 whose grid has at least 500,000 points
   (`tile-min-points`). A smaller grid has too few bins to occupy a device:
@@ -283,7 +283,7 @@ and launch policies for the target's architecture and device model
   devices. A grid in f64 spreads faster without tiles on the devices
   measured, whose f64 is slow and whose atomics of 64 bits in block memory
   are a loop of compare-and-swap. On an RTX 4090 the threshold is
-  300,000 points (D[pme-tile-points-rtx4090]): the spreading kernels a step (weights,
+  300,000 points (D489): the spreading kernels a step (weights,
   binning, and tiles or bricks), TOWERS NVT at 2 fs in mixed precision,
   bricks against tiles of 8 points, were 14.3 to 14.7 µs against 16.2 to
   17.5 on JAC and DHFR ($54^3$ = 157,464 points), 23.9 to 24.1 against
@@ -1712,7 +1712,7 @@ only from that record. The tables are in
 | Table | Values | Default entry | Other entries | Measured |
 |---|---|---|---|---|
 | Pruning in the loop over pairs | `fusedGroups` | 4096 | major version 12: 20,480 | D284, 2026-10-18: TIP3P boxes of 52,686 and 103,158 sites on an RTX 4090; TIP3P boxes, Factor IX, Cellulose, and STMV on an RTX PRO 6000 Blackwell Max-Q at 300 W |
-| Scatter-accumulates | `tileMinPoints`, `tileEdge`, `hashLeast`, `hashProbes`, `pairHashLeast` | 500,000, 8, 100,000, 8, 0 | `sm_89` and the class `RTX4090`: `tileMinPoints` 300,000 (D[pme-tile-points-rtx4090], 2026-12-17: JAC, DHFR, TYK2, BACE, and intermediate grids on an RTX 4090) | D282 and D283, 2026-10-18: the Amber suite on an RTX 4090 and an RTX PRO 6000; D291 for the loops over pairs |
+| Scatter-accumulates | `tileMinPoints`, `tileEdge`, `hashLeast`, `hashProbes`, `pairHashLeast` | 500,000, 8, 100,000, 8, 0 | `sm_89` and the class `RTX4090`: `tileMinPoints` 300,000 (D489, 2026-12-17: JAC, DHFR, TYK2, BACE, and intermediate grids on an RTX 4090) | D282 and D283, 2026-10-18: the Amber suite on an RTX 4090 and an RTX PRO 6000; D291 for the loops over pairs |
 | Launches | `blockSize`, `rowLanes`, `stageBlockSize`, `blockMemoryBytes`, the gathering's lanes | 128, 16, 256, 48 KiB, 4 a particle up to order 4 and 8 above | none | Not measured as a choice; the lanes of the gathering in the prototype of #334 (Cellulose, RTX 4090; #411) |
 | The SIMT schedule of a list of units | `blockSize`, `rotationLanes`, `columnUnits` | 128, 16, 128 | none | D421, 2026-11-18: the block and rotation are #795's; the units of a column swept over 64 to 256 on #795's six systems on an RTX 4090 (`sm_89`); other architectures take it as a fallback |
 | The build of the groups | `columnParticles` | 64 | `sm_89`: 96 | The default is D89's, not measured as a choice; the entry of `sm_89` is D423, 2026-11-18: the particles of a column swept over 64 to 192 on JAC, Factor IX, Cellulose, STMV, and a TIP3P box on an RTX 4090, NPT |
@@ -1730,7 +1730,7 @@ it, the RTX 5090 included. The class is the model of the device that the
 program is compiled for: the NVML name without "NVIDIA" and "GeForce",
 letters and digits alone (`RTX4090`), which `getGpuPipelineOptions()`
 adds as `device-class=` to the options of `mdir-gpu-lower-to-nvvm` where
-NVML gives the architecture (D[pme-tile-points-rtx4090]). Where `MDIR_GPU_ARCH` names
+NVML gives the architecture (D489). Where `MDIR_GPU_ARCH` names
 the architecture, or the devices that an index may name differ in model,
 or the device is a MIG instance, there is no class. The scatter table's
 entry of `sm_89` and `RTX4090` is the one entry with a class; other
