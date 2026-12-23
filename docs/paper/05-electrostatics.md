@@ -464,8 +464,8 @@ Z slots in the strided passes. Global memory transfers use two scalars at
 each complex index. These are f32 in mixed precision. With
 D451, an explicit double-precision run uses f64 for the
 mesh, the butterflies, and the exchange and real-fold phases. Automatic
-selection on `sm_89` uses the mixed transform for supported Gaussian
-meshes with 18–224 points per axis and 7,200–2,612,736 points overall
+selection on `sm_89` uses the mixed transform for supported meshes of the
+Gaussian and of `"P3M"` with 18–224 points per axis and 7,200–2,612,736 points overall
 in both orthorhombic and triclinic cells. Pairing
 the scalars groups the real and imaginary components
 in one vector access while preserving the butterfly evaluation order. In X, the inverse follows the same
@@ -484,6 +484,19 @@ zero. The X pass takes the squared modulus before multiplication, with
 weight one on the two end planes and two in the interior. Each warp
 reduces the energy and six tensor components. The block writes seven
 partials, and one final block sums them in f64.
+
+With `influence = "P3M"` (Section 5.2) the X pass applies eq. 2.28 in its
+orthorhombic form. The tables of the edges hold $\langle\tilde m_a\rangle$,
+$\langle\tilde m_a^2\rangle$, and $F_a$ where the Gaussian's hold $m_a$,
+$m_a^2$, and its factor, so the product $\prod_aF_a/\sum_a\langle\tilde
+m_a^2\rangle$ is the arithmetic of the Gaussian. Its virial differs: every
+alias moves under the strain, and the X pass adds
+$\mathsf W_{ab}(\mathbf k)=E_\mathbf k[\delta_{ab}-(2\pi^2/\beta^2)A_{ab}
+-2B_{ab}/\mathrm{tr}\,B]$ with the means $A$ and $B$ of Section 5.2. Both
+factor over the edges: off the diagonal a mean is the product of the means
+of $\tilde m_a$ along the two edges, on it the mean of $\tilde m_a^2$. The
+two means under the weights $u\,e^{-\pi^2\tilde m^2/\beta^2}$ are two more
+rows of each edge, read only on an observed step (D[p3m-fused-fft]).
 
 ## 5.4 The long-range correction of dispersion
 

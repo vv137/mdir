@@ -202,7 +202,8 @@ holds $m_a$, $m_a^2$, and its factor, and $\langle\mu_a\rangle_g$ and
 $\langle\mu_a^2\rangle_g$ after them. Measured: against central
 differences of the energy of the direct sum under each of the nine strains,
 to $1.1\times10^{-10}$ of the energy of the point; in runs (`pme-p3m.test`,
-`pme-p3m-gpu.test`), the trace against $-dU/d\lambda$ and each diagonal
+`pme-p3m-gpu.test`, and with the generated transform
+`pme-p3m-axis-fft-gpu.test`), the trace against $-dU/d\lambda$ and each diagonal
 element against $-dU/d\varepsilon_{aa}$ at the noise of the coordinates of
 the files, as for `"SPME"` ($2.2\times10^{-5}$ and $1.3\times10^{-5}$).
 
@@ -264,7 +265,11 @@ step): JAC at constant energy (20,000 steps of 2 fs), `"SPME"` and
 Cellulose at constant pressure (1000 steps), 1.201 to 1.205 for all five.
 With a thread a point and a loop over the aliases, `"P3M"` took 4 µs a
 step more than `"OPTIMAL"` on JAC (two jobs), with the count of the loop
-read from the table or constant.
+read from the table or constant. Those timings are of cuFFT, which `"P3M"`
+took on a device until D[p3m-fused-fft]; it now takes the generated
+transform where the Gaussian does ([below](#five-pass-gaussian-convolution-on-a-device)). On one RTX 4090 in mixed precision a step of JAC then takes
+107.5 µs against 112.8 with cuFFT, and one of TYK2 on 70³ 208.3 µs against
+213.0 (208.8 with `"SPME"`).
 
 Neither `"SPME"` nor `"OPTIMAL"` is more accurate for every system. On the dipeptide in OPC with
 ff19SB and a grid of 30 × 36 × 25 points of order 4 the reciprocal sum of
@@ -1323,7 +1328,14 @@ the existing force gather. An energy or virial request adds a block reduction
 in X and a final f64 reduction. Charge derivatives use cuFFT.
 
 For Gaussian PME, the orthorhombic hook combines the three prepared
-axis factors. The triclinic hook evaluates the Gaussian at the squared
+axis factors. Influence `"P3M"` (D304) takes the same hook: its tables of
+the edges hold the alias means $\langle\mu_a\rangle$ and
+$\langle\mu_a^2\rangle$ and the factor $F_a$ where the Gaussian's hold
+$m_a$, $m_a^2$, and its factor (Section 1.1), so the product of a step of
+forces is the Gaussian's. An energy or virial request reads the two rows of
+each edge after them, $\langle\mu_a\rangle_g$ and $\langle\mu_a^2\rangle_g$,
+and sums the virial of Section 1.1, as the separate product does
+(D[p3m-fused-fft]). The dispersion sum of LJ-PME keeps cuFFT. The triclinic hook evaluates the Gaussian at the squared
 length of the Cartesian wave vector. The planned prolate MATRIX hook
 for #951 combines the three window corrections with the radial cosine
 transform of the continuity-two, eight-term density. Its value scales the
@@ -1342,7 +1354,8 @@ Unoccupied lanes skip the loads and products but reach every block barrier.
 
 On `sm_89`, D451 automatically selects the emitter
 for non-deterministic mixed-precision order-four Gaussian PME, with
-either an orthorhombic or triclinic cell. Each axis must be 18–224 points
+either an orthorhombic or triclinic cell, and for influence `"P3M"` in
+its orthorhombic cell (D[p3m-fused-fft]). Each axis must be 18–224 points
 long, the grid must contain 7,200–2,612,736 points in total, and its axis
 lengths must meet the factorization requirements above. The paired
 benchmarks include the D435 folding meshes, starting at 18 × 20 × 20,

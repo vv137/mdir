@@ -28,7 +28,7 @@ public:
   void emitProlate(bool listed, int64_t tiles);
   func::FuncOp emitAxisFFT(StringRef name, ArrayRef<int64_t> grid,
                            int64_t pitch, bool observed, bool tilted,
-                           bool radial);
+                           bool radial, bool p3m = false);
 
 private:
   void finishConvolution(Value rows, Value blocks);
