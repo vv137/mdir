@@ -539,7 +539,7 @@ $\mathsf W_{ab}(\mathbf k)=E_\mathbf k[\delta_{ab}-(2\pi^2/\beta^2)A_{ab}
 factor over the edges: off the diagonal a mean is the product of the means
 of $\tilde m_a$ along the two edges, on it the mean of $\tilde m_a^2$. The
 two means under the weights $u\,e^{-\pi^2\tilde m^2/\beta^2}$ are two more
-rows of each edge, read only on an observed step (D[p3m-fused-fft]).
+rows of each edge, read only on an observed step (D487).
 
 ## 5.4 The long-range correction of dispersion
 

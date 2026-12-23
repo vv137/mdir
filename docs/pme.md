@@ -266,7 +266,7 @@ Cellulose at constant pressure (1000 steps), 1.201 to 1.205 for all five.
 With a thread a point and a loop over the aliases, `"P3M"` took 4 µs a
 step more than `"OPTIMAL"` on JAC (two jobs), with the count of the loop
 read from the table or constant. Those timings are of cuFFT, which `"P3M"`
-took on a device until D[p3m-fused-fft]; it now takes the generated
+took on a device until D487; it now takes the generated
 transform where the Gaussian does ([below](#five-pass-gaussian-convolution-on-a-device)). On one RTX 4090 in mixed precision a step of JAC then takes
 107.5 µs against 112.8 with cuFFT, and one of TYK2 on 70³ 208.3 µs against
 213.0 (208.8 with `"SPME"`).
@@ -1337,7 +1337,7 @@ $m_a$, $m_a^2$, and its factor (Section 1.1), so the product of a step of
 forces is the Gaussian's. An energy or virial request reads the two rows of
 each edge after them, $\langle\mu_a\rangle_g$ and $\langle\mu_a^2\rangle_g$,
 and sums the virial of Section 1.1, as the separate product does
-(D[p3m-fused-fft]). The dispersion sum of LJ-PME keeps cuFFT. The triclinic hook evaluates the Gaussian at the squared
+(D487). The dispersion sum of LJ-PME keeps cuFFT. The triclinic hook evaluates the Gaussian at the squared
 length of the Cartesian wave vector. The planned prolate MATRIX hook
 for #951 combines the three window corrections with the radial cosine
 transform of the continuity-two, eight-term density. Its value scales the
@@ -1357,7 +1357,7 @@ Unoccupied lanes skip the loads and products but reach every block barrier.
 On `sm_89`, D451 automatically selects the emitter
 for non-deterministic mixed-precision order-four Gaussian PME, with
 either an orthorhombic or triclinic cell, and for influence `"P3M"` in
-its orthorhombic cell (D[p3m-fused-fft]). Each axis must be 18–224 points
+its orthorhombic cell (D487). Each axis must be 18–224 points
 long, the grid must contain 7,200–2,612,736 points in total, and its axis
 lengths must meet the factorization requirements above. The paired
 benchmarks include the D435 folding meshes, starting at 18 × 20 × 20,

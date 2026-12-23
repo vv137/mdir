@@ -52,7 +52,7 @@ inline constexpr llvm::StringLiteral kGaussianAxisFFTRange =
 inline constexpr llvm::StringLiteral kGaussianAxisFFTOutsideRange =
     "outside Gaussian FFT timing range (axes 18-224, 7200-2612736 total points)";
 // Influence "P3M" takes the Gaussian's range: the same five kernels, the
-// product of a step of forces unchanged (D[p3m-fused-fft]).
+// product of a step of forces unchanged (D487).
 inline constexpr llvm::StringLiteral kP3MAxisFFTRange =
     "supported P3M FFT with axes 18-224 and 7200-2612736 total points "
     "(the Gaussian's measured range)";

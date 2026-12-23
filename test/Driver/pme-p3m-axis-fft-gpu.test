@@ -1,5 +1,5 @@
 # Influence "P3M" (D304) in the generated five-pass transform
-# (D[p3m-fused-fft]): the three OPC waters of pme-p3m.test with the
+# (D487): the three OPC waters of pme-p3m.test with the
 # transform requested (MDIR_PME_AXIS_FFT=on). In double precision the
 # reciprocal sum is that of cuFFT to the digits of the log, and the virial
 # through the alias rows of the tables passes the checks of pme-p3m.test.
