@@ -3,6 +3,7 @@
 #include "mdir/Driver/Fingerprint.h"
 #include "mdir/Dialect/MDDist/Grid.h"
 
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/SHA256.h"
@@ -285,6 +286,13 @@ mdir::driver::getRunFingerprint(StringRef controlFile, const Control &control,
       add("physics", "[energy] coulomb_constant",
           formatNumber(control.coulombControl), written);
   }
+  // `coulomb_cutoff` equal to `cutoff` is the run without it, to the bit
+  // (D[coulomb-cutoff]): it is recorded only when it splits, as the model
+  // of Python records it, so that the two continue each other.
+  if (!control.splitsCoulombCutoff())
+    llvm::erase_if(fingerprint, [](const FingerprintEntry &e) {
+      return e.group == "physics" && e.name == "[energy] coulomb_cutoff";
+    });
   addTables("coupling", {"dynamics", "ensemble", "thermostat", "barostat"},
             {"steps"});
   // The closing steps that the run takes, as resolved: `work = "AUTO"`, or

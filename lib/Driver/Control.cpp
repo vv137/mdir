@@ -1994,7 +1994,7 @@ Error Reader::readCoulombConstant(const toml::table &table) {
 Error Reader::readEnergy(const toml::table &table) {
   if (Error error = checkKeywords(
           table, "energy",
-          {"cutoff", "switch_distance", "pairlist_distance",
+          {"cutoff", "coulomb_cutoff", "switch_distance", "pairlist_distance",
            "pruned_distance", "rebuild_interval", "lennard_jones_modifier", "coulomb_modifier", "coulomb_constant", "reaction_field_dielectric", "implicit_solvent", "solvent_dielectric", "solute_dielectric", "surface_area_energy", "salt_concentration", "born_radius_cutoff", "born_radii", "pair", "bond", "angle", "dihedral", "external", "model", "function", "type",
            "parameter", "compound", "triplet", "pair_override", "dispersion_correction", "electrostatics",
            "lennard_jones"},
@@ -2289,6 +2289,19 @@ Error Reader::readEnergy(const toml::table &table) {
                                      {{"NONE", false},
                                       {"POTENTIAL_SHIFT", true}}))
     return error;
+  // The real-space cutoff of the Coulomb direct sum of particle mesh
+  // Ewald (D[coulomb-cutoff]): the Lennard-Jones keeps 'cutoff'.
+  if (const toml::node *node = table.get("coulomb_cutoff")) {
+    if (!control.pme)
+      return fail(*node, "'coulomb_cutoff' is the cutoff of the direct sum "
+                         "of 'electrostatics = \"PME\"'");
+    if (Error error = readPositive(table, "coulomb_cutoff",
+                                   control.coulombCutoffDistance))
+      return error;
+    if (control.coulombCutoffDistance > control.cutoffDistance)
+      return fail(*node, "'coulomb_cutoff' exceeds 'cutoff', the cutoff of "
+                         "the neighbor structures and of the Lennard-Jones");
+  }
   // A topology's Lennard-Jones takes the modifier on its own, not its
   // Coulomb; the generic quintic switch is for terms in the control file.
   if (hasTopology && control.truncation == Truncation::Switch)
@@ -3653,6 +3666,24 @@ StringRef mdir::driver::Control::stepGraphRefusal(size_t constraints) const {
   return {};
 }
 
+double mdir::driver::getEwaldBeta(const Control &control, double cutoff) {
+  double beta = control.pmeAlpha / units::length;
+  if (beta != 0.0)
+    return beta;
+  double rc = (cutoff > 0.0 ? cutoff : control.getCoulombCutoff()) * units::length;
+  double low = 0.0, high = 1.0;
+  while (std::erfc(high * rc) > control.pmeAlphaTolerance)
+    high *= 2.0;
+  for (int i = 0; i != 100; ++i) {
+    double middle = 0.5 * (low + high);
+    if (std::erfc(middle * rc) > control.pmeAlphaTolerance)
+      low = middle;
+    else
+      high = middle;
+  }
+  return 0.5 * (low + high);
+}
+
 llvm::Error mdir::driver::validateControl(Control &control, StringRef path) {
   // Under `AUTO` a dual list is kept where the groups are chosen, which
   // they never are on the CPU or in the deterministic mode
@@ -3677,6 +3708,35 @@ llvm::Error mdir::driver::validateControl(Control &control, StringRef path) {
           llvm::inconvertibleErrorCode(),
           "%s: 'unit_order = \"ON\"' cannot apply: %s", path.str().c_str(),
           why.str().c_str());
+  // The range of 'coulomb_cutoff', for every route that fills the control,
+  // not only the reader of the file (D[coulomb-cutoff]): β and the shift
+  // are never taken beyond the cutoff of the neighbor structures.
+  if (control.coulombCutoffDistance < 0.0 ||
+      !std::isfinite(control.coulombCutoffDistance) ||
+      control.coulombCutoffDistance > control.cutoffDistance)
+    return llvm::createStringError(
+        llvm::inconvertibleErrorCode(),
+        "%s: 'coulomb_cutoff' must be positive and at most 'cutoff'",
+        path.str().c_str());
+  // A Coulomb cutoff below 'cutoff' (D[coulomb-cutoff]) cuts the direct sum
+  // of the Gaussian kernel. What it has not been validated with is
+  // refused.
+  if (control.splitsCoulombCutoff()) {
+    auto refuse = [&](const char *what) {
+      return llvm::createStringError(
+          llvm::inconvertibleErrorCode(),
+          "%s: 'coulomb_cutoff' below 'cutoff' %s", path.str().c_str(),
+          what);
+    };
+    if (control.pmeKernel != PMEKernel::Gaussian)
+      return refuse("cuts the direct sum of the Gaussian kernel; the "
+                    "prolate kernel's splitting is a function of its own "
+                    "cutoff: give kernel = \"GAUSSIAN\" in [pme]");
+    if (control.ljpme)
+      return refuse("is not taken with 'lennard_jones = \"PME\"' yet");
+    if (control.hasFreeEnergy)
+      return refuse("is not taken with [free_energy] yet");
+  }
   if (control.checkpointPeriod != 0 && control.restartOutput.empty())
     return llvm::createStringError(
         llvm::inconvertibleErrorCode(),
@@ -4177,6 +4237,8 @@ cutoff            = 9.0         # of the direct terms (Å)
 electrostatics    = "PME"       # PME, CUTOFF
 coulomb_modifier  = "POTENTIAL_SHIFT"  # NONE, POTENTIAL_SHIFT: the direct
                                        # sum shifted to zero at the cutoff
+# coulomb_cutoff  = 9.0         # cutoff of the direct sum of PME (Å), at
+                                # most cutoff; not a speed option
 # dispersion_correction = "ENERGY_PRESSURE"  # NONE, ENERGY_PRESSURE
 # lennard_jones   = "CUTOFF"    # CUTOFF, PME: the dispersion beyond the
                                 # cutoff on a grid, with no correction

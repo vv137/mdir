@@ -7,6 +7,7 @@
 #include "mdir/Conversion/TowersRoles.h"
 #include "mdir/Dialect/MD/MDOps.h"
 #include "mdir/Driver/RigidUnits.h"
+#include "mdir/Driver/System.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "mlir/Dialect/GPU/IR/GPUDialect.h"
@@ -24,6 +25,7 @@
 #include "llvm/ADT/Twine.h"
 #include "llvm/Support/Format.h"
 #include <algorithm>
+#include <cmath>
 #include <map>
 
 using namespace mlir;
@@ -310,6 +312,14 @@ mdir::compiler::TowersSpecialization::resolvePairRoles(
     for (auto [q, nq] : patterns)
       if (!(p & q) && (p != q || np > 1))
         disjoint = true;
+  // Beyond the radius at which a part of the region stops (the Coulomb
+  // cutoff of D[coulomb-cutoff]) a pair must share a role of `farRoles`.
+  bool farDisjoint = false;
+  if (roles.nearRadius2 > 0)
+    for (auto [p, np] : patterns)
+      for (auto [q, nq] : patterns)
+        if (!(p & q & roles.farRoles) && (p != q || np > 1))
+          farDisjoint = true;
   llvm::json::Array classes;
   for (auto &c : roles.classes)
     classes.push_back(Object{
@@ -327,11 +337,23 @@ mdir::compiler::TowersSpecialization::resolvePairRoles(
   report["roles"] = std::move(classes);
   report["particles_by_roles"] = std::move(counts);
   report["pairs_sharing_none"] = disjoint;
-  on = requested == "ON" || disjoint;
+  if (roles.nearRadius2 > 0) {
+    llvm::json::Array far;
+    for (int k = 0; k < int(roles.classes.size()); ++k)
+      if (roles.farRoles >> k & 1)
+        far.push_back(k);
+    report["near_radius"] = std::sqrt(roles.nearRadius2) / driver::units::length;
+    report["roles_beyond_near_radius"] = std::move(far);
+    report["pairs_sharing_none_beyond_near_radius"] = farDisjoint;
+  }
+  on = requested == "ON" || disjoint || farDisjoint;
   report["value"] = on ? "ON" : "OFF";
-  report["reason"] = requested == "ON" ? "control"
-                     : disjoint ? "two particles of the setup frame share no role"
-                                : "every two particles share a role";
+  report["reason"] =
+      requested == "ON" ? "control"
+      : disjoint        ? "two particles of the setup frame share no role"
+      : farDisjoint     ? "two particles of the setup frame share no role "
+                          "beyond the near radius"
+                        : "every two particles share a role";
   return report;
 }
 

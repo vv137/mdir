@@ -4,8 +4,10 @@ that are not excluded, the excluded pairs with −erf(β r) / r, the self term,
 the background of a net charge, and the reciprocal sum over many wave
 vectors (docs/pme.md, Section 1).
 
-    ewald_reference.py topology.prmtop coordinates.inpcrd cutoff-Å beta-per-nm
+    ewald_reference.py topology.prmtop coordinates.inpcrd cutoff-Å beta-per-nm [shift]
 
+With `shift`, the direct sum is shifted to 0 at the cutoff: each pair within
+it adds −q_i q_j erfc(β r_c) / r_c (`coulomb_modifier = "POTENTIAL_SHIFT"`).
 The topology holds waters only: the pairs of a residue are excluded. The
 extra point of each water is placed as sander places it, from the bond that
 gives its distance. Prints each term in kcal/mol."""
@@ -52,6 +54,7 @@ x = [[0.1 * numbers[3 * i + k] for k in range(3)] for i in range(count)]
 box = [0.1 * numbers[3 * count + k] for k in range(3)]
 rc = 0.1 * float(sys.argv[3])
 beta = float(sys.argv[4])
+shift = math.erfc(beta * rc) / rc if sys.argv[5:] == ["shift"] else 0.0
 
 # The extra points, at the distance of their bond along the bisector.
 bonds = [int(v) for v in top["BONDS_WITHOUT_HYDROGEN"]]
@@ -90,7 +93,7 @@ for i in range(count):
         if residue[i] == residue[j]:
             excluded -= qq * math.erf(beta * r) / r
         elif r < rc:
-            direct += qq * math.erfc(beta * r) / r
+            direct += qq * (math.erfc(beta * r) / r - shift)
 volume = box[0] * box[1] * box[2]
 self = -F * beta / math.sqrt(math.pi) * sum(q * q for q in charges)
 net = sum(charges)

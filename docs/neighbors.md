@@ -852,6 +852,7 @@ build, whose kernels may differ, searches anew, while `mdir` and the Python
 extension of one clean build, two images, share a choice; then the
 version of MDIR, the particle count, a
 hash of the composition (the types, masses, and charges), the cutoff, the
+Coulomb cutoff when it is below the cutoff (D[coulomb-cutoff]), the
 structure, each reach given as a number or `AUTO`, the model of the device,
 its multiprocessors, and its driver,
 the precision, the time step, the ensemble, its temperature, and whether

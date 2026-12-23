@@ -123,6 +123,30 @@ std::vector<double> getSplineModuli(int64_t count, int64_t order);
 /// (docs/pme.md, Section 1.1), with the sums over |j| ≤ 50.
 std::vector<double> getAliasFactors(int64_t count, int64_t order);
 
+/// The smallest even number of points, at least `least`, whose prime
+/// factors are 2, 3, 5, and 7, which the FFT handles fast: the size of an
+/// automatic grid along an edge. On an even grid the influence function
+/// of sander agrees with MDIR's (docs/pme.md, Section 1.1).
+int64_t getSmoothSize(int64_t least);
+
+/// The influence functions of the Gaussian kernel, as `[pme] influence`.
+enum class GaussianInfluence { SPME, Optimal, P3M };
+
+/// The error functional Q of the mesh forces of analytic differentiation
+/// with the Gaussian splitting of `beta` (D[coulomb-cutoff]; docs/pme.md,
+/// Section 1.1): with k = 2π m, φ̂(k) = 4π exp(−k²/(4β²))/k², the sums
+/// over the aliases |J_a| ≤ 2 of each point n of the grid,
+///   Q = (1/V) Σ_n [G² (Σ Û²)(Σ Û² k²) − 2 G Σ Û² k² φ̂ + Σ k² φ̂²],
+/// in a rectangular cell of `edges`, for unit charges and a Coulomb
+/// constant of 1. G is the function of `kind` the kernels take: φ̂(k₀)
+/// Π_a |b_a|² (SPME), times Π_a λ_a² (OPTIMAL), or eq. 2.28 (P3M). Q/V is
+/// the mean square error of the mesh force between two unit charges at
+/// uncorrelated places [DesernoHolm1998], so that N charges of Σ q² = S
+/// have the rms error S √(Q/(N V)) of the mesh. Lengths in any one unit.
+double getGaussianMeshError(int64_t order, const double (&edges)[3],
+                            const int64_t (&grid)[3], double beta,
+                            GaussianInfluence kind);
+
 } // namespace influence
 } // namespace mdir
 

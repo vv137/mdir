@@ -210,3 +210,109 @@ std::vector<double> mdir::influence::getAliasFactors(int64_t count,
   }
   return factors;
 }
+
+int64_t mdir::influence::getSmoothSize(int64_t least) {
+  for (int64_t size = least;; ++size) {
+    if (size % 2 != 0)
+      continue;
+    int64_t rest = size;
+    for (int64_t factor : {2, 3, 5, 7})
+      while (rest % factor == 0)
+        rest /= factor;
+    if (rest == 1)
+      return size;
+  }
+}
+
+double mdir::influence::getGaussianMeshError(int64_t order,
+                                             const double (&edges)[3],
+                                             const int64_t (&grid)[3],
+                                             double beta,
+                                             GaussianInfluence kind) {
+  // With m = k/(2π): k² φ̂ = 4π e(m), e(m) = exp(−π² m²/β²), and k² φ̂² =
+  // 4 e(m)²/m². In a rectangular cell Û² and e are products over the
+  // axes, so the alias sums of the first two terms are products of sums
+  // along the edges: S = Σ Û², T = Σ Û² m², B = Σ Û² e, per edge.
+  constexpr int64_t aliases = 2;
+  struct Edge {
+    std::vector<double> sum, square, gauss, base, mode, factor;
+  } axes[3];
+  const double scale = M_PI * M_PI / (beta * beta);
+  for (int a = 0; a != 3; ++a) {
+    int64_t count = grid[a];
+    Edge &edge = axes[a];
+    std::vector<double> moduli = getSplineModuli(count, order);
+    std::vector<double> lambda =
+        kind == GaussianInfluence::Optimal ? getAliasFactors(count, order)
+                                           : std::vector<double>(count, 1.0);
+    for (int64_t k = 0; k != count; ++k) {
+      int64_t n = getSigned(k, count);
+      double s = 0.0, t = 0.0, b = 0.0;
+      for (int64_t j = -aliases; j <= aliases; ++j) {
+        double nu = static_cast<double>(n + j * count);
+        double u = nu == 0.0 ? 1.0
+                             : std::pow(std::sin(M_PI * nu / count) /
+                                            (M_PI * nu / count),
+                                        2 * order);
+        double m = nu / edges[a];
+        s += u;
+        t += u * m * m;
+        b += u * std::exp(-scale * m * m);
+      }
+      double m0 = static_cast<double>(n) / edges[a];
+      edge.sum.push_back(s);
+      edge.square.push_back(t);
+      edge.gauss.push_back(b);
+      edge.base.push_back(std::exp(-scale * m0 * m0));
+      edge.mode.push_back(m0 * m0);
+      edge.factor.push_back(moduli[k] * lambda[k]);
+    }
+  }
+  const double volume = edges[0] * edges[1] * edges[2];
+  double total = 0.0;
+  for (int64_t i = 0; i != grid[0]; ++i)
+    for (int64_t l = 0; l != grid[1]; ++l)
+      for (int64_t n = 0; n != grid[2]; ++n) {
+        double m2 = axes[0].mode[i] + axes[1].mode[l] + axes[2].mode[n];
+        if (m2 == 0.0)
+          continue;
+        double s0 = axes[0].sum[i], s1 = axes[1].sum[l], s2 = axes[2].sum[n];
+        double sum = s0 * s1 * s2;
+        double square = axes[0].square[i] * s1 * s2 +
+                        s0 * axes[1].square[l] * s2 +
+                        s0 * s1 * axes[2].square[n];
+        double gauss = axes[0].gauss[i] * axes[1].gauss[l] * axes[2].gauss[n];
+        double g =
+            kind == GaussianInfluence::P3M
+                ? gauss / (M_PI * sum * square)
+                : axes[0].base[i] * axes[1].base[l] * axes[2].base[n] /
+                      (M_PI * m2) * axes[0].factor[i] * axes[1].factor[l] *
+                      axes[2].factor[n];
+        total += g * g * sum * 4.0 * M_PI * M_PI * square -
+                 2.0 * g * 4.0 * M_PI * gauss;
+      }
+  // Σ k² φ̂² over every k ≠ 0 of the cell, which the grid does not change:
+  // the terms beyond exp(−2π² m²/β²) < 10⁻³⁰ are left out.
+  double reach = beta * std::sqrt(std::log(1e30) / (2.0 * M_PI * M_PI));
+  int64_t span[3];
+  for (int a = 0; a != 3; ++a)
+    span[a] = static_cast<int64_t>(reach * edges[a]) + 1;
+  std::vector<double> weight[3], mode[3];
+  for (int a = 0; a != 3; ++a)
+    for (int64_t n = -span[a]; n <= span[a]; ++n) {
+      double m = static_cast<double>(n) / edges[a];
+      mode[a].push_back(m * m);
+      weight[a].push_back(std::exp(-2.0 * scale * m * m));
+    }
+  double reference = 0.0;
+  for (size_t i = 0; i != mode[0].size(); ++i)
+    for (size_t l = 0; l != mode[1].size(); ++l) {
+      double wil = weight[0][i] * weight[1][l], mil = mode[0][i] + mode[1][l];
+      for (size_t n = 0; n != mode[2].size(); ++n) {
+        double m2 = mil + mode[2][n];
+        if (m2 > 0.0)
+          reference += 4.0 * wil * weight[2][n] / m2;
+      }
+    }
+  return std::max(0.0, total + reference) / volume;
+}

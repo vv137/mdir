@@ -9,6 +9,12 @@
 // of one factor only when the other factor cannot be infinite, so that
 // 0 * inf = NaN never counts as zero: the inverse powers of r, which
 // overflow at small r, reach the result only through such a select.
+//
+// One more atom, "the pair lies at r2 >= R2", holds where a select on
+// r2 < R2 takes its other branch, so that a part of the region that stops
+// at a radius R below the cutoff (the Coulomb direct sum of
+// D[coulomb-cutoff]) is zero there; the roles that a pair must share
+// beyond R are those whose lack, with that atom, contains a clause.
 #include "mdir/Conversion/TowersRoles.h"
 #include "mdir/Dialect/MD/MDOps.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
@@ -83,6 +89,48 @@ struct Analysis {
   }
   static Clause atom(int role, int endpoint) {
     return Clause(1) << (2 * role + endpoint);
+  }
+  // The atom "r2 >= nearRadius2", past the atoms of the roles.
+  static constexpr Clause far = Clause(1) << (2 * towersMaxRoles);
+  // The squared radius of the first select on r2 the region has, 0 before.
+  double nearRadius2 = 0;
+
+  // Whether `v` is the squared distance r2, the first argument, in the
+  // type it has or another float type.
+  bool isSquaredDistance(Value v) {
+    while (isa_and_nonnull<arith::ExtFOp, arith::TruncFOp>(v.getDefiningOp()))
+      v = v.getDefiningOp()->getOperand(0);
+    auto arg = dyn_cast<BlockArgument>(v);
+    return arg && arg.getOwner() == &body && arg.getArgNumber() == 0;
+  }
+  // Whether `cmp` is r2 < R2 for a positive finite constant R2, the same
+  // as every such select before it: its false branch is taken at
+  // r2 >= R2.
+  bool isNearTest(arith::CmpFOp cmp) {
+    using P = arith::CmpFPredicate;
+    P p = cmp.getPredicate();
+    Value x, bound;
+    if (p == P::OLT || p == P::ULT || p == P::OLE || p == P::ULE)
+      x = cmp.getLhs(), bound = cmp.getRhs();
+    else if (p == P::OGT || p == P::UGT || p == P::OGE || p == P::UGE)
+      x = cmp.getRhs(), bound = cmp.getLhs();
+    else
+      return false;
+    APFloat value(0.0f);
+    if (!isSquaredDistance(x) || !matchPattern(bound, m_ConstantFloat(&value)))
+      return false;
+    bool lost = false;
+    value.convert(APFloat::IEEEdouble(), APFloat::rmNearestTiesToEven, &lost);
+    double r2 = value.convertToDouble();
+    if (!(r2 > 0) || !std::isfinite(r2))
+      return false;
+    // With <=, the false branch is taken at r2 > R2 only; the next float
+    // above R2 bounds it.
+    if (p == P::OLE || p == P::ULE || p == P::OGE || p == P::UGE)
+      r2 = std::nextafter(r2, HUGE_VAL);
+    if (nearRadius2 == 0)
+      nearRadius2 = r2;
+    return nearRadius2 == r2;
   }
 
   // The particle input (parameter, endpoint) of a block argument.
@@ -240,6 +288,8 @@ struct Analysis {
         else if (x && (p == arith::CmpFPredicate::ONE ||
                        p == arith::CmpFPredicate::UNE))
           c = unite(c, product(z(x), z(b)));
+        else if (!x && isNearTest(cmp))
+          c = unite(c, product(Clauses{far}, z(b)));
       }
     } else if (auto load = dyn_cast<memref::LoadOp>(op)) {
       int r = tableRole(load.getMemRef(), load.getIndices());
@@ -317,6 +367,33 @@ struct Analysis {
                         "is not zero by the analysis";
         return result;
       }
+    }
+    // The roles beyond the near radius: the fewest whose every choice of
+    // a lacking particle, with the atom "far", contains a clause. All of
+    // them always qualify, by the test above.
+    unsigned farRoles = (1u << index.size()) - 1;
+    bool named_far = llvm::any_of(all, [](Clause x) { return x & far; });
+    if (named_far)
+      for (unsigned subset = 0; subset < (1u << index.size()); ++subset) {
+        if (llvm::popcount(subset) >= llvm::popcount(farRoles))
+          continue;
+        bool zero = true;
+        for (unsigned choice = 0; zero && choice < (1u << index.size());
+             ++choice) {
+          Clause lacking = far;
+          for (auto [k, i] : llvm::enumerate(index))
+            if (subset >> k & 1)
+              lacking |= atom(i, (choice >> k) & 1);
+          zero = llvm::any_of(all, [&](Clause x) { return (x & lacking) == x; });
+        }
+        if (zero)
+          farRoles = subset;
+      }
+    if (farRoles != (1u << index.size()) - 1) {
+      result.nearRadius2 = nearRadius2;
+      result.farRoles = farRoles;
+    } else {
+      result.farRoles = farRoles;
     }
     result.classes = std::move(used);
     return result;

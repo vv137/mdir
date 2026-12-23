@@ -33,6 +33,7 @@ element.
 | $h_a^\mathrm{cell}$ | In Section 4.8, the perpendicular face height of the full periodic cell along lattice axis $a$, equal to its bin count times $h_a$ |
 | $N_\text{start},\ \bar N_\text{cell},\ C_\text{cell};\ N_\text{cell},\ \sigma_\text{cell};\ N_\text{mol},\ n_\text{site},\ \rho_\text{mol}$ | In Section 4.8, the largest cell population of the starting frame, the mean starting population of the occupied cells, and the primary slots of a TOWERS cell; the population of one cell and its standard deviation; the solvent molecules in a cell, the sites of one, and their number density (D461) |
 | $r_c$ | Cutoff of the pair terms and of the direct sum of Ewald |
+| $R_Q,\ R_L$ | In Section 5.1, with `coulomb_cutoff`, the cutoff of the direct sum of Ewald and the cutoff of the Lennard-Jones and of the neighbor structures, $R_Q \le R_L = r_c$ |
 | $r_s$, $S_2(r)$ | Onset and squared-distance potential switch of a topology Lennard-Jones term (Section 3.3) |
 | $t,\ S(t)$ | In Section 3.3, the place $t = (r - r_s)/(r_c - r_s)$ in the switching window, and the quintic potential switch $1 - 10t^3 + 15t^4 - 6t^5$ |
 | $s,\ R = r_c + s$ | Skin and reach of a buffered neighbor list |
@@ -71,7 +72,7 @@ element.
 | $q_i$ | Partial charge; $f = 1/(4\pi\varepsilon_0)$ the Coulomb constant in the units of the run |
 | $c_i,\ \gamma(x)$ | Coefficient of the dispersion of particle $i$, $2\sqrt{\varepsilon}\,\sigma^3$ of its type, so that $C_{6,ij} = c_ic_j$; and $\gamma(x) = e^{-x^2}(1 + x^2 + x^4/2)$, the share of $-c_ic_j/r^6$ at $x = \beta r$ that the direct terms of the mesh of the dispersion keep (Section 5.5) |
 | $\mathcal J_q,\ \mathcal J_c$ | In Sections 5.3 and 5.6, the particles that the meshes spread and gather: those of a nonzero charge, $\{j : q_j \ne 0\}$, and of a nonzero coefficient of the dispersion, $\{j : c_j \ne 0\}$ |
-| $K_a$ | In Section 5, the number of grid points of PME along axis $a$; $n$ the order of the B-splines (4) |
+| $K_a;\ h,\ h_\text{max}$ | In Section 5, the number of grid points of PME along axis $a$; $n$ the order of the B-splines (4); $h = L_a/K_a$ the spacing of the grid, and $h_\text{max}$ the largest spacing that the grid chosen from `max_spacing` takes |
 | $H_z,P_z,M_z$ | In Section 5.3, the logical half-spectrum depth, physical row pitch in complex slots, and packed complex transform length $K_3/2$ |
 | $W_n,A_0,B_0,p,q,a,b$ | In the axis transform of Section 5.3, $W_n=\exp(-2\pi i/n)$, the two integer factors of a line length, and the frequency and spatial digits of that line |
 | $\mathcal F,\ \mathcal F^\dagger;\ \langle\cdot,\cdot\rangle_\mathrm H$ | In Section 5.2, the unnormalized real-to-half-complex discrete Fourier transform of a grid and its unnormalized inverse; the real inner product of valid Hermitian half-complex arrays with weights 1 at the last-axis zero and Nyquist frequencies (the latter only for even $K_3$), and 2 at the other frequencies. The two maps are adjoints for this pairing (D306, D319) |

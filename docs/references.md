@@ -431,6 +431,18 @@ Comput.* **9**, 687–697 (2013).
 Used for: Martini 2.2, the force field of the first target of M1 (D46),
 now deferred (D53).
 
+### DesernoHolm1998
+
+M. Deserno, C. Holm, "How to mesh up Ewald sums. II. An accurate error
+estimate for the particle–particle–particle-mesh algorithm," *J. Chem.
+Phys.* **109**, 7694–7701 (1998).
+[doi:10.1063/1.477415](https://doi.org/10.1063/1.477415)
+
+Used for: the rms force error of the mesh of particle mesh Ewald, the
+error functional $Q$ of analytic differentiation over charges at
+uncorrelated places, which `mdir check` evaluates for `coulomb_cutoff`
+(pme.md, Section 4; D[coulomb-cutoff]).
+
 ### Dickson2022
 
 C. J. Dickson, R. C. Walker, I. R. Gould, "Lipid21: Complex lipid membrane
@@ -967,6 +979,16 @@ of the next slots in turn (linear probing) of the table of the particles
 of a block, in which the kernel of the tuples evaluated once adds the
 values of a block before it adds them to the destinations
 (D283).
+
+### KolafaPerram1992
+
+J. Kolafa, J. W. Perram, "Cutoff errors in the Ewald summation formulae
+for point charge systems," *Mol. Simul.* **9**, 351–368 (1992).
+[doi:10.1080/08927029208049126](https://doi.org/10.1080/08927029208049126)
+
+Used for: the rms force error of the real-space sum of Ewald at its
+cutoff, $2\sum_i q_i^2\,e^{-\beta^2r_c^2}/\sqrt{N r_c V}$, which `mdir check`
+evaluates for `coulomb_cutoff` (pme.md, Section 4; D[coulomb-cutoff]).
 
 ### Kovacs2025
 
