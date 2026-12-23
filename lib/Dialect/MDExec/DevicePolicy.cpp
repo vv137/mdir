@@ -144,7 +144,7 @@ static const Measured kScatterDefaultMeasured[] = {{8, 9}, {12, 0}};
 // 72^3 = 373,248 points (0.09 and 0.06 atoms a point) kept the bricks
 // faster by 1.5 us, so JAC at 72^3 is now 1.5 us slower in the spreading.
 static const Measured kScatter4090Measured[] = {{8, 9}};
-// The RTX PRO 6000 Blackwell Max-Q (D[pme-tile-points-rtx6000], recorded
+// The RTX PRO 6000 Blackwell Max-Q (D490, recorded
 // 2026-12-18): from 600,000 points. The kernels of the spreading a step,
 // bricks against tiles of 8 points, TOWERS NVT at 2 fs in mixed precision,
 // two jobs: the bricks are faster on every grid of JAC, DHFR, TYK2, and BACE
@@ -161,7 +161,7 @@ static const Entry<ScatterPolicy> kScatterTable[] = {
     {{12, 0, "RTXPRO6000BlackwellMaxQWorkstationEdition"},
      {/*tileMinPoints=*/600000, /*tileEdge=*/8, /*hashLeast=*/100000,
       /*hashProbes=*/8, /*pairHashLeast=*/0},
-     {"D[pme-tile-points-rtx6000], D282, D283",
+     {"D490, D282, D283",
       "JAC, DHFR, TYK2 (at 60^3 to 96^3), BACE (at 64^3 to 112^3), ApoA1 "
       "(at 96^3 and 120^3); spreading kernels, TOWERS NVT, RTX PRO 6000 "
       "Blackwell Max-Q",

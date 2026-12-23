@@ -785,6 +785,7 @@ specification follow those made with it.
 | [D487](decisions/D487.md) | On a device, influence `"P3M"` (D304) takes the generated five-pass transform of D435 and D451 wherever the Gaussian influence does: with `MDIR_PME_AXIS_FFT=on` on a supported mesh, and under AUTO on the Gaussian's measured range (`sm_89`, mixed precision, axes of 18 to 224 points, 7,200 to 2,612,736 points). A step of forces takes the Gaussian's product; a step with energy or virial sums the virial of eq. 2.28 of [[Ballenegger2012]](references.md#ballenegger2012) in the X pass. | 2026-12-23 |
 | [D488](decisions/D488.md) | `[energy] coulomb_cutoff` cuts the real-space Coulomb sum of particle mesh Ewald (Gaussian kernel) below the Lennard-Jones cutoff, with $\beta$ from the tolerance at it, and the TOWERS screen drops a pair beyond it unless its particles share the Lennard-Jones role. | 2026-12-23 |
 | [D489](decisions/D489.md) | On an RTX 4090, the reciprocal sums of PME in f32 spread through tiles of 8 points (D282) from 300,000 points of the grid instead of 500,000; the scatter policy (D420) takes the entry by the device's model, which the pipeline now passes to `md-exec-choose-scatter` as `device-class`. | 2026-12-23 |
+| [D490](decisions/D490.md) | On an RTX PRO 6000 Blackwell Max-Q, the reciprocal sums of PME in f32 spread through tiles of 8 points (D282) from 600,000 points of the grid instead of 500,000; the scatter policy takes the entry by the device's class (D489). | 2026-12-23 |
 <!-- end decisions-table -->
 
 

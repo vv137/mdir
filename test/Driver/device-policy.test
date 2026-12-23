@@ -61,7 +61,7 @@
 # RUN: mdir-device-policy-test sm_89 L40S | FileCheck %s --check-prefix=T89
 # RUN: mdir-device-policy-test sm_86 RTX4090 | FileCheck %s --check-prefix=T86C
 # The RTX PRO 6000 Blackwell Max-Q has an entry of sm_120
-# (D[pme-tile-points-rtx6000]): 600,000 points; sm_120 without the class
+# (D490): 600,000 points; sm_120 without the class
 # keeps 500,000.
 # RUN: mdir-device-policy-test sm_120 RTXPRO6000BlackwellMaxQWorkstationEdition | FileCheck %s --check-prefix=C6000
 # A grid of 70^3 = 343,000 points takes tiles with the class and not
